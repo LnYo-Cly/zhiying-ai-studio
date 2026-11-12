@@ -49,18 +49,18 @@ final class VisionMediaDataUri {
             BufferedImage image = ImageIO.read(new ByteArrayInputStream(bytes));
             if (image == null) return null;
             double scale = Math.min(1.0, (double) MAX_EDGE / Math.max(image.getWidth(), image.getHeight()));
-            BufferedImage scaled = image;
-            if (scale < 1.0) {
-                int w = (int) Math.round(image.getWidth() * scale);
-                int h = (int) Math.round(image.getHeight() * scale);
-                scaled = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
-                var g = scaled.createGraphics();
-                g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-                g.drawImage(image, 0, 0, w, h, null);
-                g.dispose();
-            }
+            // 总是画进 RGB 画布：jpg writer 不接受带 alpha 的图（会写出空字节）；透明处铺白。
+            int w = (int) Math.round(image.getWidth() * scale);
+            int h = (int) Math.round(image.getHeight() * scale);
+            BufferedImage rgb = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
+            var g = rgb.createGraphics();
+            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+            g.setColor(java.awt.Color.WHITE);
+            g.fillRect(0, 0, w, h);
+            g.drawImage(image, 0, 0, w, h, null);
+            g.dispose();
             ByteArrayOutputStream out = new ByteArrayOutputStream();
-            ImageIO.write(scaled, "jpg", out);
+            if (!ImageIO.write(rgb, "jpg", out) || out.size() == 0) return null;
             return "data:image/jpeg;base64," + Base64.getEncoder().encodeToString(out.toByteArray());
         } catch (Exception ignored) {
             return null;

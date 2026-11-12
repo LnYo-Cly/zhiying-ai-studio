@@ -124,6 +124,28 @@ class ReversePromptCaseInlineMediaTest {
     }
 
     @Test
+    void largeTransparentPngWithinMaxEdgeStillProducesDecodableJpeg() throws Exception {
+        // ImageIO 的 jpg writer 不接受带 alpha 的图：未缩放的 ARGB 大图曾写出空字节，得到空 data URL。
+        BufferedImage argb = new BufferedImage(800, 800, BufferedImage.TYPE_INT_ARGB);
+        java.util.Random random = new java.util.Random(11);
+        for (int y = 0; y < 800; y++) {
+            for (int x = 0; x < 800; x++) {
+                argb.setRGB(x, y, random.nextInt());
+            }
+        }
+        ByteArrayOutputStream raw = new ByteArrayOutputStream();
+        ImageIO.write(argb, "png", raw);
+        byte[] big = raw.toByteArray();
+        assertTrue(big.length > LIMIT_BYTES);
+
+        String uri = VisionMediaDataUri.dataUri(new StorageService.StoredContent(big, "image/png"), "image/png");
+        assertTrue(uri.startsWith("data:image/jpeg;base64,"), prefix(uri));
+        BufferedImage decoded = ImageIO.read(new java.io.ByteArrayInputStream(
+                Base64.getDecoder().decode(uri.substring(uri.indexOf("base64,") + 7))));
+        assertTrue(decoded != null && decoded.getWidth() == 800, "压缩结果必须是可解码的 JPEG");
+    }
+
+    @Test
     void videoInlinePathStaysUnchangedWithVideoMime() throws Exception {
         byte[] video = new byte[1024];
         new ReversePromptCase(mapper, storage(video, "video/mp4"), baseUrl, "key", "model")
