@@ -13,7 +13,8 @@ import { useStageStabilizedProps } from "./use-stage-stabilized-props";
 import { useCanvasModes } from "./use-canvas-modes";
 import { useSelectionMediaActions } from "./use-selection-media-actions";
 import { CanvasContextMenuLayer } from "./canvas-context-menu-layer";
-import { isCanvasFloatingOverlayTarget } from "../hooks/use-canvas-interactions";
+import { isCanvasFloatingOverlayTarget, shouldOpenCanvasContextMenu } from "../hooks/use-canvas-interactions";
+import { isBlankCanvasEvent } from "./canvas-utils";
 import { useCanvasAppearance } from "../hooks/use-canvas-appearance";
 import { makeMenuResourceHandler } from "./canvas-menu-resource";
 import { CanvasEmptyState } from "./canvas-empty-state";
@@ -53,6 +54,15 @@ export function CanvasWorkflowSurface(props: Record<string, any> & { onStageBack
     return submitNodeTask(sessionId, request, workspaceSnapshotPayload(workflow, request.nodeId, worldbook));
   }, [studioSessionId, ensureStudioSession, workflow, worldbook]);
   const handleStagePointerDown = useCallback((e: React.PointerEvent<HTMLElement>) => { startMarquee(e, e.shiftKey); startCanvasPan(e); }, [startCanvasPan, startMarquee]);
+  // 空白处右键既可能只是「按下即松开」（弹菜单），也可能已经拖过画布（不弹菜单）。
+  // panMovedRef 由 startCanvasPan 在每次平移起手时复位，故此处读到的就是本次手势的结果；
+  // 节点上的右键不读它，行为不变。preventDefault 始终执行，避免右键拖动弹系统菜单。
+  const handleStageContextMenu = useCallback((event: React.MouseEvent<HTMLElement>) => {
+    event.preventDefault();
+    const isBlank = isBlankCanvasEvent(event);
+    if (!shouldOpenCanvasContextMenu(isBlank, Boolean(props.panMovedRef?.current))) return;
+    handleCanvasContextMenu(event);
+  }, [handleCanvasContextMenu, props.panMovedRef]);
   // 双击唤出创建菜单走 selection 层 handleCanvasDoubleClick（与工具栏同一 openMenu 命令源）；
   // 此处只补浮层穿透——Portal 面板的事件会冒泡进视口 React 树，不能判成空白双击。
   const handleOpenAssets = () => { setLeftOpen(true); if (window.matchMedia("(max-width: 1023px)").matches) setMobileLeftOpen(true); };
@@ -112,7 +122,7 @@ export function CanvasWorkflowSurface(props: Record<string, any> & { onStageBack
         {...multiSelectProps}
         onBackgroundClick={onStageBackgroundClick}
         onDoubleClick={(event: React.MouseEvent<HTMLElement>) => { if (!isCanvasFloatingOverlayTarget(event.target)) handleCanvasDoubleClick(event); }}
-        onContextMenu={handleCanvasContextMenu}
+        onContextMenu={handleStageContextMenu}
         onPointerDown={handleStagePointerDown}
         onDrop={handleCanvasDrop}
         onSelectEdge={selectEdge}

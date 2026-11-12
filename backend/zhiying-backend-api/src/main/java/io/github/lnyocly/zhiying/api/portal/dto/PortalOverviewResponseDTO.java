@@ -111,8 +111,13 @@ public record PortalOverviewResponseDTO(
             String coverAssetId,
             String modelLabel,
             Instant updatedAt,
-            String status
+            String status,
+            String coverUrl
     ) {
+        public RecentProjectResponseDTO(String id, String name, String coverAssetId, String modelLabel,
+                                        Instant updatedAt, String status) {
+            this(id, name, coverAssetId, modelLabel, updatedAt, status, null);
+        }
     }
 
     public record ActionResponseDTO(String type, String ref) {

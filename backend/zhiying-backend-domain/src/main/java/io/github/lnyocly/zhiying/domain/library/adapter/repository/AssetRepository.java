@@ -44,6 +44,17 @@ public interface AssetRepository {
         return findOwned(projectId, assetId, ownerUserId);
     }
 
+    /**
+     * 工程卡封面：每个工程取最近一个已成功的图片类资产（视频只取它的 preview/首帧）。
+     * 一次批量查询返回全部工程，避免 recentProjects 里逐工程各发一条 SQL。
+     */
+    default List<AssetCover> listLatestImageCovers(List<String> projectIds, String ownerUserId) {
+        return List.of();
+    }
+
+    record AssetCover(String projectId, String assetId, String fileId, String ownerUserId) {
+    }
+
     int insert(AssetEntity asset);
     int updateOwned(AssetEntity asset);
     int softDeleteOwned(String projectId, String assetId, String ownerUserId, Instant deletedAt, Instant updatedAt);

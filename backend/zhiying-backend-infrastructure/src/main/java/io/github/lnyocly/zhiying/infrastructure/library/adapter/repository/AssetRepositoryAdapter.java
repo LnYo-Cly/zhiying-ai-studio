@@ -8,6 +8,7 @@ import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 
 @Repository
 public class AssetRepositoryAdapter implements AssetRepository {
@@ -58,6 +59,16 @@ public class AssetRepositoryAdapter implements AssetRepository {
     }
 
     @Override
+    public List<AssetCover> listLatestImageCovers(List<String> projectIds, String ownerUserId) {
+        if (projectIds == null || projectIds.isEmpty()) return List.of();
+        return dao.listLatestImageCovers(String.join(",", projectIds), ownerUserId).stream()
+                .map(row -> new AssetCover(
+                        str(row.get("projectId")), str(row.get("assetId")),
+                        str(row.get("fileId")), str(row.get("ownerUserId"))))
+                .toList();
+    }
+
+    @Override
     public int insert(AssetEntity asset) {
         return dao.insert(toPO(asset));
     }
@@ -71,6 +82,10 @@ public class AssetRepositoryAdapter implements AssetRepository {
     public int softDeleteOwned(String projectId, String assetId, String ownerUserId,
                                Instant deletedAt, Instant updatedAt) {
         return dao.softDeleteOwned(projectId, assetId, ownerUserId, deletedAt, updatedAt);
+    }
+
+    private static String str(Object value) {
+        return value == null ? null : value.toString();
     }
 
     private AssetEntity toEntity(AssetPO po) {

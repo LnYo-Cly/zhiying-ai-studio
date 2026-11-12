@@ -9,6 +9,7 @@ import org.apache.ibatis.annotations.Update;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 
 @Mapper
 public interface IAssetDao {
@@ -104,6 +105,32 @@ public interface IAssetDao {
             limit #{limit}
             """)
     List<AssetPO> listVideoMissingPreview(@Param("limit") int limit);
+
+    /**
+     * 门户工程卡封面：一条 SQL 取回所有工程的最新图片类资产及其可投递文件。
+     * distinct on (project_id) + 排序：最新资产优先，preview 文件优先于原图。
+     * projectIdsCsv 由调用方用工程 id 拼接（id 为系统生成，不含逗号）。
+     */
+    @Select("""
+            select distinct on (a.project_id)
+                   a.project_id as "projectId", a.id as "assetId", f.id as "fileId",
+                   a.owner_user_id as "ownerUserId"
+            from library_asset a
+            join library_asset_file f on f.asset_id = a.id
+            where a.project_id = any(string_to_array(#{projectIdsCsv}, ',')::text[])
+              and a.status = 'active'
+              and a.deleted_at is null
+              and (a.type in ('reference_image', 'character', 'scene', 'prop', 'costume')
+                   or (a.type = 'video' and f.kind = 'preview'))
+              and exists (select 1 from v_project_access pa
+                          where pa.project_id = a.project_id and pa.user_id = #{ownerUserId})
+            order by a.project_id, a.updated_at desc,
+                     case when f.kind = 'preview' then 0 else 1 end, f.created_at asc
+            """)
+    List<Map<String, Object>> listLatestImageCovers(
+            @Param("projectIdsCsv") String projectIdsCsv,
+            @Param("ownerUserId") String ownerUserId
+    );
 
     @Update("""
             update library_asset

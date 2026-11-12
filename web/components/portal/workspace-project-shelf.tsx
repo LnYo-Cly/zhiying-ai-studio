@@ -1,6 +1,8 @@
 "use client";
 
+import { useState } from "react";
 import { ArrowUpRight, Clock3, FolderOpen, Plus } from "lucide-react";
+import { toBrowserAssetUrl } from "@/lib/zhiying/canvas-media-persist";
 import type { RecentProject } from "./portal-api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -60,10 +62,23 @@ function EmptyProject({ onCreateCanvas }: { onCreateCanvas: () => void }) {
   );
 }
 
-// 画布项目没有封面资产，卡片只承载识别信息：名称 + 状态 + 精确到秒的更新时间。
+// 画布项目可能没有封面资产：无封面或图片加载失败时保持原有的「名称 + 状态 + 时间」无图样式。
 function ProjectCard({ project, onOpen }: { project: RecentProject; onOpen: (project: RecentProject) => void }) {
+  const [coverFailed, setCoverFailed] = useState(false);
+  const coverSrc = project.coverUrl ? toBrowserAssetUrl(project.coverUrl) : "";
+  const showCover = Boolean(coverSrc) && !coverFailed;
   return (
     <button type="button" onClick={() => onOpen(project)} className="group flex size-full min-h-[124px] flex-col gap-3 rounded-2xl border border-line-soft bg-surface-card p-4 text-left transition-[background-color,border-color,transform] duration-200 ease-[cubic-bezier(0,0,0.2,1)] hover:-translate-y-0.5 hover:border-line hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]/70">
+      {showCover ? (
+        <img
+          src={coverSrc}
+          alt={project.name}
+          loading="lazy"
+          decoding="async"
+          className="h-24 w-full shrink-0 rounded-xl border border-line-soft object-cover"
+          onError={() => setCoverFailed(true)}
+        />
+      ) : null}
       <div className="flex min-w-0 items-center justify-between gap-2">
         <span className="truncate text-sm font-semibold text-ink/90" title={project.name}>{project.name}</span>
         <Badge variant="secondary" className="shrink-0">{statusLabel(project.status)}</Badge>

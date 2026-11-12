@@ -229,6 +229,7 @@ function parseProject(value: unknown): RecentProject {
     id: requiredString(record.id, "最近项目缺少 id。"),
     name: requiredString(record.name, "最近项目缺少 name。"),
     coverAssetId: optionalString(record.coverAssetId),
+    coverUrl: optionalString(record.coverUrl),
     deliveryUrl: optionalString(record.deliveryUrl),
     modelLabel: optionalString(record.modelLabel),
     updatedAt: requiredString(record.updatedAt, "最近项目缺少 updatedAt。"),

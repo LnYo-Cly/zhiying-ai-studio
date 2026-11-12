@@ -29,13 +29,14 @@ class PortalCaseTest {
     private final InMemoryPortal portal = new InMemoryPortal();
     private final PublicSkills skills = new PublicSkills();
     private final FakeCurrentUser currentUser = new FakeCurrentUser();
+    private final FakeSigner signer = new FakeSigner();
     private PortalCaseImpl service;
 
     @BeforeEach
     void setUp() {
         currentUser.id = "usr_owner";
         currentUser.authenticated = true;
-        service = new PortalCaseImpl(projects, currentUser, assets, skills, portal);
+        service = new PortalCaseImpl(projects, currentUser, assets, skills, portal, signer);
     }
 
     @Test
@@ -132,6 +133,39 @@ class PortalCaseTest {
     }
 
     @Test
+    void recentProjectsCarryCoverUrlFromOneBatchQuery() {
+        projects.insert(project("prj_a", "usr_owner", "项目甲", "active"));
+        projects.insert(project("prj_b", "usr_owner", "项目乙", "active"));
+        projects.insert(project("prj_c", "usr_owner", "项目丙", "active"));
+        assets.covers.put("prj_a", new AssetRepository.AssetCover(
+                "prj_a", "ast_cover_a", "asf_preview_a", "usr_owner"));
+        assets.covers.put("prj_b", new AssetRepository.AssetCover(
+                "prj_b", "ast_video_b", "asf_preview_b", "usr_owner"));
+
+        var rows = service.recentProjects(8);
+
+        assertEquals(1, assets.coverBatchCalls, "封面必须一次批量取，不得每个工程一条 SQL");
+        assertEquals(3, assets.lastCoverProjectIds.size());
+        var byId = new HashMap<String, PortalOverviewResponseDTO.RecentProjectResponseDTO>();
+        for (var row : rows) byId.put(row.id(), row);
+        assertTrue(byId.get("prj_a").coverUrl().contains("/assets/ast_cover_a/files/asf_preview_a/content"));
+        assertTrue(byId.get("prj_a").coverUrl().contains("signature="));
+        assertTrue(byId.get("prj_b").coverUrl().contains("/assets/ast_video_b/files/asf_preview_b/content"));
+        assertEquals(null, byId.get("prj_c").coverUrl());
+    }
+
+    @Test
+    void recentProjectsHaveNullCoverUrlWhenAssetRepositoryIsUnavailable() {
+        projects.insert(project("prj_a", "usr_owner", "项目甲", "active"));
+        PortalCaseImpl bare = new PortalCaseImpl(projects, currentUser);
+
+        var rows = bare.recentProjects(8);
+
+        assertEquals(1, rows.size());
+        assertEquals(null, rows.get(0).coverUrl());
+    }
+
+    @Test
     void worksReadsPublishedRowsFromThePortalRepository() {
         Instant now = Instant.now();
         portal.values.add(new PortalPublication(
@@ -153,6 +187,19 @@ class PortalCaseTest {
     private AssetEntity asset(String id, String type) {
         Instant now = Instant.now();
         return new AssetEntity(id, "prj_owner", "usr_owner", type, id, "active", "[]", "{}", null, null, null, now, now);
+    }
+
+    private static class FakeSigner implements io.github.lnyocly.zhiying.domain.library.adapter.port.AssetDeliverySigner {
+        @Override
+        public String sign(String projectId, String assetId, String fileId, String ownerUserId, long expiresEpochSecond) {
+            return "sig_" + projectId + "_" + assetId + "_" + fileId;
+        }
+
+        @Override
+        public boolean verify(String projectId, String assetId, String fileId, String ownerUserId,
+                              long expiresEpochSecond, String signature) {
+            return sign(projectId, assetId, fileId, ownerUserId, expiresEpochSecond).equals(signature);
+        }
     }
 
     private static class FakeCurrentUser implements CurrentUserPort {
@@ -212,10 +259,20 @@ class PortalCaseTest {
 
     private static class InMemoryAssets implements AssetRepository {
         private final List<AssetEntity> values = new ArrayList<>();
+        private final Map<String, AssetCover> covers = new HashMap<>();
+        private int coverBatchCalls = 0;
+        private List<String> lastCoverProjectIds = List.of();
 
         @Override
         public List<AssetEntity> listByProject(String projectId, String ownerUserId) {
             return values.stream().filter(asset -> projectId.equals(asset.getProjectId()) && ownerUserId.equals(asset.getOwnerUserId())).toList();
+        }
+
+        @Override
+        public List<AssetCover> listLatestImageCovers(List<String> projectIds, String ownerUserId) {
+            coverBatchCalls += 1;
+            lastCoverProjectIds = List.copyOf(projectIds);
+            return projectIds.stream().map(covers::get).filter(java.util.Objects::nonNull).toList();
         }
 
         @Override
