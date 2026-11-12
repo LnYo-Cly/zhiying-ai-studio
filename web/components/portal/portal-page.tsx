@@ -56,6 +56,7 @@ export function PortalPage({ initialUser }: { initialUser?: AuthUser | null }) {
   }, []);
 
   const openLogin = useCallback(() => setLoginOpen(true), []);
+  const closeLogin = useCallback(() => { pendingActionRef.current = null; setLoginOpen(false); }, []);
   // 未登录时记录待执行动作并打开登录；登录成功后由 onAuthenticated 恢复。已登录返回 false 表示放行。
   const gate = useCallback((run: () => void) => {
     if (authenticated) return false;
@@ -63,6 +64,8 @@ export function PortalPage({ initialUser }: { initialUser?: AuthUser | null }) {
     openLogin();
     return true;
   }, [authenticated, openLogin]);
+  // 发布弹窗内的「登录后上传/发布」也走 gate，登录后由 onAuthenticated 恢复发布意图。
+  const requireLoginForPublish = useCallback(() => { gate(() => setPublishOpen(true)); }, [gate]);
   const openCreate = useCallback(() => { if (gate(() => router.push("/canvas?new=1"))) return; router.push("/canvas?new=1"); }, [gate, router]);
   const openProjects = useCallback(() => { if (gate(() => document.getElementById("projects")?.scrollIntoView({ behavior: "smooth", block: "start" }))) return; document.getElementById("projects")?.scrollIntoView({ behavior: "smooth", block: "start" }); }, [gate]);
   const openSkills = useCallback(() => document.getElementById("skills")?.scrollIntoView({ behavior: "smooth", block: "start" }), []);
@@ -95,7 +98,15 @@ export function PortalPage({ initialUser }: { initialUser?: AuthUser | null }) {
       return;
     }
     if (action.type === "route") {
+      // 精确 /canvas 沿用既有的「显式新建」语义。
       if (action.ref === "/canvas") return openCreate();
+      // /canvas?flow=... 等入口卡片同样需要登录：走当前页登录关卡并保留原跳转，
+      // 否则游客会被服务端重定向到整页 /login（离开当前页且丢失待执行动作）。
+      if (action.ref.startsWith("/canvas")) {
+        if (gate(() => router.push(action.ref))) return;
+        router.push(action.ref);
+        return;
+      }
       router.push(action.ref);
       return;
     }
@@ -160,8 +171,8 @@ export function PortalPage({ initialUser }: { initialUser?: AuthUser | null }) {
       </SidebarInset>
     </SidebarProvider>
     <PortalEntryCampaignModal campaign={summary?.entryCampaign} onAction={handleAction} />
-    <LoginGateDialog open={loginOpen} onClose={() => setLoginOpen(false)} onAuthenticated={(current) => { setUser(current); setAuthReady(true); setLoginOpen(false); const next = pendingActionRef.current; pendingActionRef.current = null; if (next) next(); }} />
-    <PublishDialog open={publishOpen} authenticated={authenticated} projects={summary?.recentProjects ?? []} submitting={publishing} result={publishResult} error={publishError} onClose={() => { setPublishOpen(false); setPublishResult(null); setPublishError(null); }} onRequireLogin={openLogin} onSubmit={(request) => void handlePublish(request)} />
+    <LoginGateDialog open={loginOpen} onClose={closeLogin} onAuthenticated={(current) => { setUser(current); setAuthReady(true); setLoginOpen(false); const next = pendingActionRef.current; pendingActionRef.current = null; if (next) next(); }} />
+    <PublishDialog open={publishOpen} authenticated={authenticated} projects={summary?.recentProjects ?? []} submitting={publishing} result={publishResult} error={publishError} onClose={() => { setPublishOpen(false); setPublishResult(null); setPublishError(null); }} onRequireLogin={requireLoginForPublish} onSubmit={(request) => void handlePublish(request)} />
   </div>;
 }
 

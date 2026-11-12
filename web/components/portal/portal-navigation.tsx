@@ -19,12 +19,11 @@ type PortalNavigationProps = {
   onLogout: () => void;
 };
 
-export function PortalSidebar({ authReady, user, onOpenLogin, onOpenCreate, onOpenProjects, onOpenSkills }: Pick<PortalNavigationProps, "authReady" | "user" | "onOpenLogin" | "onOpenCreate" | "onOpenProjects" | "onOpenSkills">) {
-  const authenticated = Boolean(authReady && user);
-  const protect = (action: () => void) => () => { if (authenticated) action(); else onOpenLogin(); };
+export function PortalSidebar({ onOpenCreate, onOpenProjects, onOpenSkills }: Pick<PortalNavigationProps, "authReady" | "user" | "onOpenLogin" | "onOpenCreate" | "onOpenProjects" | "onOpenSkills">) {
+  // 登录关卡由父级 gate() 统一处理（记录待执行动作 + 当前页弹窗）；此处再挡一层会丢掉待执行动作。
   const items = [
     { label: "首页", icon: LayoutGrid, active: true, onClick: () => undefined },
-    { label: "项目", icon: FolderKanban, onClick: protect(onOpenProjects) },
+    { label: "项目", icon: FolderKanban, onClick: onOpenProjects },
     { label: "Skills", icon: Blocks, onClick: onOpenSkills },
   ];
   return (
@@ -37,7 +36,7 @@ export function PortalSidebar({ authReady, user, onOpenLogin, onOpenCreate, onOp
           <SidebarGroupContent>
             <SidebarMenu>
               <SidebarMenuItem>
-                <SidebarMenuButton tooltip="创建画布" onClick={protect(onOpenCreate)} className="mb-2 bg-[var(--brand)] font-semibold text-[var(--brand-foreground)] hover:bg-[var(--brand)] hover:brightness-110 active:brightness-95"><Plus /><span>创建画布</span></SidebarMenuButton>
+                <SidebarMenuButton tooltip="创建画布" onClick={onOpenCreate} className="mb-2 bg-[var(--brand)] font-semibold text-[var(--brand-foreground)] hover:bg-[var(--brand)] hover:brightness-110 active:brightness-95"><Plus /><span>创建画布</span></SidebarMenuButton>
               </SidebarMenuItem>
               {items.map(({ label, icon: Icon, active, onClick }) => (
                 <SidebarMenuItem key={label}>

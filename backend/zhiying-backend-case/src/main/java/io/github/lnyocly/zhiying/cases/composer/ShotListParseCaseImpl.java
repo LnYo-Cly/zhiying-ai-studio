@@ -16,7 +16,6 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.Base64;
 import java.util.List;
 import java.util.Locale;
 
@@ -69,8 +68,8 @@ public class ShotListParseCaseImpl implements IShotListParseCase {
                 if (presigned != null) {
                     dataUrl = presigned;
                 } else {
-                    byte[] bytes = storage.read(request.storageUri()).content();
-                    dataUrl = toDataUrl(bytes, kind);
+                    dataUrl = VisionMediaDataUri.dataUri(storage.read(request.storageUri()),
+                            "video".equals(kind) ? "video/mp4" : "image/png");
                 }
             } else if (request.url() != null && request.url().startsWith("http")) {
                 dataUrl = request.url();
@@ -164,11 +163,6 @@ public class ShotListParseCaseImpl implements IShotListParseCase {
     private static Double number(JsonNode node, String field) {
         JsonNode value = node.path(field);
         return value.isNumber() ? value.asDouble() : null;
-    }
-
-    private String toDataUrl(byte[] bytes, String kind) {
-        String mime = "video".equals(kind) ? "video/mp4" : "image/jpeg";
-        return "data:" + mime + ";base64," + Base64.getEncoder().encodeToString(bytes);
     }
 
     private ApiProblem problem(HttpStatus status, String code, String message, boolean retryable) {

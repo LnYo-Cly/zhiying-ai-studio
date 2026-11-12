@@ -15,7 +15,6 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
-import java.util.Base64;
 import java.util.Locale;
 
 /**
@@ -68,8 +67,8 @@ public class ReversePromptCase {
                 if (presigned != null) {
                     dataUrl = presigned;
                 } else {
-                    byte[] bytes = storage.read(request.storageUri()).content();
-                    dataUrl = toDataUrl(bytes, kind);
+                    dataUrl = VisionMediaDataUri.dataUri(storage.read(request.storageUri()),
+                            "video".equals(kind) ? "video/mp4" : "image/png");
                 }
             } else if (request.url() != null && request.url().startsWith("http")) {
                 dataUrl = request.url(); // 公网直链直接给模型拉取，后端不中转不内联
@@ -116,11 +115,6 @@ public class ReversePromptCase {
         } catch (Exception exception) {
             throw problem(HttpStatus.BAD_GATEWAY, "reverse_prompt_failed", "反推失败: " + exception.getMessage(), true);
         }
-    }
-
-    private String toDataUrl(byte[] bytes, String kind) {
-        String mime = "video".equals(kind) ? "video/mp4" : "image/jpeg";
-        return "data:" + mime + ";base64," + Base64.getEncoder().encodeToString(bytes);
     }
 
     private ApiProblem problem(HttpStatus status, String code, String message, boolean retryable) {

@@ -165,6 +165,19 @@ test("未登录「新建画布创作」与侧栏「创建画布」均弹出登�
   expect(mocks.push).not.toHaveBeenCalled();
 });
 
+test("未登录点击 /canvas?flow= 入口卡片在当前页弹登录、不整页跳走", async () => {
+  renderPage();
+  await act(async () => { await Promise.resolve(); });
+
+  const flowCard = Array.from(document.querySelectorAll("button")).find((item) => item.textContent?.includes("AI 图片素材 · 人物资产图"));
+  expect(flowCard).toBeTruthy();
+  act(() => flowCard?.click());
+  await act(async () => { await Promise.resolve(); });
+
+  expect(findLoginDialog()).toBeTruthy();
+  expect(mocks.push).not.toHaveBeenCalled();
+});
+
 test("已登录「新建画布创作」直跳 /canvas?new=1（显式新建，不走续接）", async () => {
   mocks.ensureSession.mockResolvedValue({ userId: "u1", email: "a@b.c", displayName: "A", roles: ["user"] });
   renderPage();
