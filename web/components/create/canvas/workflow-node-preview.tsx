@@ -13,6 +13,7 @@ import {
   type WorkflowNodeKind,
 } from "@/lib/zhiying/workflow-model";
 import { nodeKindMeta } from "./canvas-types";
+import { readTextFontSize } from "@/lib/zhiying/canvas-node-data";
 import { workflowNodeLeafRenderers } from "./nodes/leaf-registry";
 import { nodeTimeline } from "@/components/canvas/script/smart-clip/film-timeline-store";
 import { timelineDuration } from "@/components/canvas/script/smart-clip/timeline-model";
@@ -29,10 +30,12 @@ import { DeliveryImage } from "@/components/canvas/asset-delivery-media";
 import { DirectorNodeBody } from "./director-node-body";
 import type { DirectorNodeContentReader } from "@/lib/zhiying/director/director-preview";
 
-export function RichTextPreview({ document }: { document: RichTextDocument }) {
+export function RichTextPreview({ document, fontSize }: { document: RichTextDocument; fontSize?: number | null }) {
+  const baseClass = "markdown-content max-h-full overflow-auto leading-[1.8] text-ink [&_h1]:mb-[0.5em] [&_h1]:text-[1.5em] [&_h1]:font-bold [&_h1]:leading-tight [&_h2]:mb-[0.5em] [&_h2]:text-[1.25em] [&_h2]:font-semibold [&_h2]:leading-tight [&_h3]:mb-[0.5em] [&_h3]:text-[1.1em] [&_h3]:font-semibold [&_h3]:leading-tight [&_p]:mb-[0.5em] [&_p:last-child]:mb-0 [&_ul]:my-[0.5em] [&_ul]:list-disc [&_ul]:pl-[1.5em] [&_ol]:my-[0.5em] [&_ol]:list-decimal [&_ol]:pl-[1.5em] [&_li]:my-[0.15em] [&_hr]:my-[0.75em] [&_hr]:border-0 [&_hr]:border-t [&_hr]:border-line-strong";
   return (
     <div
-      className="markdown-content max-h-full overflow-auto text-[14px] leading-[1.8] text-ink [&_h1]:mb-[0.5em] [&_h1]:text-[1.5em] [&_h1]:font-bold [&_h1]:leading-tight [&_h2]:mb-[0.5em] [&_h2]:text-[1.25em] [&_h2]:font-semibold [&_h2]:leading-tight [&_h3]:mb-[0.5em] [&_h3]:text-[1.1em] [&_h3]:font-semibold [&_h3]:leading-tight [&_p]:mb-[0.5em] [&_p:last-child]:mb-0 [&_ul]:my-[0.5em] [&_ul]:list-disc [&_ul]:pl-[1.5em] [&_ol]:my-[0.5em] [&_ol]:list-decimal [&_ol]:pl-[1.5em] [&_li]:my-[0.15em] [&_hr]:my-[0.75em] [&_hr]:border-0 [&_hr]:border-t [&_hr]:border-line-strong"
+      className={fontSize ? baseClass : `${baseClass} text-[14px]`}
+      style={fontSize ? { fontSize: `${fontSize}px` } : undefined}
       data-rich-text-preview-content
     >
       {document.content?.map((node, index) => renderRichTextPreviewNode(node, `${index}`))}
@@ -199,11 +202,16 @@ export function renderMiniPreview(
   if (node.kind === "director" && directorEntry) return <DirectorNodeBody node={node} entry={directorEntry} />;
 
   if (node.kind === "text" && hasContent) {
+    // Y11a K5：仅当 content.data.fontSize 存在时注入内联字号；旧文档无字段
+    // 保持既有默认类（text-[14px]），渲染与行为都不变。
+    const fontSize = node.content?.kind === "text" && typeof node.content.data?.fontSize === "number"
+      ? readTextFontSize(node)
+      : null;
     return (
-      <div className="size-full overflow-hidden bg-surface-app px-6 py-5 text-left" data-rich-text-preview>
+      <div className="size-full overflow-hidden bg-surface-app px-6 py-5 text-left" data-rich-text-preview data-text-font-size={fontSize ?? undefined}>
         {node.content?.kind === "text" && node.content.document
-          ? <RichTextPreview document={node.content.document} />
-          : <p className="whitespace-pre-wrap break-words text-[14px] leading-[1.8] text-ink">{previewText}</p>}
+          ? <RichTextPreview document={node.content.document} fontSize={fontSize} />
+          : <p className={`whitespace-pre-wrap break-words leading-[1.8] text-ink ${fontSize ? "" : "text-[14px]"}`} style={fontSize ? { fontSize: `${fontSize}px` } : undefined}>{previewText}</p>}
       </div>
     );
   }

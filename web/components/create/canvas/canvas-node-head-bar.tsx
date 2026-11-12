@@ -1,6 +1,7 @@
 "use client";
 
 import { getWorkflowNodeTemplate, type WorkflowNode } from "@/lib/zhiying/workflow-model";
+import { readTextFontSize } from "@/lib/zhiying/canvas-node-data";
 import { nodeHasMediaContent, nodeHasTextContent } from "./canvas-utils";
 import { refineActionsFor } from "./node-refine-actions";
 import { TextNodeContentToolbar } from "./workflow-node-card-header";
@@ -39,7 +40,14 @@ export function CanvasNodeHeadBar({ node, flipped, editing, onKeep, onLeave }: {
       onPointerEnter={onKeep}
       onPointerLeave={onLeave}
     >
-      {showText ? <TextNodeContentToolbar onDownload={() => emitNodeHeadbarAction(node.id, "text-download")} onExpand={() => emitNodeHeadbarAction(node.id, "text-expand")} /> : null}
+      {showText ? (
+        <TextNodeContentToolbar
+          nodeId={node.id}
+          fontSize={readTextFontSize(node)}
+          onDownload={() => emitNodeHeadbarAction(node.id, "text-download")}
+          onExpand={() => emitNodeHeadbarAction(node.id, "text-expand")}
+        />
+      ) : null}
       {showMedia && mediaKind ? <MediaNodeContentToolbar kind={mediaKind} nodeId={node.id} refineActions={refineActionsFor(node)} onAction={(action) => emitNodeHeadbarAction(node.id, action)} /> : null}
     </div>
   );

@@ -12,10 +12,12 @@ import {
   panoramaVisibleRegion,
   regionToPixelSlices,
   resizeDims,
+  rotateDims,
   type ColorgradeParams,
   type NormalizedRect,
   type PanoramaProjection,
   type PanoramaView,
+  type RotateDirection,
 } from "./image-transform";
 
 export { loadImage };
@@ -51,6 +53,25 @@ export async function renderResizeBlob(
   const dims = resizeDims(image.naturalWidth, image.naturalHeight, target);
   const { canvas, ctx } = makeCanvas(dims.width, dims.height);
   ctx.drawImage(image, 0, 0, dims.width, dims.height);
+  return canvasToBlob(canvas);
+}
+
+/** 旋转 90°：宽高互换后 ctx 变换搬运真实像素（右转顺时针 / 左转逆时针）。 */
+export async function renderRotateBlob(image: HTMLImageElement, direction: RotateDirection): Promise<Blob> {
+  const w = image.naturalWidth;
+  const h = image.naturalHeight;
+  const dims = rotateDims(w, h);
+  const { canvas, ctx } = makeCanvas(dims.width, dims.height);
+  ctx.save();
+  if (direction === "right") {
+    ctx.translate(dims.width, 0);
+    ctx.rotate(Math.PI / 2);
+  } else {
+    ctx.translate(0, dims.height);
+    ctx.rotate(-Math.PI / 2);
+  }
+  ctx.drawImage(image, 0, 0, w, h);
+  ctx.restore();
   return canvasToBlob(canvas);
 }
 

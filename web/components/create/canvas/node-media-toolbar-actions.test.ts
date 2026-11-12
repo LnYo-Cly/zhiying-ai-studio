@@ -95,6 +95,16 @@ describe("dispatchMediaToolbarAction — 模型编辑（composer-edit 真链路�
   });
 });
 
+describe("dispatchMediaToolbarAction — Y11a K2 编辑副本", () => {
+  test("edit-copy → zhiying:image-edit-copy 事件（不触发生成）", () => {
+    const cap = capture("zhiying:image-edit-copy");
+    dispatchMediaToolbarAction(imageNode(), "edit-copy", hooks);
+    expect(cap.seen).toHaveLength(1);
+    expect(cap.seen[0].detail).toEqual({ nodeId: "node_img" });
+    cap.release();
+  });
+});
+
 describe("dispatchMediaToolbarAction — 头条文本动作", () => {
   test("text-download/text-expand 经 hooks 回调卡片", () => {
     const onDownloadText = vi.fn();

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { AlertCircle, CheckCircle2, Download, Maximize2, Pencil } from "lucide-react";
 import type { WorkflowNodeId } from "@/lib/zhiying/workflow-model";
+import { TextFontToolbar } from "./text-font-toolbar";
 
 export function NodeTitleDisplay({
   nodeId,
@@ -112,9 +113,14 @@ export function NodeStatusBadge({ status }: { status: NodeStatusBadgeStatus }) {
 }
 
 export function TextNodeContentToolbar({
+  nodeId,
+  fontSize,
   onDownload,
   onExpand,
 }: {
+  /** Y11a K5：字号增减走节点数据写回通道；不传则只渲染原有下载/放大。 */
+  nodeId?: WorkflowNodeId;
+  fontSize?: number;
   onDownload: () => void;
   onExpand?: () => void;
 }) {
@@ -122,12 +128,13 @@ export function TextNodeContentToolbar({
     <div className="absolute left-1/2 top-0 z-40 h-0 w-0" data-node-floating-ui>
       <div
         data-text-content-toolbar
-        className="pointer-events-auto absolute left-[-40px] top-[-70px] flex h-10 w-20 items-center justify-center gap-1 rounded-[10px] border border-line-strong bg-surface-toolbar px-1 shadow-card"
+        className="pointer-events-auto absolute left-[-40px] top-[-70px] flex h-10 items-center justify-center gap-1 rounded-[10px] border border-line-strong bg-surface-toolbar px-1 shadow-card"
         style={{ transform: "scale(var(--canvas-inv-zoom, 1))", transformOrigin: "center bottom" }}
         role="toolbar"
         aria-label="文本内容工具条"
         onPointerDown={(event) => event.stopPropagation()}
       >
+        {nodeId ? <><TextFontToolbar nodeId={nodeId} current={fontSize} /><span className="mx-0.5 h-5 w-px bg-line-soft" aria-hidden /></> : null}
         <button
           type="button"
           className="grid size-8 place-items-center rounded-lg text-ink-muted transition hover:bg-surface-hover hover:text-ink"
