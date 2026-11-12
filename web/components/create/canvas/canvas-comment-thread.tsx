@@ -39,7 +39,7 @@ export function CanvasCommentThread({ root, replies, members, onReply, onAssign,
         </select>
       </div>
       {root.assigneeName ? <p className="mt-1 text-[9px] text-accent-warning">当前指派：{root.assigneeName}</p> : null}
-      {root.resolvedByName ? <p className="mt-1 text-[9px] text-accent-success">解决人：{root.resolvedByName}</p> : null}
+      {root.resolved && root.resolvedByName ? <p className="mt-1 text-[9px] text-accent-success">解决人：{root.resolvedByName}</p> : null}
       <div className="mt-2 max-h-40 space-y-1.5 overflow-y-auto border-t border-line-soft pt-1.5" data-comment-replies={root.id}>
         {replies.map((item) => (
           <div key={item.id} className="rounded bg-surface-hover/70 px-1.5 py-1">
