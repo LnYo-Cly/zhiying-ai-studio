@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ArrowUpRight, Clock3, FolderOpen, Plus } from "lucide-react";
 import { toBrowserAssetUrl } from "@/lib/zhiying/canvas-media-persist";
-import type { RecentProject } from "./portal-api";
+import { fetchRecentProjects, RECENT_PROJECT_MAX_LIMIT, RECENT_PROJECT_PAGE_SIZE, type RecentProject } from "./portal-api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
@@ -11,6 +11,26 @@ import { AsyncStateCard, ShelfCardSkeleton } from "./async-state";
 
 export function WorkspaceProjectShelf({ authenticated, state, projects, onOpenProject, onCreateCanvas }: { authenticated: boolean; state: "loading" | "ready" | "empty" | "error"; projects: RecentProject[]; onOpenProject: (project: RecentProject) => void; onCreateCanvas: () => void }) {
   // 匿名访客不渲染：这是登录用户视角的区块，公开首页不该展示"还没有最近项目"的空态文案。
+  const [expanded, setExpanded] = useState<RecentProject[] | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(false);
+  useEffect(() => { setExpanded(null); setError(false); }, [projects]);
+
+  const visible = expanded ?? projects;
+  const showMore = expanded === null && projects.length >= RECENT_PROJECT_PAGE_SIZE;
+  const loadMore = async () => {
+    if (loading) return;
+    setLoading(true);
+    setError(false);
+    try {
+      setExpanded(await fetchRecentProjects(RECENT_PROJECT_MAX_LIMIT));
+    } catch {
+      setError(true);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   if (!authenticated) return null;
   return (
     <section id="projects" className="cv-auto mt-16 scroll-mt-28">
@@ -29,18 +49,28 @@ export function WorkspaceProjectShelf({ authenticated, state, projects, onOpenPr
         <div className="mt-5">
           <AsyncStateCard kind="error" title="最近项目暂不可用" body="登录态或项目接口没有返回数据。" />
         </div>
-      ) : state === "empty" || projects.length === 0 ? (
+      ) : state === "empty" || visible.length === 0 ? (
         <div className="mt-5">
           <EmptyProject onCreateCanvas={onCreateCanvas} />
         </div>
       ) : (
-        <ul role="list" className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {projects.map((project) => (
-            <li key={project.id}>
-              <ProjectCard project={project} onOpen={onOpenProject} />
-            </li>
-          ))}
-        </ul>
+        <>
+          <ul role="list" className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            {visible.map((project) => (
+              <li key={project.id}>
+                <ProjectCard project={project} onOpen={onOpenProject} />
+              </li>
+            ))}
+          </ul>
+          {error ? <p className="mt-3 text-xs text-red-200/80" role="alert">加载更多项目失败</p> : null}
+          {showMore ? (
+            <div className="mt-5 flex justify-center">
+              <Button type="button" variant="outline" disabled={loading} onClick={() => void loadMore()}>
+                {loading ? "加载中…" : "查看更多"}
+              </Button>
+            </div>
+          ) : null}
+        </>
       )}
     </section>
   );

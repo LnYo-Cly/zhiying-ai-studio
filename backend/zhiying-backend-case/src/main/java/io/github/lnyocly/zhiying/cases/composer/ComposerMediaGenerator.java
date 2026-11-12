@@ -31,9 +31,6 @@ public class ComposerMediaGenerator {
 
     private static final Logger log = LoggerFactory.getLogger(ComposerMediaGenerator.class);
 
-    /** 编辑源图 base64 体积阈值：超过即缩放重编码（中转网关 ~330KB 起不稳）。 */
-    private static final int EDIT_SOURCE_LIMIT_BYTES = 300 * 1024;
-
     /** 编辑源图 presigned URL 有效期：够一次生成调用即可，短窗口降低暴露面。 */
     static final java.time.Duration EDIT_SOURCE_URL_TTL = java.time.Duration.ofMinutes(15);
 
@@ -185,11 +182,8 @@ public class ComposerMediaGenerator {
         if (referenceAssetId != null) {
             promptAudioUrl = assetContent.presignGetUrl(draft.projectId(), referenceAssetId, EDIT_SOURCE_URL_TTL);
             if (promptAudioUrl == null) {
-                StorageService.StoredContent content = assetContent.read(draft.projectId(), referenceAssetId);
-                String mime = content.contentType() == null || content.contentType().isBlank()
-                        ? "audio/wav" : content.contentType().split(";")[0].trim();
-                promptAudioUrl = "data:" + mime + ";base64,"
-                        + java.util.Base64.getEncoder().encodeToString(content.content());
+                promptAudioUrl = VisionMediaDataUri.dataUri(
+                        assetContent.read(draft.projectId(), referenceAssetId), "audio/wav");
             }
             log.info("tts clone reference attached (asset={})", referenceAssetId);
         }
@@ -231,39 +225,9 @@ public class ComposerMediaGenerator {
         return null;
     }
 
-    /**
-     * 编辑源图 data URI。中转网关对大 base64 不稳（约 330KB 起超时/错误流），
-     * 超过 {@link #EDIT_SOURCE_LIMIT_BYTES} 的图先缩到最长边 1024 的 JPEG(0.85)。
-     * 解码失败（如 ImageIO 不支持的格式）则原样返回。
-     */
+    /** 编辑源图 data URI：压缩与 MIME 统一由 {@link VisionMediaDataUri} 处理。 */
     static String editSourceDataUri(StorageService.StoredContent content) {
-        byte[] bytes = content.content();
-        String mime = content.contentType() == null || content.contentType().isBlank()
-                ? "image/png" : content.contentType().split(";")[0].trim();
-        if (bytes != null && bytes.length > EDIT_SOURCE_LIMIT_BYTES) {
-            try {
-                java.awt.image.BufferedImage image = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(bytes));
-                if (image != null) {
-                    double scale = Math.min(1.0, 1024.0 / Math.max(image.getWidth(), image.getHeight()));
-                    java.awt.image.BufferedImage scaled = image;
-                    if (scale < 1.0) {
-                        int w = (int) Math.round(image.getWidth() * scale);
-                        int h = (int) Math.round(image.getHeight() * scale);
-                        scaled = new java.awt.image.BufferedImage(w, h, java.awt.image.BufferedImage.TYPE_INT_RGB);
-                        java.awt.Graphics2D g = scaled.createGraphics();
-                        g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-                        g.drawImage(image, 0, 0, w, h, null);
-                        g.dispose();
-                    }
-                    java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
-                    javax.imageio.ImageIO.write(scaled, "jpg", out);
-                    return "data:image/jpeg;base64," + java.util.Base64.getEncoder().encodeToString(out.toByteArray());
-                }
-            } catch (Exception ignored) {
-                // 解码/压缩失败走原样
-            }
-        }
-        return "data:" + mime + ";base64," + java.util.Base64.getEncoder().encodeToString(bytes);
+        return VisionMediaDataUri.dataUri(content, "image/png");
     }
 
     /** parameters.image.sourceAssetIds（图生图/编辑参考图，1~4 张，image 数组直传）。 */

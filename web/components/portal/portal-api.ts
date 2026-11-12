@@ -14,8 +14,18 @@ export class PortalApiError extends Error {
   }
 }
 
+/** 首页「最近项目」首屏条数，与后端 PortalCaseImpl.RECENT_PROJECT_LIMIT 对齐。 */
+export const RECENT_PROJECT_PAGE_SIZE = 8;
+/** 后端 recentProjects(limit) 的 MAX_LIMIT，点「查看更多」时一次取全。 */
+export const RECENT_PROJECT_MAX_LIMIT = 50;
+
 export async function fetchPortalOverview(signal?: AbortSignal) {
   return request("/summary", signal, parsePortalOverview);
+}
+
+/** 首页「查看更多」：复用已有的 /projects/recent 接口，上限沿用后端 MAX_LIMIT。 */
+export async function fetchRecentProjects(limit = RECENT_PROJECT_MAX_LIMIT, signal?: AbortSignal) {
+  return request(`/projects/recent?limit=${limit}`, signal, (value) => arrayValue(value).map(parseProject));
 }
 
 export async function fetchShowcaseWorks(
