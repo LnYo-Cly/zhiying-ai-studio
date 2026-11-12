@@ -24,6 +24,7 @@ export function CanvasCommentsLayer({ projectId, currentUserId, commentMode, can
   const [members, setMembers] = useState<ProjectMember[]>([]);
   const [openId, setOpenId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
+  const [newAssignee, setNewAssignee] = useState<string | null>(null);
   const [filter, setFilter] = useState<"all" | "assigned_to_me" | "unresolved">("all");
 
   const reload = useCallback(() => {
@@ -46,6 +47,7 @@ export function CanvasCommentsLayer({ projectId, currentUserId, commentMode, can
     if (!pendingAnchor) return;
     setOpenId("__new__");
     setDraft("");
+    setNewAssignee(null);
   }, [pendingAnchor]);
 
   const roots = useMemo(() => comments.filter((comment) => !comment.parentId), [comments]);
@@ -64,13 +66,16 @@ export function CanvasCommentsLayer({ projectId, currentUserId, commentMode, can
   });
 
   const replace = (updated: CanvasComment) => setComments((current) => current.map((comment) => comment.id === updated.id ? updated : comment));
-  const setResolved = (commentId: string, resolved: boolean) => setComments((current) => current.map((comment) => comment.id === commentId ? { ...comment, resolved } : comment));
+  // 后端 reopen 会清空 resolved_by_user_id；本地状态同步清掉，避免旧解决人残留到下次 reload 之前。
+  const setResolved = (commentId: string, resolved: boolean) => setComments((current) => current.map((comment) => comment.id === commentId
+    ? { ...comment, resolved, ...(resolved ? {} : { resolvedByUserId: null, resolvedByName: null }) }
+    : comment));
   const reportCount = (next: CanvasComment[]) => onCountChange?.(next.filter((comment) => !comment.parentId && !comment.resolved).length);
 
   const submit = async () => {
     if (!pendingAnchor || !draft.trim()) return;
     try {
-      const created = await addCanvasComment(projectId, { nodeId: pendingAnchor.nodeId, canvasX: pendingAnchor.x, canvasY: pendingAnchor.y, body: draft.trim() });
+      const created = await addCanvasComment(projectId, { nodeId: pendingAnchor.nodeId, canvasX: pendingAnchor.x, canvasY: pendingAnchor.y, body: draft.trim(), assigneeUserId: newAssignee });
       const next = [created, ...comments];
       setComments(next);
       setDraft("");
@@ -165,6 +170,19 @@ export function CanvasCommentsLayer({ projectId, currentUserId, commentMode, can
               autoFocus
               className="min-h-16 w-full resize-none rounded bg-surface-input px-2 py-1.5 text-[11px] text-ink outline-none placeholder:text-ink-floor focus-visible:ring-2 focus-visible:ring-line-strong"
             />
+            <div className="mt-1 flex items-center gap-1 text-[10px] text-ink-muted">
+              <label htmlFor="new-comment-assignee" className="shrink-0">指派给</label>
+              <select
+                id="new-comment-assignee"
+                value={newAssignee ?? ""}
+                onChange={(event) => setNewAssignee(event.target.value || null)}
+                className="min-w-0 flex-1 rounded border border-line-soft bg-surface-input px-1 py-0.5 text-[10px] text-ink"
+                data-comment-new-assignee
+              >
+                <option value="">未指派</option>
+                {members.map((member) => <option key={member.userId} value={member.userId}>{member.displayName || member.email}</option>)}
+              </select>
+            </div>
             <div className="mt-1 flex justify-end gap-1.5">
               <button type="button" onClick={() => { setOpenId(null); onPendingConsumed(); }} className="rounded px-2 py-0.5 text-[10px] text-ink-muted hover:bg-surface-hover">取消</button>
               <button type="button" onClick={() => void submit()} disabled={!draft.trim()} className="rounded bg-primary px-2 py-0.5 text-[10px] font-bold text-primary-foreground disabled:opacity-50">发送</button>

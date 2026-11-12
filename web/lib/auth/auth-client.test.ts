@@ -185,7 +185,7 @@ test("logout clears local state and posts the cookie-based server logout", async
 
 /** 可控 XHR：记录每次 open/send 的 Authorization，按序返回 401 → 200，并触发 upload.onprogress。 */
 type XhrRecord = { path: string; method: string; authorization?: string; withCredentials: boolean };
-function stubUploadXhr(records: XhrRecord[], statuses: number[], responseBodies: string[], progress: (f: number) => void) {
+function stubUploadXhr(records: XhrRecord[], statuses: number[], responseBodies: string[], progressByAttempt: number[] = [0.25]) {
   let index = 0;
   class FakeUpload { onprogress: ((e: { lengthComputable: boolean; loaded: number; total: number }) => void) | null = null; }
   class FakeXHR {
@@ -203,10 +203,8 @@ function stubUploadXhr(records: XhrRecord[], statuses: number[], responseBodies:
     send() {
       records.push({ path: this.path, method: this.method, authorization: this.headers.Authorization, withCredentials: this.withCredentials });
       const step = index++;
-      if (this.upload.onprogress) {
-        this.upload.onprogress({ lengthComputable: true, loaded: 25, total: 100 });
-        progress(0.25);
-      }
+      const fraction = progressByAttempt[Math.min(step, progressByAttempt.length - 1)];
+      this.upload.onprogress?.({ lengthComputable: true, loaded: fraction * 100, total: 100 });
       this.status = statuses[Math.min(step, statuses.length - 1)];
       this.responseText = responseBodies[Math.min(step, responseBodies.length - 1)];
       this.onload?.();
@@ -224,7 +222,7 @@ test("apiUploadWithProgress 带 token 的上传 401 后刷新一次并重试，�
   };
   const records: XhrRecord[] = [];
   const seen: number[] = [];
-  stubUploadXhr(records, [401, 200], [JSON.stringify({ error: { code: "unauthorized", message: "no session" } }), JSON.stringify({ fileId: "asf_1" })], () => undefined);
+  stubUploadXhr(records, [401, 200], [JSON.stringify({ error: { code: "unauthorized", message: "no session" } }), JSON.stringify({ fileId: "asf_1" })]);
   const { apiUploadWithProgress, loginWithEmail } = await loadAuthClient();
   await loginWithEmail({ email: "creator@example.com", password: "password123" });
 
@@ -243,10 +241,34 @@ test("apiUploadWithProgress 带 token 的上传 401 后刷新一次并重试，�
   for (let i = 1; i < seen.length; i += 1) expect(seen[i]).toBeGreaterThanOrEqual(seen[i - 1]);
 });
 
+test("apiUploadWithProgress 401 刷新重试从 0 重新上传时进度不回退", async () => {
+  router = (call) => {
+    if (call.path === "/api/backend/api/v1/auth/login") return json(sessionOf("at_stale"));
+    if (call.path === "/api/backend/api/v1/auth/refresh") return json(sessionOf("at_rotated"));
+    return unauthorized();
+  };
+  const records: XhrRecord[] = [];
+  const seen: number[] = [];
+  // 第一次已上传 80%，401 后重试从 10% 重新报；调用方看到的序列不得下降。
+  stubUploadXhr(records, [401, 200], [JSON.stringify({ error: { code: "unauthorized", message: "no session" } }), JSON.stringify({ fileId: "asf_1" })], [0.8, 0.1]);
+  const { apiUploadWithProgress, loginWithEmail } = await loadAuthClient();
+  await loginWithEmail({ email: "creator@example.com", password: "password123" });
+
+  await apiUploadWithProgress<{ fileId: string }>(
+    "/api/v1/projects/prj_1/assets/ast_1/files",
+    new FormData(),
+    (f) => seen.push(f),
+  );
+
+  expect(records).toHaveLength(2);
+  expect(seen.at(-1)).toBe(1);
+  for (let i = 1; i < seen.length; i += 1) expect(seen[i]).toBeGreaterThanOrEqual(seen[i - 1]);
+});
+
 test("apiUploadWithProgress 把非 2xx 转成与 api() 一致的 AuthError 形态", async () => {
   router = (call) => (call.path === "/api/backend/api/v1/auth/login" ? json(sessionOf("at_ok")) : unauthorized());
   const records: XhrRecord[] = [];
-  stubUploadXhr(records, [500, 500], [JSON.stringify({ error: { code: "storage_down", message: "存储不可用", retryable: true, requestId: "req_9" } }), ""], () => undefined);
+  stubUploadXhr(records, [500, 500], [JSON.stringify({ error: { code: "storage_down", message: "存储不可用", retryable: true, requestId: "req_9" } }), ""]);
   const { apiUploadWithProgress, loginWithEmail } = await loadAuthClient();
   await loginWithEmail({ email: "creator@example.com", password: "password123" });
 

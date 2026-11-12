@@ -12,11 +12,25 @@ import java.io.InputStream;
 
 import static io.github.lnyocly.zhiying.domain.generation.model.GenerationTaskStatus.SUCCEEDED;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** 视频网关路由：实例 id → ai4j 方言；MiniMax 目录 id → 上游 model 名。 */
 class VideoGenerationAdapterTest {
 
     private final ObjectMapper objectMapper = new ObjectMapper();
+
+    @Test
+    void videoSubmitClientDoesNotFollow307Or308Redirects() {
+        okhttp3.OkHttpClient client = VideoGenerationAdapter.configuration().getOkHttpClient();
+
+        // ai4j 默认 Builder 的 followRedirects=true；OkHttp 对 307/308 会带原 method+body 重放 POST。
+        // 一旦跟随，重定向目标 DNS 失败时原 POST 可能已到达 provider，
+        // VideoGenerationPortAdapter 的「UnknownHostException ⇒ submit 可安全重放」就不成立。
+        assertFalse(client.followRedirects(), "视频提交客户端不得跟随重定向");
+        assertFalse(client.followSslRedirects(), "跨协议重定向同样不得跟随");
+        assertTrue(client.connectTimeoutMillis() > 0, "保留 ai4j 默认连接超时");
+    }
 
     @Test
     void minimaxRoutesToDialectAndMapsUpstreamModel() throws Exception {

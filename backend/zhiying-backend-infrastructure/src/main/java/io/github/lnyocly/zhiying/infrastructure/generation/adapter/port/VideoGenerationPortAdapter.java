@@ -113,7 +113,10 @@ public class VideoGenerationPortAdapter implements VideoGenerationAdapter {
                     "video generation " + operationCode + " request was rejected: " + detail, context, exception);
         }
         if (hasCause(chain, UnknownHostException.class)) {
-            // 域名解析失败时请求从未离开本机，不可能到达 provider；submit 重放也安全。
+            // 本判定依赖 VideoGenerationAdapter.configuration() 关闭了 307/308 重定向：
+            // 不跟随重定向，DNS 失败只可能发生在首次连接，请求从未离开本机，submit 重放安全。
+            // 若客户端改为跟随重定向，重定向目标的 DNS 失败会发生在原 POST 可能已到达 provider
+            // 之后，这里就必须改为不可重试（由 VideoGenerationAdapterTest 固定该配置）。
             return new GenerationProviderException(GenerationFailureCategory.PLATFORM,
                     "generation_provider_unreachable", true,
                     "video generation " + operationCode + " could not resolve the provider host: " + detail,

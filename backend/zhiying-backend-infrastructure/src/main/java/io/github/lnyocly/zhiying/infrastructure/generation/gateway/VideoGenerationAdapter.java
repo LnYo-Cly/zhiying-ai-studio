@@ -79,8 +79,16 @@ public class VideoGenerationAdapter {
                 new AgnesVideoService(configuration()));
     }
 
-    private static Configuration configuration() {
+    /** Package-private so the redirect assumption can be pinned by a regression test. */
+    static Configuration configuration() {
         Configuration configuration = new Configuration();
+        // ai4j 默认 OkHttpClient 会跟随 307/308 并保留 POST method+body 重放。submit 不可盲重放，
+        // 因此关闭重定向：DNS 失败只可能发生在首次连接，见 VideoGenerationPortAdapter 的 DNS 判定。
+        // newBuilder() 保留 ai4j 的 connect/read/write 超时，只覆盖重定向开关。
+        configuration.setOkHttpClient(configuration.getOkHttpClient().newBuilder()
+                .followRedirects(false)
+                .followSslRedirects(false)
+                .build());
         configuration.setOpenAiConfig(new OpenAiConfig());
         configuration.setMinimaxConfig(new io.github.lnyocly.ai4j.config.MinimaxConfig());
         configuration.setDoubaoConfig(new io.github.lnyocly.ai4j.config.DoubaoConfig());
