@@ -345,6 +345,8 @@ export type TextNodeContent = {
   progress?: number;
   /** Composer submission id for workspace-level polling after Composer unmounts. */
   submissionId?: string;
+  /** Y11a K5：画布展示态（字号等）走与 frame 相同的 content.data 写回通道。 */
+  data?: Record<string, unknown>;
 };
 
 // ---- Video generation types ----

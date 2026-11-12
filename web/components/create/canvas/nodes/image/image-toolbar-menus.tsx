@@ -2,8 +2,8 @@
 
 /**
  * 图片悬浮工具条的扩展菜单（影策工具矩阵对齐）：
- *  - 处理▾：本地算法组（裁剪/宫格切分/调整尺寸/标注）+ 查看节点派生（全景/调色/对比）
- *    + 专用算法缺口（去背景/AI图层拆分，显式不可用）；
+ *  - 处理▾：本地算法组（裁剪/宫格切分/调整尺寸/标注/旋转）+ 查看节点派生（全景/调色/对比）
+ *    + 编辑副本（空图片节点 + 原图参考输入）+ 专用算法缺口（去背景/AI图层拆分，显式不可用）；
  *  - 编辑▾：模型编辑组（文字编辑/表情/质感/多角度/打光/设定图），
  *    走 zhiying:composer-edit 真实编辑链路，不冒充本地算法。
  * 动作串协议见 node-media-toolbar-actions.ts（transform|/view-create|/edit-prompt|）。
@@ -12,6 +12,7 @@ import { useState } from "react";
 import {
   Brush,
   ChevronDown,
+  CopyPlus,
   Crop,
   Grid3x3,
   ImagePlus,
@@ -19,6 +20,8 @@ import {
   Mountain,
   Palette,
   Proportions,
+  RotateCcw,
+  RotateCw,
   ScanFace,
   Sparkles,
   Wand2,
@@ -64,6 +67,9 @@ export function ImageProcessMenu({ onAction, resolveImageSrc }: {
     { id: "slice-3", label: "宫格切分 3×3", icon: Grid3x3, run: () => apply(`transform|slice|${JSON.stringify({ cols: 3, rows: 3 })}`) },
     { id: "resize-0.5", label: "尺寸 50%", icon: Proportions, run: () => apply(`transform|resize|${JSON.stringify({ scale: 0.5 })}`) },
     { id: "resize-1.5", label: "尺寸 150%", icon: Proportions, run: () => apply(`transform|resize|${JSON.stringify({ scale: 1.5 })}`) },
+    { id: "rotate-left", label: "向左转 90°", icon: RotateCcw, run: () => apply(`transform|rotate|${JSON.stringify({ direction: "left" })}`) },
+    { id: "rotate-right", label: "向右转 90°", icon: RotateCw, run: () => apply(`transform|rotate|${JSON.stringify({ direction: "right" })}`) },
+    { id: "edit-copy", label: "创建编辑副本", icon: CopyPlus, run: () => apply("edit-copy") },
     { id: "resize-2", label: "尺寸 200%", icon: Proportions, run: () => apply(`transform|resize|${JSON.stringify({ scale: 2 })}`) },
   ] as const;
   const viewItems = [

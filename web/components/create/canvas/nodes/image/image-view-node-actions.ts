@@ -22,7 +22,7 @@ import {
 import type { Dispatch, SetStateAction } from "react";
 import { getSpawnPosition } from "../../canvas-utils";
 import { isImageViewNodeKind, mergeViewNodeData, nodePrimaryImageUrl, readImageViewData, syncImageViewNodeInputs, type ColorgradeData, type ImageViewNodeKind } from "./image-view-node-data";
-import { COLORGRADE_DEFAULTS, PANORAMA_DEFAULT_VIEW, type NormalizedRect, type PanoramaProjection } from "./image-transform";
+import { COLORGRADE_DEFAULTS, PANORAMA_DEFAULT_VIEW, type NormalizedRect, type PanoramaProjection, type RotateDirection } from "./image-transform";
 import {
   blobToPngFile,
   loadImage,
@@ -30,6 +30,7 @@ import {
   renderCropBlob,
   renderGridTileBlobs,
   renderResizeBlob,
+  renderRotateBlob,
   type AnnotateStroke,
 } from "./image-transform-render";
 
@@ -103,6 +104,15 @@ function onTransform(args: ListenerArgs) {
         args.setBanner(`已切 ${saved.length} 张宫格图片${saved[0]?.persisted ? "" : "（本地预览，未入库）"}。`);
         return;
       }
+      if (detail.op === "rotate") {
+        const direction: RotateDirection = params.direction === "left" ? "left" : "right";
+        const blob = await renderRotateBlob(image, direction);
+        const suffix = direction === "left" ? "左转" : "右转";
+        const saved = await persistResultBlob(args, blob, `${base}-${suffix}.png`);
+        spawnImageResultNode(args, node.id, { title: `${base}·${suffix}`, urls: [saved.url], assetIds: saved.assetId ? [saved.assetId] : undefined });
+        args.setBanner(`已生成${suffix}图片${saved.persisted ? "" : "（本地预览，未入库）"}。`);
+        return;
+      }
       const opSpec = detail.op === "crop"
         ? { blob: () => renderCropBlob(image, params.rect as NormalizedRect), suffix: "裁剪", file: "crop" }
         : detail.op === "resize"
@@ -118,6 +128,30 @@ function onTransform(args: ListenerArgs) {
     } catch (error) {
       args.setBanner("本地变换失败：" + (error instanceof Error ? error.message : "请重试"));
     }
+  };
+}
+
+/**
+ * zhiying:image-edit-copy — 创建编辑副本：空的图片节点 + 从原节点连一条
+ * reference 边（原图成为它的参考输入，composer 按既有连线→引用派生规则识别）。
+ * 不触发生成，原节点不变。放置/连线复用 getSpawnPosition / addWorkflowNode
+ * 的 connectFromNodeId，不新造逻辑。
+ */
+function onEditCopy(args: ListenerArgs) {
+  return (event: Event) => {
+    const detail = (event as CustomEvent<{ nodeId?: string }>).detail;
+    if (!detail?.nodeId) return;
+    args.setWorkflow((current) => {
+      const source = current.nodes.find((node) => node.id === detail.nodeId);
+      if (!source || source.kind !== "image") return current;
+      const inserted = addWorkflowNode(current, "image", getSpawnPosition("image", source, current), {
+        title: `${source.title || "图片"}·编辑副本`,
+        status: "default",
+        connectFromNodeId: source.id,
+      });
+      return inserted.workflow;
+    });
+    args.setBanner("已创建编辑副本，原图已作为参考输入连入。");
   };
 }
 
@@ -261,17 +295,20 @@ export function attachImageViewNodeListeners(args: ListenerArgs) {
   if (synced.changed) args.setWorkflow(synced.workflow);
   refreshViewNodeOutputs(args);
   const transform = onTransform(args);
+  const editCopy = onEditCopy(args);
   const createView = onViewNodeCreate(args);
   const grade = onColorgradeCommit(args);
   const capture = onPanoramaCapture(args);
   const patch = onViewNodePatch(args);
   window.addEventListener("zhiying:image-transform", transform);
+  window.addEventListener("zhiying:image-edit-copy", editCopy);
   window.addEventListener("zhiying:view-node-create", createView);
   window.addEventListener("zhiying:colorgrade-commit", grade);
   window.addEventListener("zhiying:panorama-capture", capture);
   window.addEventListener("zhiying:view-node-patch", patch);
   return () => {
     window.removeEventListener("zhiying:image-transform", transform);
+    window.removeEventListener("zhiying:image-edit-copy", editCopy);
     window.removeEventListener("zhiying:view-node-create", createView);
     window.removeEventListener("zhiying:colorgrade-commit", grade);
     window.removeEventListener("zhiying:panorama-capture", capture);

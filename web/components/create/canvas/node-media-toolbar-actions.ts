@@ -126,8 +126,13 @@ export function dispatchMediaToolbarAction(node: WorkflowNode, action: string, h
     if (isImageModelEditKey(key)) emitComposerEdit(IMAGE_MODEL_EDIT_PRESETS[key]);
     return;
   }
+  if (action === "edit-copy") {
+    // Y11a K2：创建编辑副本——空图片节点 + 原图作为参考输入，不触发生成。
+    window.dispatchEvent(new CustomEvent("zhiying:image-edit-copy", { detail: { nodeId: node.id } }));
+    return;
+  }
   if (action.startsWith("transform|")) {
-    // 本地变换（裁剪/宫格/尺寸/标注）：transform|<op>|<params-json> → canvas 真实像素处理。
+    // 本地变换（裁剪/宫格/尺寸/标注/旋转）：transform|<op>|<params-json> → canvas 真实像素处理。
     const second = action.indexOf("|", "transform|".length);
     const op = second < 0 ? action.slice("transform|".length) : action.slice("transform|".length, second);
     let params: Record<string, unknown> = {};

@@ -209,6 +209,32 @@ export function panoramaDragDelta(
   return { yaw, pitch, zoom };
 }
 
+// ---- 旋转 90° ----
+
+export type RotateDirection = "left" | "right";
+
+/** 旋转后画布尺寸：宽高互换（左右转同为 90°）。 */
+export function rotateDims(width: number, height: number): { width: number; height: number } {
+  return { width: height, height: width };
+}
+
+/**
+ * 源像素 (x,y) → 旋转后像素位置（无缩放、无插值，逐像素搬运的逆映射）。
+ * 右转（顺时针）：源左上落到输出右上；左转（逆时针）：源左上落到输出左下。
+ * 两者互逆：left(rotatePixel(right(x,y))) = (x,y)。
+ */
+export function rotatePixel(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  direction: RotateDirection,
+): { x: number; y: number } {
+  return direction === "right"
+    ? { x: height - 1 - y, y: x }
+    : { x: y, y: width - 1 - x };
+}
+
 /** 归一化区域→源图像素分段（处理 x+w>1 的 wrap，最多两段）。 */
 export function regionToPixelSlices(region: NormalizedRect, width: number, height: number): { sx: number; sy: number; sw: number; sh: number; dx: number }[] {
   const x = ((region.x % 1) + 1) % 1;

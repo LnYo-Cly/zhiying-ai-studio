@@ -94,6 +94,25 @@ test("尺寸项派发 transform|resize 动作串", async () => {
   assert.equal(onAction.mock.calls[0]![0], 'transform|resize|{"scale":0.5}');
 });
 
+test("Y11a K1/K2 处理菜单含向左/右转 90° 与创建编辑副本，派发对应动作串", async () => {
+  const onAction = vi.fn();
+  render(<ImageProcessMenu onAction={onAction} resolveImageSrc={() => IMG} />);
+  await openMenu("处理");
+  assert.ok(menuButton("向左转 90°"), "缺向左转 90°");
+  assert.ok(menuButton("向右转 90°"), "缺向右转 90°");
+  assert.ok(menuButton("创建编辑副本"), "缺创建编辑副本");
+  act(() => { menuButton("向左转 90°")!.click(); });
+  assert.equal(onAction.mock.calls[0]![0], 'transform|rotate|{"direction":"left"}');
+
+  await openMenu("处理");
+  act(() => { menuButton("向右转 90°")!.click(); });
+  assert.equal(onAction.mock.calls[1]![0], 'transform|rotate|{"direction":"right"}');
+
+  await openMenu("处理");
+  act(() => { menuButton("创建编辑副本")!.click(); });
+  assert.equal(onAction.mock.calls[2]![0], "edit-copy");
+});
+
 test("宫格切分与查看节点派发对应动作串", async () => {
   const onAction = vi.fn();
   render(<ImageProcessMenu onAction={onAction} resolveImageSrc={() => IMG} />);
