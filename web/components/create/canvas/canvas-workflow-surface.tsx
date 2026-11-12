@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { createTextNodeContent, markTextEditOpened, type WorkflowDocument, type WorkflowEdgeId, type WorkflowNodeId } from "@/lib/zhiying/workflow-model";
 import { submitNodeTask, type NodeTaskRequest } from "@/lib/zhiying/studio-agent/node-task-client";
 import { workspaceSnapshotPayload } from "../hooks/agent-session-history";
@@ -41,7 +41,9 @@ export function CanvasWorkflowSurface(props: Record<string, any> & { onStageBack
     detailNode, panelNode, scrollNodesIntoView, handleDirectorRouteChange, contextMenu, openToolbarMenu, toCanvasPoint,
     setCanvasMiniMapOpen, setZoomMenuOpen, setHideEdges, setGridSnap, setMoveToolActive, setCanvasPanel,
     handleContextAction, deleteSelection, deleteEdgeById, stageVisibleNodes, stageVisibleEdges, stageDisplayedEdges, handleGroupAction,
+    locateNode,
   } = props;
+  const [tasksOpen, setTasksOpen] = useState(false);
   // Stage props 稳定化：内联闭包会让 CanvasStage 的 memo 失效（banner/Agent 流式更新本不该重渲画布）。
   // 双击文本进入行内编辑；其他节点把当前指令交给 Agent，不再打开旧详情抽屉。
   const handleStageFocusAgent = useCallback((nodeId: string) => {
@@ -210,6 +212,10 @@ export function CanvasWorkflowSurface(props: Record<string, any> & { onStageBack
         appearance={appearance} onAppearanceChange={setAppearance}
         onMiniMapPointerDown={handleMiniMapPointerDown}
         onMiniMapPointerMove={handleMiniMapPointerMove} onMiniMapPointerUp={handleMiniMapPointerUp}
+        workflow={workflow}
+        tasksOpen={tasksOpen}
+        onTasksOpenChange={setTasksOpen}
+        onLocateNode={(nodeId) => { setTasksOpen(false); locateNode(nodeId); }}
       />
       <CanvasDetailOverlays
         workflow={workflow}
