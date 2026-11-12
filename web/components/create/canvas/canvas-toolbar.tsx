@@ -6,7 +6,8 @@ import { useState } from "react";
 import type { CanvasAppearance } from "../hooks/use-canvas-appearance";
 import { useToolbarPrefs } from "../hooks/use-toolbar-prefs";
 
-import type { WorkflowNode } from "@/lib/zhiying/workflow-model";
+import type { WorkflowDocument, WorkflowNode, WorkflowNodeId } from "@/lib/zhiying/workflow-model";
+import { CanvasActiveTaskPanel } from "./canvas-active-task-panel";
 import { Divider, Tip, ToolbarItems } from "./canvas-toolbar-items";
 import { DockMagnifyBar, DockMagnifyItem } from "./dock-magnify";
 import { ToolbarSettingsDialog } from "./toolbar-settings-dialog";
@@ -74,6 +75,11 @@ export type CanvasToolbarProps = {
   onMiniMapPointerDown: React.PointerEventHandler<HTMLButtonElement>;
   onMiniMapPointerMove: React.PointerEventHandler<HTMLButtonElement>;
   onMiniMapPointerUp: React.PointerEventHandler<HTMLButtonElement>;
+  /** 进行中任务面板：本画布工作流 + 开合态 + 既有 locateNode。 */
+  workflow: WorkflowDocument;
+  tasksOpen: boolean;
+  onTasksOpenChange: (open: boolean) => void;
+  onLocateNode: (nodeId: WorkflowNodeId) => void;
 };
 
 export function CanvasToolbar(props: CanvasToolbarProps) {
@@ -134,6 +140,10 @@ export function CanvasToolbar(props: CanvasToolbarProps) {
           </>
         ) : null}
         <ToolbarItems toolbarProps={props} order={order} hidden={hidden} />
+        <Divider />
+        <DockMagnifyItem id="tasks">
+          <CanvasActiveTaskPanel workflow={props.workflow} open={props.tasksOpen} onOpenChange={props.onTasksOpenChange} onLocateNode={props.onLocateNode} />
+        </DockMagnifyItem>
         {hasSelection ? <DockMagnifyItem id="delete-selected"><Tip label="删除选中 Delete"><button type="button" className="grid size-full place-items-center rounded-lg text-ink-muted transition hover:bg-surface-hover hover:text-accent-danger" onClick={onDeleteSelected} aria-label="删除选中"><Trash2 className="size-4" /></button></Tip></DockMagnifyItem> : null}
         <Divider />
         <DockMagnifyItem id="settings"><Tip label="工具栏设置"><button type="button" className="grid size-full place-items-center rounded-lg text-ink-muted transition hover:bg-surface-hover" onClick={() => setSettingsOpen(true)} aria-label="工具栏设置"><Settings2 className="size-4" /></button></Tip></DockMagnifyItem>
