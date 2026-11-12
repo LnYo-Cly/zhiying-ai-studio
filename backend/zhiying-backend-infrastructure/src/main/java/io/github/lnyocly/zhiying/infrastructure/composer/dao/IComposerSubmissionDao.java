@@ -120,6 +120,21 @@ public interface IComposerSubmissionDao {
             """)
     int countActiveByProject(@Param("projectId") String projectId);
 
+    @Select("""
+            select submission_id as "submissionId", user_id as "userId", client_request_id as "clientRequestId",
+                   quote_id as "quoteId", draft_fingerprint as "draftFingerprint", draft_json as "draftJson",
+                   status, modality, task_id as "taskId", reserved_credits as "reservedCredits", progress, attempt_count as "attemptCount",
+                   result_json as "resultJson", error_code as "errorCode", error_message as "errorMessage",
+                   created_at as "createdAt", updated_at as "updatedAt"
+            from composer_submission
+            where project_id = #{projectId} and shot_node_id = #{nodeId} and status = 'succeeded'
+            order by created_at desc, submission_id desc
+            limit #{limit}
+            """)
+    List<ComposerSubmissionPO> listSucceededByShot(@Param("projectId") String projectId,
+                                                  @Param("nodeId") String nodeId,
+                                                  @Param("limit") int limit);
+
     @Update("""
             update composer_submission
                set status = #{status}, task_id = #{taskId}, reserved_credits = #{reservedCredits}, progress = #{progress},

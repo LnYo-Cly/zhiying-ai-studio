@@ -34,6 +34,11 @@ export function dispatchMediaToolbarAction(node: WorkflowNode, action: string, h
     void downloadMediaItems(collectNodeMedia(node));
     return;
   }
+  if (action === "history") {
+    // K4 节点级媒体版本历史：打开该节点的历次成功生成（NodeMediaHistoryMount 认领）。
+    window.dispatchEvent(new CustomEvent("zhiying:node-media-history-open", { detail: { nodeId: node.id } }));
+    return;
+  }
   // ── LibTV1.5 节点动作链（每项都落真实执行面：window 事件 → create/hooks 监听器）──
   if (action === "reshoot") {
     // 非破坏重渲/修复：同参数重生成。有完稿内容→D2 派生新节点；失败/空节点→原位重试。

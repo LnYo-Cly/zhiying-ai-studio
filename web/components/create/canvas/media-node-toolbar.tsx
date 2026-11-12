@@ -11,6 +11,7 @@ import {
   Expand,
   Film,
   Highlighter,
+  History,
   ImagePlay,
   Maximize2,
   RefreshCw,
@@ -31,7 +32,7 @@ export function MediaNodeContentToolbar({
   refineActions,
   onAction,
 }: {
-  kind: "image" | "video";
+  kind: "image" | "video" | "audio";
   /** 页面级头条挂载时传：裁剪/标注编辑器底图改按 nodeId 从 document 查。 */
   nodeId?: string;
   /** G11 节点级 refine 动作（refine:* id，注册表 node-refine-actions.ts） */
@@ -51,16 +52,23 @@ export function MediaNodeContentToolbar({
         { id: "tail-frame", label: "尾帧→下镜", icon: ImagePlay },
         { id: "subtitle", label: "字幕", icon: Captions },
         { id: "to-timeline", label: "送往智能剪辑", icon: Clapperboard },
+        { id: "history", label: "历史版本", icon: History },
         { id: "download", label: "下载", icon: Download, iconOnly: true },
         { id: "expand", label: "全屏", icon: Maximize2, iconOnly: true },
         { id: "extract-audio", label: "提取音频", icon: AudioLines },
       ]
-    : [
+    : kind === "audio"
+      ? [
+          { id: "history", label: "历史版本", icon: History },
+          { id: "download", label: "下载", icon: Download, iconOnly: true },
+        ]
+      : [
         { id: "reshoot", label: "重渲", icon: RefreshCw },
         { id: "inpaint", label: "局部重绘", icon: Brush },
         // 高清/变体是 Composer 模型编辑（预填提示词），不是专用超分/变体算法——hint 如实说明。
         { id: "hd", label: "高清", icon: Highlighter, hint: "模型编辑：经 Composer 提交图像编辑模型，非专用超分算法" },
         { id: "vary", label: "变体", icon: Sparkles, hint: "模型编辑：经 Composer 提交图像编辑模型" },
+        { id: "history", label: "历史版本", icon: History },
         { id: "download", label: "下载", icon: Download, iconOnly: true },
         { id: "expand", label: "展开", icon: Expand, iconOnly: true },
       ];
@@ -71,7 +79,7 @@ export function MediaNodeContentToolbar({
         className="pointer-events-auto absolute left-1/2 top-[-70px] flex items-center gap-0.5 rounded-[12px] border border-line-strong bg-surface-toolbar px-1.5 py-1 shadow-card"
         style={{ transform: "translateX(-50%) scale(var(--canvas-inv-zoom, 1))", transformOrigin: "center bottom" }}
         role="toolbar"
-        aria-label={kind === "video" ? "视频内容工具条" : "图片内容工具条"}
+        aria-label={kind === "video" ? "视频内容工具条" : kind === "audio" ? "音频内容工具条" : "图片内容工具条"}
         onPointerDown={(event) => event.stopPropagation()}
       >
         {kind === "video" ? <VideoReshootMenu onAction={onAction} /> : null}

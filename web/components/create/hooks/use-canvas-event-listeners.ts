@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import type { WorkflowDocument, WorkflowNodeId } from "@/lib/zhiying/workflow-model";
 import type { ComposerDraft, ComposerSubmission } from "@/lib/zhiying/studio-agent/types";
 import { attachComposerEditIntentListener, attachImageEditListeners, attachSetPrimaryListener } from "./canvas-node-media-actions";
+import { applyNodeMediaHistoryItem } from "./canvas-node-media-history";
 import { attachImageAssetDeleteListener } from "./canvas-image-asset-actions";
 import { attachVideoFrameExtractListener } from "./canvas-video-frame-extract";
 import { attachVideoExtractAudioListener } from "./canvas-video-extract-audio";
@@ -54,6 +55,8 @@ export function useCanvasEventListeners({ workflow, getNode, pushCanvasSnapshot,
   useEffect(() => attachVideoTitleCardListener({ workflow, setWorkflow, setSelectedNodeId, setBanner }), [workflow, setWorkflow, setSelectedNodeId, setBanner]);
   useEffect(() => attachCharacterMultiviewListener({ workflow, setWorkflow, setSelectedNodeId, setBanner, applyComposerSubmission }), [workflow, setWorkflow, setSelectedNodeId, setBanner, applyComposerSubmission]);
   useEffect(() => attachSetPrimaryListener({ setWorkflow }), [setWorkflow]);
+  // K4 节点级媒体版本历史「设为当前」：弹窗派发 → 这里复用 patchNodeMedia 写回 + 撤销快照。
+  useEffect(() => applyNodeMediaHistoryItem({ setWorkflow, pushCanvasSnapshot, setBanner }), [pushCanvasSnapshot, setBanner, setWorkflow]);
   useEffect(() => attachImageAssetDeleteListener({ setWorkflow }), [setWorkflow]);
   useEffect(() => {
     const offSpawn = attachScriptSpawnListener({ workflow, setWorkflow, setSelectedNodeId, setBanner, applyComposerSubmission });
