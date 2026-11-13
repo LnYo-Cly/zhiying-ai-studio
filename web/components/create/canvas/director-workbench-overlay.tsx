@@ -10,7 +10,7 @@ import { mergeDirectorOutputPreview } from "@/lib/zhiying/director/director-sess
 import { directorUserScope, type DirectorModelAsset } from "@/lib/zhiying/director/host-ports";
 import type { DirectorScene, DirectorSceneOutput } from "@/lib/zhiying/director/types";
 import { getWorkflowNode, type WorkflowDocument, type WorkflowNodeId } from "@/lib/zhiying/workflow-model";
-import { upsertDirectorRenderNode, type DirectorRenderType } from "@/lib/zhiying/workflow-director-render-nodes";
+import { upsertDirectorPromptNode, upsertDirectorRenderNode, type DirectorRenderType } from "@/lib/zhiying/workflow-director-render-nodes";
 import { getDirectorWorkbenchImageNodes, readBlobAsDataUrl, uploadDirectorDeskData } from "./director-desk-utils";
 import type { DirectorDeskCapture, DirectorDeskExportReceipt, DirectorDeskReferenceVideo } from "./canvas-types";
 
@@ -167,6 +167,8 @@ export function DirectorWorkbenchOverlay({
         next = result.workflow;
         if (result.nodeId) pointers[render.renderType] = result.nodeId;
       }
+      // G10：镜头提示词同步落为文本节点（同镜头原位更新），可直接连到下游生成节点复用。
+      next = upsertDirectorPromptNode(next, nodeId, { shotId: output.shot.id, shotName, prompt: output.prompt }).workflow;
 
       const merged = mergeDirectorOutputPreview(latest, {
         sceneId: output.scene.id,
@@ -185,7 +187,7 @@ export function DirectorWorkbenchOverlay({
           : item),
       };
     });
-    setBanner(`已把「${shotName}」渲染输出写回画布，并同步到下游视频节点。`);
+    setBanner(`已把「${shotName}」渲染输出与镜头提示词写回画布，并同步到下游视频节点。`);
   }, [nodeId, workflow.projectId, onReceiveCaptures, onReceiveReferenceVideo, setBanner, setWorkflowSynced]);
 
   if (!scene) {
