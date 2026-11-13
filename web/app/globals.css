@@ -552,6 +552,15 @@ body:has([data-canvas-viewport]) {
   cursor: default;
 }
 
+/* mode-focus（Y11c-2 K8）：专注模式只留选中节点——非专注卡按节点卡既有的
+   data-selected 变暗（viewport class + 节点 data 属性，零 JS 逐节点计算）。
+   过渡只挂在 opacity/filter 上，退出后立刻恢复。 */
+[data-canvas-viewport].mode-focus [data-node-card][data-selected="false"] {
+  opacity: 0.28;
+  filter: saturate(0.5);
+  transition: opacity 200ms ease, filter 200ms ease;
+}
+
 /* C12：拖线预览悬停节点卡——手势层每帧挂/换 data-connect-hover（零 React 重渲），
    整卡描边提示可投放目标；端口级合法性另由 connectable 态承担。 */
 [data-node-card][data-connect-hover] {

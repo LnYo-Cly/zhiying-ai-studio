@@ -3,6 +3,8 @@
 import { Pause, Play } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useAssetDeliveryPreviewUrl } from "@/components/canvas/use-asset-delivery-preview";
+import { AudioWaveform } from "./audio-waveform";
+import { loadAudioPeaks, readCachedAudioPeaks, waveformCacheKey } from "./audio-waveform-peaks";
 
 export function AudioContentPreview({ src, projectId, assetId }: { src: string; projectId?: string; assetId?: string }) {
   return (
@@ -23,6 +25,19 @@ function AudioPlayerPreview({ src, projectId, assetId }: { src: string; projectI
   const playingRef = useRef(playing);
   currentRef.current = current;
   playingRef.current = playing;
+  // 波形峰值（K10）：解码成功才替换装饰柱；失败/跨域/无 Web Audio 静默留回退。
+  const [peaks, setPeaks] = useState<number[] | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setPeaks(null);
+    // 缓存键跟着资产走，签名 URL 重签（TTL 300s）不触发重复解码。
+    const key = waveformCacheKey(assetId, delivery.src);
+    const cached = readCachedAudioPeaks(key);
+    if (cached) { setPeaks(cached); return; }
+    void loadAudioPeaks(key, delivery.src).then((next) => { if (!cancelled && next) setPeaks(next); });
+    return () => { cancelled = true; };
+  }, [assetId, delivery.src]);
 
   useEffect(() => {
     pendingPlaybackRef.current = null;
@@ -97,17 +112,22 @@ function AudioPlayerPreview({ src, projectId, assetId }: { src: string; projectI
 
   const fmt = (s: number) => (!Number.isFinite(s) || s < 0 ? "00:00" : `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(Math.floor(s % 60)).padStart(2, "0")}`);
 
-  // ponytail: decorative bars until real peak decode is needed
+  // 峰值解码未完成/失败时的装饰柱（保留原占位观感，不做假波形承诺）。
   const bars = [0.35, 0.55, 0.8, 0.45, 0.95, 0.6, 0.75, 0.4, 0.9, 0.5, 0.7, 0.38, 0.85, 0.55, 0.65, 0.42, 0.78, 0.5, 0.88, 0.36];
-  // （bars 单行保持）
 
   return (
     <div className="relative flex size-full flex-col justify-end bg-surface-deep p-3" data-audio-player-preview>
       <audio ref={audioRef} src={delivery.src} preload="metadata" className="hidden" />
-      <div className="mb-3 flex h-14 items-end gap-[3px] px-1" aria-hidden="true">
-        {bars.map((h, i) => (
-          <span key={i} className="min-w-[3px] flex-1 rounded-sm bg-ink/25" style={{ height: `${Math.max(18, h * 100)}%`, opacity: duration > 0 && current / duration >= i / bars.length ? 0.95 : 0.35 }} />
-        ))}
+      <div className="mb-3 h-14 px-1" aria-hidden="true">
+        {peaks ? (
+          <AudioWaveform peaks={peaks} progress={duration > 0 ? current / duration : 0} />
+        ) : (
+          <div className="flex h-full items-end gap-[3px]" data-audio-bars>
+            {bars.map((h, i) => (
+              <span key={i} className="min-w-[3px] flex-1 rounded-sm bg-ink/25" style={{ height: `${Math.max(18, h * 100)}%`, opacity: duration > 0 && current / duration >= i / bars.length ? 0.95 : 0.35 }} />
+            ))}
+          </div>
+        )}
       </div>
       <div className="flex items-center gap-2">
         <button type="button" className="grid size-8 shrink-0 place-items-center rounded-full bg-ink/10 text-ink transition hover:bg-ink/15" aria-label={playing ? "暂停" : "播放"} onClick={(e) => { e.stopPropagation(); toggle(); }} onPointerDown={(e) => e.stopPropagation()}>

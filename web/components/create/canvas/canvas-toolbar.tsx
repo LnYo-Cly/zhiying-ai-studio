@@ -1,6 +1,6 @@
 "use client";
 
-import { Settings2, Trash2 } from "lucide-react";
+import { Focus, Gauge, Leaf, Settings2, Trash2 } from "lucide-react";
 import type { RefObject } from "react";
 import { useState } from "react";
 import type { CanvasAppearance } from "../hooks/use-canvas-appearance";
@@ -11,6 +11,7 @@ import { CanvasActiveTaskPanel } from "./canvas-active-task-panel";
 import { Divider, Tip, ToolbarItems } from "./canvas-toolbar-items";
 import { DockMagnifyBar, DockMagnifyItem } from "./dock-magnify";
 import { ToolbarSettingsDialog } from "./toolbar-settings-dialog";
+import { SIMPLE_MODE_HIDDEN_TOOLS, useWorkspaceMode } from "./use-workspace-mode";
 
 type MiniMapProjection = {
   worldLeft: number;
@@ -80,6 +81,10 @@ export type CanvasToolbarProps = {
   tasksOpen: boolean;
   onTasksOpenChange: (open: boolean) => void;
   onLocateNode: (nodeId: WorkflowNodeId) => void;
+  /** 专注模式（Y11c-2 K8）：已专注 / 有单选可进入 / 进退出切换。 */
+  focusActive: boolean;
+  canFocus: boolean;
+  onToggleFocus: () => void;
 };
 
 export function CanvasToolbar(props: CanvasToolbarProps) {
@@ -106,10 +111,14 @@ export function CanvasToolbar(props: CanvasToolbarProps) {
     onMiniMapPointerUp,
   } = props;
   const { order, hidden, setOrder, setHidden, resetPrefs } = useToolbarPrefs();
+  const { isSimple, toggleMode } = useWorkspaceMode();
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // 简洁模式：白名单控件按偏好过滤后再叠一层，偏好本身不动（切回专业模式原样恢复）。
+  const visibleHidden = isSimple ? [...hidden, ...SIMPLE_MODE_HIDDEN_TOOLS] : hidden;
+  const canToggleFocus = props.focusActive || props.canFocus;
   return (
     <>
-      {miniMapOpen ? (
+      {miniMapOpen && !isSimple ? (
         <div className="absolute bottom-[68px] left-1/2 z-30 -translate-x-1/2 overflow-hidden rounded-xl border border-line bg-surface-toolbar p-0 text-ink-soft shadow-card" style={{ width: miniMapWidth, height: miniMapHeight }} aria-label="画布小地图">
           <button type="button" className={`absolute inset-0 touch-none overflow-hidden p-0 text-left ${miniMapDraggingRef.current ? "cursor-grabbing" : "cursor-crosshair"}`} aria-label="在小地图中定位画布" onPointerDown={onMiniMapPointerDown} onPointerMove={onMiniMapPointerMove} onPointerUp={onMiniMapPointerUp} onPointerCancel={onMiniMapPointerUp}>
             <svg ref={miniMapSvgRef} width={miniMapWidth} height={miniMapHeight} viewBox={`${projection.worldLeft} ${projection.worldTop} ${projection.worldWidth} ${projection.worldHeight}`} preserveAspectRatio="none" style={{ display: "block", userSelect: "none", pointerEvents: "none" }}>
@@ -139,13 +148,27 @@ export function CanvasToolbar(props: CanvasToolbarProps) {
             <Divider />
           </>
         ) : null}
-        <ToolbarItems toolbarProps={props} order={order} hidden={hidden} />
+        <ToolbarItems toolbarProps={props} order={order} hidden={visibleHidden} />
         <Divider />
+        <DockMagnifyItem id="focus">
+          <Tip label={props.focusActive ? "退出专注模式 Esc" : "专注选中节点"}>
+            <button type="button" className={`grid size-full place-items-center rounded-lg transition hover:bg-surface-hover disabled:opacity-40 ${props.focusActive ? "bg-surface-hover text-ink-bright" : "text-ink-muted"}`} onClick={props.onToggleFocus} disabled={!canToggleFocus} aria-pressed={props.focusActive} aria-label={props.focusActive ? "退出专注模式" : "专注选中节点"}>
+              <Focus className="size-4" />
+            </button>
+          </Tip>
+        </DockMagnifyItem>
         <DockMagnifyItem id="tasks">
           <CanvasActiveTaskPanel workflow={props.workflow} open={props.tasksOpen} onOpenChange={props.onTasksOpenChange} onLocateNode={props.onLocateNode} />
         </DockMagnifyItem>
         {hasSelection ? <DockMagnifyItem id="delete-selected"><Tip label="删除选中 Delete"><button type="button" className="grid size-full place-items-center rounded-lg text-ink-muted transition hover:bg-surface-hover hover:text-accent-danger" onClick={onDeleteSelected} aria-label="删除选中"><Trash2 className="size-4" /></button></Tip></DockMagnifyItem> : null}
         <Divider />
+        <DockMagnifyItem id="workspace-mode">
+          <Tip label={isSimple ? "专业模式：显示全部高级控件" : "简洁模式：收起高级控件"}>
+            <button type="button" className={`grid size-full place-items-center rounded-lg transition hover:bg-surface-hover ${isSimple ? "bg-surface-hover text-ink-bright" : "text-ink-muted"}`} onClick={toggleMode} aria-pressed={isSimple} aria-label={isSimple ? "切换为专业模式" : "切换为简洁模式"}>
+              {isSimple ? <Leaf className="size-4" /> : <Gauge className="size-4" />}
+            </button>
+          </Tip>
+        </DockMagnifyItem>
         <DockMagnifyItem id="settings"><Tip label="工具栏设置"><button type="button" className="grid size-full place-items-center rounded-lg text-ink-muted transition hover:bg-surface-hover" onClick={() => setSettingsOpen(true)} aria-label="工具栏设置"><Settings2 className="size-4" /></button></Tip></DockMagnifyItem>
       </DockMagnifyBar>
       <ToolbarSettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} order={order} hidden={hidden} onOrderChange={setOrder} onHiddenChange={setHidden} onReset={resetPrefs} />
