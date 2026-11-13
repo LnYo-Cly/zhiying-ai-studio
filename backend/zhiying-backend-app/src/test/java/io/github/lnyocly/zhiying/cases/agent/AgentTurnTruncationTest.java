@@ -69,7 +69,7 @@ class AgentTurnTruncationTest {
                 .thenReturn(new AgentRuntimePort.AgentResult(outputText, 1, 11L, 22L, stopReason));
 
         StudioAgentTurnRunner runner = new StudioAgentTurnRunner(sessions, messages, runs, asks, dialTone,
-                gateway, credit, payloads, bus, new AgentAttachmentContext(null, null, null));
+                gateway, credit, payloads, bus, new AgentAttachmentContext(null, null, null), null);
         runner.run(session, run,
                 new SendMessageRequestDTO("写一段分镜", null, "req_1", List.of(), null, null),
                 5, List.of());
