@@ -235,3 +235,10 @@ test("筛选指派给我只显示当前用户被指派的根评论", async () =>
   assert.ok(pin(host, "mine"), "指派给我的评论仍可见");
   assert.equal(pin(host, "others"), null, "其他指派人的评论应隐藏");
 });
+
+test("无评论且未开评论模式时不显示筛选控件（不遮挡画布顶栏）", async () => {
+  listMock.mockResolvedValue([]);
+  const { host } = mount();
+  await flush();
+  assert.equal(host.querySelector("[data-comment-filter]"), null, "空画布不应常驻评论筛选");
+});
