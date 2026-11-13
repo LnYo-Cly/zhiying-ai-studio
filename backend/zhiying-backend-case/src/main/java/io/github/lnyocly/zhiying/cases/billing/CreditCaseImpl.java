@@ -47,6 +47,11 @@ public class CreditCaseImpl implements ICreditCase {
         return ledger.listByUser(userId, limit);
     }
 
+    /** ref_id（agent_turn=run id）-> 已扣积分；无扣费记录的 run 不出现在结果里。 */
+    public Map<String, Long> deductedByRefs(String refType, List<String> refIds) {
+        return ledger.sumDeductedByRefs(refType, refIds);
+    }
+
     public List<LedgerEntryResponseDTO> historyResponses(String userId, int limit) {
         return history(userId, limit).stream().map(entry -> new LedgerEntryResponseDTO(
                 entry.getId(),

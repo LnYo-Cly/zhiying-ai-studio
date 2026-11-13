@@ -36,13 +36,6 @@
       "expires": "2027-02-14"
     },
     {
-      "file": "components/ai-elements/context.tsx",
-      "threshold": 400,
-      "reason": "AI Elements vendored 原件（CLI 安装的第三方文件），保持上游原样便于 add --diff 同步；本轮仅注入本地 LanguageModelUsage shim（本仓 ai 包版本无该导出）",
-      "owner": "LnYo-Cly",
-      "expires": "2027-02-14"
-    },
-    {
       "file": "components/ui/questionnaire.tsx",
       "threshold": 400,
       "reason": "shadcn 官方 vendored 组件（npx shadcn add questionnaire 单件安装，306 行），保持上游原样以便 add --diff 同步，不在其上堆业务逻辑",

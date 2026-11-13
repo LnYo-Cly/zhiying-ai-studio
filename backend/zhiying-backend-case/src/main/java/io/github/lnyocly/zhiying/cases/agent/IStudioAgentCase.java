@@ -4,6 +4,7 @@ import io.github.lnyocly.zhiying.api.agent.dto.AgentMessageResponseDTO;
 import io.github.lnyocly.zhiying.api.agent.dto.ApprovalDecisionRequestDTO;
 import io.github.lnyocly.zhiying.api.agent.dto.AgentRunResponseDTO;
 import io.github.lnyocly.zhiying.api.agent.dto.AgentSessionResponseDTO;
+import io.github.lnyocly.zhiying.api.agent.dto.AgentUsageResponseDTO;
 import io.github.lnyocly.zhiying.api.agent.dto.AskUserAnswerRequestDTO;
 import io.github.lnyocly.zhiying.api.agent.dto.ModelCatalogItemResponseDTO;
 import io.github.lnyocly.zhiying.api.agent.dto.OpenSessionRequestDTO;
@@ -31,6 +32,9 @@ public interface IStudioAgentCase {
     AgentSessionResponseDTO renameSession(String sessionId, String title);
 
     List<AgentMessageResponseDTO> listMessages(String sessionId);
+
+    /** 会话累计用量（Y3-PR1，属主限定）：totals + lastTurn。 */
+    AgentUsageResponseDTO getUsage(String sessionId);
 
     SendMessageResponseDTO sendMessage(String sessionId, SendMessageRequestDTO request);
 

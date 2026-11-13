@@ -1,6 +1,7 @@
 package io.github.lnyocly.zhiying.infrastructure.billing.dao;
 
 import io.github.lnyocly.zhiying.infrastructure.billing.dao.po.LedgerPO;
+import io.github.lnyocly.zhiying.infrastructure.billing.dao.po.LedgerDeductionPO;
 import org.apache.ibatis.annotations.*;
 
 import java.time.Instant;
@@ -26,4 +27,17 @@ public interface ICreditLedgerDao {
             "ref_type as \"refType\", ref_id as \"refId\", note, created_at as \"createdAt\" " +
             "from billing_credit_ledger where type = #{type} and ref_type = #{refType} and ref_id = #{refId}")
     LedgerPO findByRef(@Param("type") String type, @Param("refType") String refType, @Param("refId") String refId);
+
+    /** deduct 行按 ref_id 汇总为已扣积分（正数）。空集合由调用方短路，绝不生成 in ()。 */
+    @Select("""
+            <script>
+            select ref_id as "refId", coalesce(sum(-amount), 0) as "amount"
+            from billing_credit_ledger
+            where type = 'deduct' and ref_type = #{refType}
+              and ref_id in
+              <foreach collection="refIds" item="refId" open="(" separator="," close=")">#{refId}</foreach>
+            group by ref_id
+            </script>
+            """)
+    List<LedgerDeductionPO> sumDeductedByRefs(@Param("refType") String refType, @Param("refIds") List<String> refIds);
 }

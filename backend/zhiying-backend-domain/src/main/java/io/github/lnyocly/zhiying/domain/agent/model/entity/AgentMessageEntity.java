@@ -11,6 +11,9 @@ public class AgentMessageEntity {
     private String partsJson;
     private Integer tokenInput;
     private Integer tokenOutput;
+    private Integer cacheReadTokens;
+    private Integer cacheCreationTokens;
+    private Integer reasoningTokens;
     private Instant createdAt;
 
     public String getId() { return id; }
@@ -29,6 +32,12 @@ public class AgentMessageEntity {
     public void setTokenInput(Integer tokenInput) { this.tokenInput = tokenInput; }
     public Integer getTokenOutput() { return tokenOutput; }
     public void setTokenOutput(Integer tokenOutput) { this.tokenOutput = tokenOutput; }
+    public Integer getCacheReadTokens() { return cacheReadTokens; }
+    public void setCacheReadTokens(Integer cacheReadTokens) { this.cacheReadTokens = cacheReadTokens; }
+    public Integer getCacheCreationTokens() { return cacheCreationTokens; }
+    public void setCacheCreationTokens(Integer cacheCreationTokens) { this.cacheCreationTokens = cacheCreationTokens; }
+    public Integer getReasoningTokens() { return reasoningTokens; }
+    public void setReasoningTokens(Integer reasoningTokens) { this.reasoningTokens = reasoningTokens; }
     public Instant getCreatedAt() { return createdAt; }
     public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }
 }

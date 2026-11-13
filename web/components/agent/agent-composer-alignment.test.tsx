@@ -419,6 +419,28 @@ test("④b 上下文环：有测量值显已测量 + 真实数值", async () => 
   expect(popover.textContent).toContain("12,345");
 });
 
+test("④c 上下文环旁：本会话累计输入/输出/缓存命中/缓存写入", async () => {
+  mount(<AgentContextMeter usedTokens={12345} maxTokens={128000} usage={{
+    inputTokens: 210344, outputTokens: 12190, cacheReadTokens: 160220, cacheCreationTokens: null,
+  }} />);
+  act(() => { document.querySelector<HTMLElement>("[data-context-meter]")!.click(); });
+  await settle();
+  const usage = document.querySelector("[data-session-usage]")!;
+  expect(usage.textContent).toContain("本会话累计");
+  expect(usage.textContent).toContain("输入 210K");
+  expect(usage.textContent).toContain("输出 12K");
+  expect(usage.textContent).toContain("缓存命中 160K");
+  expect(usage.textContent).toContain("缓存写入 —");
+  expect(usage.textContent).toContain("服务商报告的缓存命中 token");
+});
+
+test("④d 上下文环旁：无累计测量值显「尚无测量值」", async () => {
+  mount(<AgentContextMeter usedTokens={null} maxTokens={null} usage={null} />);
+  act(() => { document.querySelector<HTMLElement>("[data-context-meter]")!.click(); });
+  await settle();
+  expect(document.querySelector("[data-session-usage]")!.textContent).toContain("尚无测量值");
+});
+
 const catalog: ModelCatalogItem[] = [
   { id: "m1", modality: "chat", providerId: "agnes", protocol: "openai_chat_completions", displayName: "GPT 5", contextWindowTokens: 128000, supportsVision: true, supportsTools: true, enabled: true },
   { id: "m2", modality: "chat", providerId: "agnes", protocol: "openai_chat_completions", displayName: "GPT 5 mini", contextWindowTokens: 64000, supportsVision: false, supportsTools: true, enabled: true },

@@ -12,6 +12,7 @@ import { AgentPanelHeader, type AgentPanelStatus } from "./agent-panel-header";
 import { AgentSessionList } from "./agent-session-list";
 import type { AgentPanelProps } from "./agent-panel-types";
 import { uploadPasteImageAttachment } from "@/lib/zhiying/paste-attachment";
+import { sumAgentUsage } from "@/lib/zhiying/agent-usage";
 
 export type { AgentMentionItem } from "./agent-panel-types";
 
@@ -35,6 +36,8 @@ export function AgentPanel({
     try { window.localStorage.setItem("zhiying.agent.director-persona", id); } catch { /* 私有模式等 */ }
   };
   const lastAssistantTokens = useMemo(() => [...messages].reverse().find((message) => message.role === "assistant")?.tokenInput ?? null, [messages]);
+  // 会话累计用量：单源取自已加载消息（与 /usage 接口同一批 agent_message 行），不额外发请求。
+  const sessionUsage = useMemo(() => sumAgentUsage(messages), [messages]);
 
   useEffect(() => { if (focusToken) composerRef.current?.focus(); }, [focusToken]);
 
@@ -162,7 +165,7 @@ export function AgentPanel({
       mentionItems={mentionItems} presetMentions={presetMentions} prefill={prefill}
       attachableNode={attachableNode ?? null}
       sessionSkills={sessionSkills} onSelectSkill={onSelectSkill} onRemoveSkill={onRemoveSkill}
-      models={models} currentModel={currentModel} onSwitchModel={onSwitchModel} usedTokens={lastAssistantTokens}
+      models={models} currentModel={currentModel} onSwitchModel={onSwitchModel} usedTokens={lastAssistantTokens} sessionUsage={sessionUsage}
       onStop={canStopRun ? onCancelRun : undefined}
       permissionMode={permissionMode} onPermissionModeChange={onPermissionModeChange}
       onPasteImages={projectId && projectId !== "local-canvas" ? handlePasteImages : undefined}

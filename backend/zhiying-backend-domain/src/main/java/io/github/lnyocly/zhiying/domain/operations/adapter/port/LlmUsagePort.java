@@ -29,7 +29,7 @@ public interface LlmUsagePort {
             String modelId,
             Long inputTokens,
             Long outputTokens,
-            Long cacheTokens,   // reserved (TODO: wire cache tokens)
+            Long cacheTokens,   // provider-reported cache read + write; null when unreported
             Long ttftMs,        // reserved (TODO: streaming first-token); null when N/A
             Long totalMs,
             String status,      // "ok" | "error"

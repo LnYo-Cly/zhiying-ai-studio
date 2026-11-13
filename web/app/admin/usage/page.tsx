@@ -128,6 +128,11 @@ const aggregateColumns: ColumnDef<LlmUsageAggregate>[] = [
     cell: ({ row }) => <span className="tabular-nums">{row.original.outputTokens}</span>,
   },
   {
+    accessorKey: "cacheTokens",
+    header: "缓存命中",
+    cell: ({ row }) => <span className="tabular-nums">{row.original.cacheTokens}</span>,
+  },
+  {
     id: "avgLatency",
     header: "平均耗时",
     cell: ({ row }) =>

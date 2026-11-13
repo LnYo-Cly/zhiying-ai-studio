@@ -126,6 +126,19 @@ describe("SSE → parts 归并", () => {
     expect(state.parts).toEqual([{ type: "text", text: "整段回复", state: "done" }]);
   });
 
+  test("assistant.message 透传本回合输出与缓存桶；缺失保持 null", () => {
+    const state = run([event("assistant.message", {
+      messageId: "m1", text: "回复", tokenInput: 12340, tokenOutput: 812,
+      cacheReadTokens: 9120, cacheCreationTokens: null, reasoningTokens: 40, creditsCharged: 1,
+    })]);
+    expect(state.tokenInput).toBe(12340);
+    expect(state.tokenOutput).toBe(812);
+    expect(state.cacheReadTokens).toBe(9120);
+    expect(state.cacheCreationTokens).toBeNull();
+    expect(state.reasoningTokens).toBe(40);
+    expect(state.creditsCharged).toBe(1);
+  });
+
   test("运行挂起/终止时仍 running 的工具段收口为「已中断」", () => {
     const started = event("tool.started", { toolName: "workspace_propose_ops", callId: "c1" });
     const approval = { waitId: "wait_1", toolName: "workspace_propose_ops", callId: "c1", arguments: {} };

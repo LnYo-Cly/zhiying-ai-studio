@@ -26,7 +26,7 @@ export function messagesFromHistory(messages: Awaited<ReturnType<typeof studioAg
     const parts = Array.isArray(content.parts) ? (content.parts as AgentMessage["parts"]) : undefined;
     const text = String(content.text || "") || textFromParts(parts);
     const warning = typeof content.warning === "string" && content.warning ? content.warning : undefined;
-    return { id: message.id, role: message.role === "assistant" ? "assistant" : "user", text, parts: message.role === "assistant" ? parts : undefined, tokenInput: message.tokenInput ?? null, warning } as AgentMessage;
+    return { id: message.id, role: message.role === "assistant" ? "assistant" : "user", text, parts: message.role === "assistant" ? parts : undefined, tokenInput: message.tokenInput ?? null, tokenOutput: message.tokenOutput ?? null, cacheReadTokens: message.cacheReadTokens ?? null, cacheCreationTokens: message.cacheCreationTokens ?? null, reasoningTokens: message.reasoningTokens ?? null, creditsCharged: message.creditsCharged ?? null, warning } as AgentMessage;
   });
 }
 

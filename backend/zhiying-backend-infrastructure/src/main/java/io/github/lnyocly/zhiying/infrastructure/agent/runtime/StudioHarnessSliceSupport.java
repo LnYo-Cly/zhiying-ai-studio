@@ -93,10 +93,7 @@ final class StudioHarnessSliceSupport {
                 return HarnessAdapterExecution.builder()
                         .status(AgentExecutionStatus.COMPLETED)
                         .outputText(result == null ? null : result.getOutputText())
-                        .result(result == null ? null : new AgentRuntimePort.AgentResult(
-                                result.getOutputText(), result.getSteps(),
-                                result.getInputTokens(), result.getOutputTokens(),
-                                AgentStopReason.of(result.getRawResponse())))
+                        .result(result == null ? null : projectResult(result))
                         .build();
             } catch (AgentHostInputException | AgentRuntimePort.AgentUserInputRequiredException
                      | AgentApprovalRequiredException pause) {
@@ -400,6 +397,23 @@ final class StudioHarnessSliceSupport {
         out.put("arguments", payload.get("arguments"));
         out.put("createdAtEpochMs", wait.getCreatedAtEpochMs());
         return out;
+    }
+
+    /**
+     * ai4j {@code AgentResult} -> host result. Cache/reasoning/total buckets are
+     * carried through verbatim (null = provider did not report it); the case layer
+     * needs them for agent_message and the usage surface.
+     */
+    static AgentRuntimePort.AgentResult projectResult(io.github.lnyocly.ai4j.agent.AgentResult result) {
+        if (result == null) {
+            return new AgentRuntimePort.AgentResult(null, null, null, null);
+        }
+        return new AgentRuntimePort.AgentResult(
+                result.getOutputText(), result.getSteps(),
+                result.getInputTokens(), result.getOutputTokens(),
+                result.getCacheReadInputTokens(), result.getCacheCreationInputTokens(),
+                result.getReasoningTokens(), result.getTotalTokens(),
+                AgentStopReason.of(result.getRawResponse()));
     }
 
     /**
