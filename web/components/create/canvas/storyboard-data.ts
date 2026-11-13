@@ -1,4 +1,4 @@
-import { getImageContentUrls, getTextContentPlainText, type WorkflowDocument, type WorkflowNode, type WorkflowNodeId } from "@/lib/zhiying/workflow-model";
+import { getImageContentUrls, getTextContentPlainText, type NodeGroup, type WorkflowDocument, type WorkflowNode, type WorkflowNodeId } from "@/lib/zhiying/workflow-model";
 
 export const STORYBOARD_COLUMN_ORDER = ["audio", "text", "image", "video"] as const;
 
@@ -17,6 +17,8 @@ export type StoryboardItem = {
   metadata: string[];
   assetId?: string;
   fileName?: string;
+  /** 分镜组成员在组顺序中的镜头序号（1 起）；非分镜组成员无此字段。 */
+  shotNumber?: number;
   placeholder: boolean;
 };
 
@@ -35,14 +37,63 @@ const COLUMN_LABELS: Record<StoryboardColumnKind, string> = {
 
 type MediaContent = Extract<NonNullable<WorkflowNode["content"]>, { kind: "image" | "video" | "audio" }>;
 
-export function deriveStoryboardColumns(source: Pick<WorkflowDocument, "nodes"> | readonly WorkflowNode[]): StoryboardColumn[] {
+export type StoryboardSource = Pick<WorkflowDocument, "nodes" | "groups"> | readonly WorkflowNode[];
+
+export function deriveStoryboardColumns(source: StoryboardSource): StoryboardColumn[] {
   const nodes: readonly WorkflowNode[] = "nodes" in source ? source.nodes : source;
+  const groups: readonly NodeGroup[] = "nodes" in source ? source.groups ?? [] : [];
+  const ordered = orderStoryboardNodes(nodes, groups);
+  const shotNumbers = storyboardShotNumbers(ordered, groups);
   return STORYBOARD_COLUMN_ORDER.flatMap((kind) => {
-    const items = nodes
+    const items = ordered
       .filter((node) => node.visible !== false && node.kind === kind)
-      .flatMap((node) => buildNodeItems(node, kind));
+      .flatMap((node) => buildNodeItems(node, kind))
+      .map((item) => {
+        const shotNumber = shotNumbers.get(item.nodeId);
+        return shotNumber ? { ...item, shotNumber } : item;
+      });
     return items.length ? [{ kind, label: COLUMN_LABELS[kind], items }] : [];
   });
+}
+
+/**
+ * 分镜组顺序：storyboard 组按 groups 数组先后（创建顺序），组内先按 order、再把 order 遗漏的
+ * 成员按 nodeIds 补在后面；order 里已不属于该组或已删除的 id 忽略。不属于任何分镜组的节点
+ * 保持 nodes 原顺序排在最后。没有分镜组时原样返回，行为与接入分镜组前一致。
+ */
+export function orderStoryboardNodes(nodes: readonly WorkflowNode[], groups: readonly NodeGroup[] = []): readonly WorkflowNode[] {
+  const storyboardGroups = storyboardGroupsOf(groups);
+  if (!storyboardGroups.length) return nodes;
+
+  const nodesById = new Map(nodes.map((node) => [node.id, node]));
+  const placed = new Set<WorkflowNodeId>();
+  const ordered: WorkflowNode[] = [];
+  for (const group of storyboardGroups) {
+    const memberIds = new Set(group.nodeIds);
+    for (const id of [...(group.order ?? []), ...group.nodeIds]) {
+      if (!memberIds.has(id) || placed.has(id)) continue;
+      const node = nodesById.get(id);
+      if (!node) continue;
+      placed.add(id);
+      ordered.push(node);
+    }
+  }
+  for (const node of nodes) if (!placed.has(node.id)) ordered.push(node);
+  return ordered;
+}
+
+/** 镜头序号：按已排序节点在分镜组成员中的出现次序，1 起。 */
+function storyboardShotNumbers(nodes: readonly WorkflowNode[], groups: readonly NodeGroup[]): ReadonlyMap<WorkflowNodeId, number> {
+  const memberIds = new Set(storyboardGroupsOf(groups).flatMap((group) => group.nodeIds));
+  const numbers = new Map<WorkflowNodeId, number>();
+  for (const node of nodes) {
+    if (memberIds.has(node.id) && !numbers.has(node.id)) numbers.set(node.id, numbers.size + 1);
+  }
+  return numbers;
+}
+
+function storyboardGroupsOf(groups: readonly NodeGroup[]): NodeGroup[] {
+  return groups.filter((group) => group.kind === "storyboard");
 }
 
 function buildNodeItems(node: WorkflowNode, kind: StoryboardColumnKind): StoryboardItem[] {
