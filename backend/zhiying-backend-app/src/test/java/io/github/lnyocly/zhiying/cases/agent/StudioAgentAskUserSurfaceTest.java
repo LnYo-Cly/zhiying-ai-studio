@@ -16,7 +16,7 @@ class StudioAgentAskUserSurfaceTest {
     @SuppressWarnings("unchecked")
     void normalizeQuestionsSplitsLabelValuePairs() {
         // executor 归一化产出 [{label,value}] 对；TurnRunner 必须拆成 options[{id,label,value}]。
-        List<Map<String, Object>> out = StudioAgentTurnRunner.normalizeQuestions(Map.of(
+        List<Map<String, Object>> out = AgentAskUserQuestions.normalize(Map.of(
                 "questions", List.of(Map.of(
                         "question", "用哪个视频模型？",
                         "choices", List.of(
@@ -34,7 +34,7 @@ class StudioAgentAskUserSurfaceTest {
     @Test
     @SuppressWarnings("unchecked")
     void normalizeQuestionsKeepsPlainStringsAndValueOnlyMaps() {
-        List<Map<String, Object>> out = StudioAgentTurnRunner.normalizeQuestions(Map.of(
+        List<Map<String, Object>> out = AgentAskUserQuestions.normalize(Map.of(
                 "questions", List.of(Map.of(
                         "question", "想验证什么？",
                         "choices", List.of("画布操作", Map.of("value", "生成任务"))))));
@@ -49,7 +49,7 @@ class StudioAgentAskUserSurfaceTest {
     @SuppressWarnings("unchecked")
     void normalizeQuestionsToleratesRawMapChoices() {
         // 防御：信封外任何路径漏进 {label,value} 原始 Map 也不得落成 {label=..., value=...} 裸串。
-        List<Map<String, Object>> out = StudioAgentTurnRunner.normalizeQuestions(Map.of(
+        List<Map<String, Object>> out = AgentAskUserQuestions.normalize(Map.of(
                 "questions", List.of(Map.of(
                         "question", "你说的「场景卡」具体指哪种节点？",
                         "choices", List.of(Map.of("label", "其实是某张图片节点", "value", "image"))))));

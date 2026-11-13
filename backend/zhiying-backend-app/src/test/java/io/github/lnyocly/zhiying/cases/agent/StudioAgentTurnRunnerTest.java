@@ -27,7 +27,7 @@ class StudioAgentTurnRunnerTest {
                                 "summary", "冷静的年轻调查员。", "details", "黑色短发、偏瘦高。", "tags", List.of("主角")),
                         Map.of("id", "w2", "kind", "scene", "title", "雨夜天台",
                                 "summary", "旧城区写字楼天台。", "details", "蓝紫霓虹背光。", "tags", List.of("地点"))));
-        String out = StudioAgentTurnRunner.withAttachmentContext(request("@林澈 生成分镜", null, snapshot));
+        String out = AgentAttachmentContext.promptText(request("@林澈 生成分镜", null, snapshot));
         assertTrue(out.startsWith("@林澈 生成分镜"));
         assertTrue(out.contains("[世界书设定] 用户可能用 @标题 指代这些设定："));
         assertTrue(out.contains("- 林澈（character）：冷静的年轻调查员。 黑色短发、偏瘦高。"));
@@ -41,7 +41,7 @@ class StudioAgentTurnRunnerTest {
                 "worldbookEntryCount", 1,
                 "worldbookEntries", List.of(Map.of("id", "w1", "kind", "rule", "title", "视觉基调",
                         "summary", "冷色高反差。", "details", "保留轮廓光。", "tags", List.of())));
-        String out = StudioAgentTurnRunner.withAttachmentContext(request("继续",
+        String out = AgentAttachmentContext.promptText(request("继续",
                 List.of(new SendMessageRequestDTO.Attachment("node", null, "n1")), snapshot));
         assertTrue(out.contains("[用户引用]"));
         assertTrue(out.contains("画布节点「第一幕」"));
@@ -55,14 +55,14 @@ class StudioAgentTurnRunnerTest {
                 "worldbookEntryCount", 25,
                 "worldbookEntries", List.of(Map.of("id", "w1", "kind", "character", "title", "林澈",
                         "summary", "s", "details", "d", "tags", List.of())));
-        String out = StudioAgentTurnRunner.withAttachmentContext(request("hi", null, snapshot));
+        String out = AgentAttachmentContext.promptText(request("hi", null, snapshot));
         assertTrue(out.contains("（世界书共 25 条，快照仅含前 1 条）"));
     }
 
     @Test
     void noWorldbookKeepsTextUnchanged() {
-        assertEquals("纯文本", StudioAgentTurnRunner.withAttachmentContext(request("纯文本", null, null)));
-        assertEquals("纯文本", StudioAgentTurnRunner.withAttachmentContext(
+        assertEquals("纯文本", AgentAttachmentContext.promptText(request("纯文本", null, null)));
+        assertEquals("纯文本", AgentAttachmentContext.promptText(
                 request("纯文本", null, Map.of("worldbookEntries", List.of()))));
     }
 }

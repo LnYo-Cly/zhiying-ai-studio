@@ -94,7 +94,8 @@ final class StudioHarnessSliceSupport {
                         .outputText(result == null ? null : result.getOutputText())
                         .result(result == null ? null : new AgentRuntimePort.AgentResult(
                                 result.getOutputText(), result.getSteps(),
-                                result.getInputTokens(), result.getOutputTokens()))
+                                result.getInputTokens(), result.getOutputTokens(),
+                                AgentStopReason.of(result.getRawResponse())))
                         .build();
             } catch (AgentHostInputException | AgentRuntimePort.AgentUserInputRequiredException
                      | AgentApprovalRequiredException pause) {

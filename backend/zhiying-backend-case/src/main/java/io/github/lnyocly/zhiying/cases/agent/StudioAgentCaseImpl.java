@@ -31,6 +31,8 @@ import io.github.lnyocly.zhiying.domain.agent.model.entity.AgentRunEntity;
 import io.github.lnyocly.zhiying.domain.agent.model.entity.AgentSessionEntity;
 import io.github.lnyocly.zhiying.domain.billing.adapter.repository.UserProviderCredentialRepository;
 import io.github.lnyocly.zhiying.domain.identity.adapter.port.CurrentUserPort;
+import io.github.lnyocly.zhiying.domain.library.adapter.port.StorageService;
+import io.github.lnyocly.zhiying.domain.library.adapter.repository.AssetRepository;
 import jakarta.annotation.PreDestroy;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -97,7 +99,9 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
             AgentRunEventBus bus,
             AgentApprovalResolutionRepository resolutions,
             ObjectMapper objectMapper,
-            AgentSendRateLimitPort sendRateLimit
+            AgentSendRateLimitPort sendRateLimit,
+            StorageService storage,
+            AssetRepository assets
     ) {
         this.currentUser = currentUser;
         this.sendAdmission = new StudioAgentSendAdmission(sendRateLimit, currentUser,
@@ -116,7 +120,8 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
         this.payloads = new StudioAgentPayloadMapper(objectMapper);
         this.bus = bus == null ? new AgentRunEventBus() : bus;
         this.turnRunner = new StudioAgentTurnRunner(sessions, messages, runs, asks, dialTone,
-                reactGateway, creditService, payloads, this.bus);
+                reactGateway, creditService, payloads, this.bus,
+                new AgentAttachmentContext(storage, assets, modelCatalog));
         this.approvals = new StudioAgentApprovalSupport(messages, runs, resolutions, reactGateway,
                 generationTaskService, creditService, modelCatalog, userCredentials, skillSelection, payloads,
                 this.turnRunner, this::submitTurn);
@@ -139,7 +144,8 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
             ObjectMapper objectMapper
     ) {
         this(currentUser, sessions, messages, runs, asks, modelCatalog, null, dialTone, reactGateway,
-                generationTaskService, creditService, subscriptionService, null, null, null, objectMapper, null);
+                generationTaskService, creditService, subscriptionService, null, null, null, objectMapper, null,
+                null, null);
     }
 
     @PreDestroy

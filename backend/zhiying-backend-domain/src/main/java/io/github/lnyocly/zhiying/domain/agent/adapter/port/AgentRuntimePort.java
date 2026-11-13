@@ -131,6 +131,11 @@ public interface AgentRuntimePort {
             String modelId,
             String protocol,
             String userText,
+            /**
+             * 本回合用户附图（已按视觉能力内联为 data URI，由 case 层压缩与 MIME 归一）。
+             * 非空时适配器把 userText 打成多模态 user 消息；空/null 保持纯文本输入。
+             */
+            List<String> userImageDataUris,
             Map<String, Object> workspaceSnapshot,
             List<String> selectedSkillNames,
             /**
@@ -144,11 +149,28 @@ public interface AgentRuntimePort {
                            String userText, Map<String, Object> workspaceSnapshot,
                            List<String> selectedSkillNames) {
             this(ai4jSessionId, userId, workspaceId, sessionId, runId, providerId, modelId,
-                    protocol, userText, workspaceSnapshot, selectedSkillNames, null);
+                    protocol, userText, null, workspaceSnapshot, selectedSkillNames, null);
         }
     }
 
-    record AgentResult(String outputText, Integer steps, Long inputTokens, Long outputTokens) {}
+    /**
+     * One agent turn's outcome.
+     *
+     * <p>{@code stopReason} is the model's own end marker, normalized by the infrastructure
+     * adapter (OpenAI {@code finish_reason} / Anthropic {@code stop_reason}); {@code null}
+     * means the protocol never reports one. {@link #STOP_REASON_MISSING} means the turn
+     * declared a marker but the stream ended without it.
+     */
+    record AgentResult(String outputText, Integer steps, Long inputTokens, Long outputTokens,
+                       String stopReason) {
+
+        /** 流式回合声明了结束标记位、却没有收到值：判为断流截断。 */
+        public static final String STOP_REASON_MISSING = "missing";
+
+        public AgentResult(String outputText, Integer steps, Long inputTokens, Long outputTokens) {
+            this(outputText, steps, inputTokens, outputTokens, null);
+        }
+    }
 
     class AgentUserInputRequiredException extends RuntimeException {
         private final String callId;

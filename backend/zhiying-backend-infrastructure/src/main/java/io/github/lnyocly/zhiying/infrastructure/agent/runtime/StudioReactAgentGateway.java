@@ -11,6 +11,7 @@ import io.github.lnyocly.ai4j.agent.session.AgentSessionStore;
 import io.github.lnyocly.ai4j.agent.session.JdbcAgentSessionStore;
 import io.github.lnyocly.ai4j.agent.session.JdbcAgentSessionStoreConfig;
 import io.github.lnyocly.ai4j.agent.skill.AgentSkillResolver;
+import io.github.lnyocly.ai4j.agent.util.AgentInputItem;
 import io.github.lnyocly.ai4j.agent.AgentRequest;
 import io.github.lnyocly.ai4j.agent.trace.CompositeTraceExporter;
 import io.github.lnyocly.ai4j.agent.trace.ConsoleTraceExporter;
@@ -234,7 +235,7 @@ public class StudioReactAgentGateway implements AgentRuntimePort, HarnessExecuti
             requestMeta.put(AgentRequest.METADATA_KEY_SESSION_ID, request.sessionId());
         }
         AgentRequest agentRequest = AgentRequest.builder()
-                .input(request.userText())
+                .input(agentInput(request))
                 .selectedSkills(selectedSkillNames)
                 .metadata(requestMeta.isEmpty() ? null : requestMeta)
                 .build();
@@ -274,6 +275,15 @@ public class StudioReactAgentGateway implements AgentRuntimePort, HarnessExecuti
         } finally {
             liveSlices.remove(scopeKey);
         }
+    }
+
+    /** 纯文本输入保持 String；带附图时打成 ai4j 多模态 user 消息（input_text + input_image）。 */
+    static Object agentInput(AgentRuntimePort.ChatRequest request) {
+        List<String> images = request.userImageDataUris();
+        if (images == null || images.isEmpty()) {
+            return request.userText();
+        }
+        return AgentInputItem.message("user", request.userText(), images.toArray(String[]::new));
     }
 
     private HarnessRunRequest newRunRequest(AgentRuntimePort.ChatRequest request,
