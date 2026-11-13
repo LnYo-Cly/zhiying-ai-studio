@@ -15,9 +15,6 @@ import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignReques
 
 import java.io.InputStream;
 import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.security.DigestInputStream;
 import java.security.MessageDigest;
 import java.time.Duration;
@@ -36,9 +33,7 @@ public class S3StorageService implements StorageService {
     private final S3Presigner presigner;
     private final String bucket;
     private final String publicEndpoint;
-    private final HttpClient downloadClient = HttpClient.newBuilder()
-            .connectTimeout(Duration.ofSeconds(15))
-            .build();
+    private final SafeUrlDownloader downloader = new SafeUrlDownloader();
 
     public S3StorageService(S3Client s3, S3Presigner presigner, StorageProperties properties) {
         this.s3 = s3;
@@ -87,27 +82,14 @@ public class S3StorageService implements StorageService {
 
     @Override
     public StoredFile storeFromUrl(String projectId, String kind, String sourceUrl) throws Exception {
-        HttpRequest req = HttpRequest.newBuilder(URI.create(sourceUrl))
-                .timeout(Duration.ofSeconds(120))
-                .GET()
-                .build();
-        HttpResponse<byte[]> resp = downloadClient.send(req, HttpResponse.BodyHandlers.ofByteArray());
-        if (resp.statusCode() >= 400) {
-            throw new IllegalStateException("download failed HTTP " + resp.statusCode() + " for " + sourceUrl);
-        }
-        byte[] bytes = resp.body();
-        if (bytes == null || bytes.length == 0) {
-            throw new IllegalStateException("download returned empty body for " + sourceUrl);
-        }
-        String contentType = resp.headers().firstValue("content-type").orElse(null);
-        if (contentType != null && contentType.contains(";")) {
-            contentType = contentType.substring(0, contentType.indexOf(';')).trim();
-        }
+        // 供应商结果 URL 是外部输入：统一经 SafeUrlDownloader（地址拦截、大小上限、禁重定向）。
+        SafeUrlDownloader.Downloaded downloaded = downloader.download(sourceUrl);
+        String contentType = downloaded.contentType();
         String ext = extensionFromUrl(sourceUrl);
         if (ext.isEmpty() && contentType != null) {
             ext = extensionFromContentType(contentType);
         }
-        return uploadBytes(projectId, kind, bytes, ext, contentType);
+        return uploadBytes(projectId, kind, downloaded.bytes(), ext, contentType);
     }
 
     @Override
