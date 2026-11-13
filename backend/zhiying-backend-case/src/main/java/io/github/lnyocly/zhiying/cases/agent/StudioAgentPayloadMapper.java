@@ -54,6 +54,10 @@ final class StudioAgentPayloadMapper {
     }
 
     AgentMessageResponseDTO toMessage(AgentMessageEntity entity) {
+        return toMessage(entity, null);
+    }
+
+    AgentMessageResponseDTO toMessage(AgentMessageEntity entity, Long creditsCharged) {
         Map<String, Object> content = readJson(entity.getContentJson());
         List<Map<String, Object>> parts = readParts(entity.getPartsJson());
         if ("assistant".equals(entity.getRole())) {
@@ -63,7 +67,9 @@ final class StudioAgentPayloadMapper {
         }
         return new AgentMessageResponseDTO(entity.getId(), entity.getSessionId(), entity.getRole(),
                 content, parts,
-                entity.getTokenInput(), entity.getTokenOutput(), entity.getCreatedAt());
+                entity.getTokenInput(), entity.getTokenOutput(),
+                entity.getCacheReadTokens(), entity.getCacheCreationTokens(), entity.getReasoningTokens(),
+                creditsCharged, entity.getCreatedAt());
     }
 
     private Map<String, Object> sanitizeAssistantText(Map<String, Object> content) {

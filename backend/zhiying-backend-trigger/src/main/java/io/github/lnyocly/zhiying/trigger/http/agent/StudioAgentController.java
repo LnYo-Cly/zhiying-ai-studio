@@ -104,6 +104,12 @@ public class StudioAgentController {
         return studioAgentService.listMessages(sessionId);
     }
 
+    /** Session-level usage totals + last turn (Y3-PR1); owner-only. */
+    @GetMapping("/agent/sessions/{sessionId}/usage")
+    public AgentUsageResponseDTO usage(@PathVariable String sessionId) {
+        return studioAgentService.getUsage(sessionId);
+    }
+
     @GetMapping("/agent/sessions/{sessionId}/ask-user/pending")
     public List<Map<String, Object>> pendingAskUser(@PathVariable String sessionId) {
         return studioAgentService.listPendingAskUser(sessionId);

@@ -15,6 +15,7 @@ import { PromptInput, PromptInputBody, PromptInputButton, PromptInputFooter, Pro
 import { ComposerSelectorButton } from "@/components/canvas/composer-shell";
 import type { AgentMentionItem, AgentPanelPrefill } from "./agent-panel-types";
 import type { AgentPermissionMode, ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
+import type { AgentUsageTotals } from "@/lib/zhiying/agent-usage";
 import { AgentContextMeter } from "./agent-context-meter";
 import { ModelPicker } from "../model-picker/model-picker";
 import { AgentPermissionMenu } from "./agent-permission-menu";
@@ -73,6 +74,8 @@ export type AgentComposerProps = {
   onSwitchModel?: (modelId: string) => void;
   /** 上次请求服务端报告的输入 token（非预测、非计费）。 */
   usedTokens?: number | null;
+  /** 本会话累计用量（Y3-PR1，上下文环旁展示）。 */
+  sessionUsage?: AgentUsageTotals | null;
   /** 有可取消目标（liveRun.runId 或 pendingAsync.runId）时传入；点击停止=取消该 run。 */
   onStop?: () => void;
   /** 会话级权限模式（只读 / 请求审批 / 自动执行）。 */
@@ -87,7 +90,7 @@ export type AgentComposerProps = {
 export function AgentPanelComposer({
   composerRef, initialDraft, contextTitle, status, lockedHint, mentionItems = [], presetMentions, prefill, attachableNode,
   onSubmit, onDrop, onInputEscape, onPasteImages, attachmentsUploading,
-  sessionSkills, onSelectSkill, onRemoveSkill, models, currentModel, onSwitchModel, usedTokens, onStop,
+  sessionSkills, onSelectSkill, onRemoveSkill, models, currentModel, onSwitchModel, usedTokens, sessionUsage, onStop,
   permissionMode, onPermissionModeChange, directorBar, queueable = false,
 }: AgentComposerProps) {
   const currentModelItem = models?.find((model) => model.id === currentModel);
@@ -286,7 +289,7 @@ export function AgentPanelComposer({
             {attachableNode ? <PromptInputButton type="button" className="size-11 sm:size-8" tooltip={{ content: `引用选中节点「${attachableNode.label}」`, shortcut: "结构化上下文" }} onClick={addNodeAttachment} disabled={inputLocked}><Magnet className="size-4" /></PromptInputButton> : null}
           </div>
           <div className="ml-auto flex shrink-0 items-center gap-0.5">
-            <AgentContextMeter usedTokens={usedTokens} maxTokens={maxTokens} />
+            <AgentContextMeter usedTokens={usedTokens} maxTokens={maxTokens} usage={sessionUsage} />
             <PromptInputSubmit
               status={status}
               onStop={onStop}

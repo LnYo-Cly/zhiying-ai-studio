@@ -15,6 +15,12 @@ public record AgentMessageResponseDTO(
         // 每回合 token 用量（assistant 消息；Context 用量环数据源）
         Integer tokenInput,
         Integer tokenOutput,
+        // Y3-PR1：服务商报告的缓存/推理桶；未上报为 null（前端显示「—」，不补 0）
+        Integer cacheReadTokens,
+        Integer cacheCreationTokens,
+        Integer reasoningTokens,
+        // 本回合实际扣费积分（billing_credit_ledger，ref_type=agent_turn）；无扣费为 null
+        Long creditsCharged,
         Instant createdAt
 ) {
 }

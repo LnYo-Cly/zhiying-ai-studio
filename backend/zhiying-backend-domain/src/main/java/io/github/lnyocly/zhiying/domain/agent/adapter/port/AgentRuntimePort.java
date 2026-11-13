@@ -162,13 +162,20 @@ public interface AgentRuntimePort {
      * declared a marker but the stream ended without it.
      */
     record AgentResult(String outputText, Integer steps, Long inputTokens, Long outputTokens,
-                       String stopReason) {
+                       Long cacheReadInputTokens, Long cacheCreationInputTokens,
+                       Long reasoningTokens, Long totalTokens, String stopReason) {
 
         /** 流式回合声明了结束标记位、却没有收到值：判为断流截断。 */
         public static final String STOP_REASON_MISSING = "missing";
 
         public AgentResult(String outputText, Integer steps, Long inputTokens, Long outputTokens) {
-            this(outputText, steps, inputTokens, outputTokens, null);
+            this(outputText, steps, inputTokens, outputTokens, null, null, null, null, null);
+        }
+
+        /** Y3-1 兼容构造器：只要结束标记、还没有用量字段的调用方。 */
+        public AgentResult(String outputText, Integer steps, Long inputTokens, Long outputTokens,
+                           String stopReason) {
+            this(outputText, steps, inputTokens, outputTokens, null, null, null, null, stopReason);
         }
     }
 

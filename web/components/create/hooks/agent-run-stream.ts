@@ -32,7 +32,7 @@ export function createRunStreamController(deps: StreamDeps) {
         text: text || "",
         parts: state.parts,
         error: state.error,
-        tokenInput: state.tokenInput ?? null,
+        ...usageFields(state),
       }]);
     }
     deps.setLiveRun(null);
@@ -45,7 +45,7 @@ export function createRunStreamController(deps: StreamDeps) {
     deps.streamRef.current = null;
     const text = textFromParts(state.parts);
     if (text || state.parts.length) {
-      deps.setAgentMessages((current) => [...current, { id: "run_" + runId, role: "assistant", text, parts: state.parts, tokenInput: state.tokenInput ?? null }]);
+      deps.setAgentMessages((current) => [...current, { id: "run_" + runId, role: "assistant", text, parts: state.parts, ...usageFields(state) }]);
     }
     deps.setLiveRun(null);
     deps.setAgentBusy(false);
@@ -61,7 +61,7 @@ export function createRunStreamController(deps: StreamDeps) {
     deps.streamRef.current = null;
     const text = textFromParts(state.parts);
     if (text || state.parts.length) {
-      deps.setAgentMessages((current) => [...current, { id: "run_" + runId, role: "assistant", text, parts: state.parts, tokenInput: state.tokenInput ?? null }]);
+      deps.setAgentMessages((current) => [...current, { id: "run_" + runId, role: "assistant", text, parts: state.parts, ...usageFields(state) }]);
     }
     deps.setLiveRun(null);
     deps.setAgentBusy(false);
@@ -83,7 +83,7 @@ export function createRunStreamController(deps: StreamDeps) {
     deps.streamRef.current = null;
     const text = textFromParts(state.parts);
     if (text || state.parts.length) {
-      deps.setAgentMessages((current) => [...current, { id: "run_" + runId, role: "assistant", text, parts: state.parts, tokenInput: state.tokenInput ?? null }]);
+      deps.setAgentMessages((current) => [...current, { id: "run_" + runId, role: "assistant", text, parts: state.parts, ...usageFields(state) }]);
     }
     deps.setLiveRun(null);
     deps.setAgentBusy(false);
@@ -131,4 +131,16 @@ export function createRunStreamController(deps: StreamDeps) {
   }
 
   return { startRunStream, finishRun };
+}
+
+/** assistant.message 的用量桶随终态消息落进面板；null = 渠道未上报。 */
+function usageFields(state: RunStreamState) {
+  return {
+    tokenInput: state.tokenInput ?? null,
+    tokenOutput: state.tokenOutput ?? null,
+    cacheReadTokens: state.cacheReadTokens ?? null,
+    cacheCreationTokens: state.cacheCreationTokens ?? null,
+    reasoningTokens: state.reasoningTokens ?? null,
+    creditsCharged: state.creditsCharged ?? null,
+  };
 }

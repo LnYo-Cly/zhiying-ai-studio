@@ -109,6 +109,12 @@ export type AgentMessage = {
   /** v1.1：assistant 消息每回合 token 用量（Context 用量环数据源）。 */
   tokenInput?: number | null;
   tokenOutput?: number | null;
+  /** Y3-PR1：服务商报告的缓存读写桶；null = 未上报（UI 显示「—」）。 */
+  cacheReadTokens?: number | null;
+  cacheCreationTokens?: number | null;
+  reasoningTokens?: number | null;
+  /** 本回合实际扣费积分（billing_credit_ledger）；null/0 = 未扣费（BYOK/截断）。 */
+  creditsCharged?: number | null;
   createdAt: string;
 };
 

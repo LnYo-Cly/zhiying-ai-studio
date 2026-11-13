@@ -9,6 +9,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { ComposerSelectorButton } from "@/components/canvas/composer-shell";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
+import { formatToken, type AgentUsageTotals } from "@/lib/zhiying/agent-usage";
 
 const RING_RADIUS = 8;
 const RING_VIEWBOX = 20;
@@ -20,6 +21,8 @@ export type AgentContextMeterProps = {
   usedTokens?: number | null;
   /** 当前模型目录的 contextWindowTokens；null/undefined = 窗口未知。 */
   maxTokens?: number | null;
+  /** 本会话累计用量（Y3-PR1）；null = 尚无任何测量值。 */
+  usage?: AgentUsageTotals | null;
   disabled?: boolean;
 };
 
@@ -43,7 +46,7 @@ function UsageRing({ percent, className }: { percent: number | null; className?:
   );
 }
 
-export function AgentContextMeter({ usedTokens, maxTokens, disabled }: AgentContextMeterProps) {
+export function AgentContextMeter({ usedTokens, maxTokens, usage, disabled }: AgentContextMeterProps) {
   const measured = typeof usedTokens === "number" && Number.isFinite(usedTokens) && usedTokens >= 0;
   const windowKnown = typeof maxTokens === "number" && Number.isFinite(maxTokens) && maxTokens > 0;
   const percent = measured && windowKnown ? usedTokens! / maxTokens! : null;
@@ -67,6 +70,15 @@ export function AgentContextMeter({ usedTokens, maxTokens, disabled }: AgentCont
         <div>
           <p className="text-xs text-ink-muted">上次请求 · 输入 Token</p>
           <p className="mt-1 text-2xl font-semibold leading-7 text-ink">{measured ? `${full.format(usedTokens!)} Token` : "— Token"}</p>
+        </div>
+        <div data-session-usage>
+          <p className="text-xs text-ink-muted">本会话累计</p>
+          <p className="mt-1 text-xs leading-5 text-ink">
+            {usage
+              ? `输入 ${formatToken(usage.inputTokens, "compact")} · 输出 ${formatToken(usage.outputTokens, "compact")} · 缓存命中 ${formatToken(usage.cacheReadTokens, "compact")} · 缓存写入 ${formatToken(usage.cacheCreationTokens, "compact")}`
+              : "尚无测量值"}
+          </p>
+          <p className="mt-1 text-[11px] leading-4 text-ink-floor">缓存口径：服务商报告的缓存命中 token</p>
         </div>
         <div>
           <div className="flex items-center justify-between text-xs">

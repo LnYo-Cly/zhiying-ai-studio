@@ -15,6 +15,7 @@ import { Conversation, ConversationContent, ConversationScrollButton } from "@/c
 import { Message, MessageContent } from "@/components/ai-elements/message";
 import { Questionnaire, QuestionnaireActions, QuestionnaireChoice, QuestionnaireChoices, QuestionnaireDescription, QuestionnaireError, QuestionnaireInput, QuestionnaireItem, QuestionnaireNext, QuestionnairePrevious, QuestionnaireProgress, QuestionnaireSubmit, QuestionnaireTitle } from "@/components/ui/questionnaire";
 import { AgentMessageParts } from "./agent-message-parts";
+import { AgentMessageUsage } from "./agent-message-usage";
 import { AgentPreviewTask } from "./agent-preview-task";
 import { type AgentLiveRun } from "./agent-panel-types";
 import { AgentSkillCards } from "./agent-skill-cards";
@@ -80,6 +81,15 @@ function MessageRow({ message, onRetry, onRestore }: { message: AgentMessage; on
     {message.parts?.length ? <AgentMessageParts parts={message.parts} /> : message.text ? <div className="whitespace-pre-wrap text-xs leading-5">{message.text}</div> : null}
     {message.error ? <AgentErrorCard error={message.error} onRetry={onRetry} /> : null}
     {message.warning ? <Badge variant="outline" className="mt-1.5 text-[10px] text-accent-warning" role="status">{message.warning}</Badge> : null}
+    {!isUser ? (
+      <AgentMessageUsage
+        tokenInput={message.tokenInput}
+        tokenOutput={message.tokenOutput}
+        cacheReadTokens={message.cacheReadTokens}
+        cacheCreationTokens={message.cacheCreationTokens}
+        creditsCharged={message.creditsCharged}
+      />
+    ) : null}
     {scriptText.length > 20 ? (
       <Button type="button" size="sm" variant="outline" className="mt-2 h-7 gap-1.5 text-[11px]" data-agent-to-script onClick={() => dispatchAgentToScript(scriptText)}>
         <Clapperboard className="size-3" />

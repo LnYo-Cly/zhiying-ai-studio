@@ -179,14 +179,17 @@ class StudioAgentTurnRunner {
                     : reactGateway.chat(chatRequest, listener));
             String text = payloads.normalizeAssistantText(agentResult.outputText());
             AgentTurnOutcome outcome = AgentTurnOutcome.of(agentResult.stopReason());
-            Map<String, Object> assistantContent = assistantContent(session, ai4jSessionId, agentResult, text, outcome);
+            Map<String, Object> assistantContent = assistantContent(session, run, ai4jSessionId, agentResult, text, outcome);
 
             List<Map<String, Object>> parts = collector.parts();
             // content.text is derived: prefer the folded text parts, fall back to the final output.
             AgentMessageEntity assistant = insertMessage(session, "assistant", assistantContent,
                     parts.isEmpty() ? null : payloads.writeJson(parts),
-                    agentResult.inputTokens() == null ? null : Math.toIntExact(agentResult.inputTokens()),
-                    agentResult.outputTokens() == null ? null : Math.toIntExact(agentResult.outputTokens()),
+                    toInt(agentResult.inputTokens()),
+                    toInt(agentResult.outputTokens()),
+                    toInt(agentResult.cacheReadInputTokens()),
+                    toInt(agentResult.cacheCreationInputTokens()),
+                    toInt(agentResult.reasoningTokens()),
                     Instant.now());
 
             if (isCancelled(run.getId())) return;
@@ -195,8 +198,9 @@ class StudioAgentTurnRunner {
                 return;
             }
             run.setStatus("succeeded");
-            if (chatCost > 0) {
-                creditService.deduct(session.getUserId(), chatCost, "agent_turn", run.getId());
+            int charged = 0;
+            if (chatCost > 0 && creditService.deduct(session.getUserId(), chatCost, "agent_turn", run.getId())) {
+                charged = chatCost;
             }
             run.setResultJson(payloads.writeJson(Map.of(
                     "text", text, "live", true, "runtime", "react", "ai4jSessionId", ai4jSessionId)));
@@ -204,11 +208,7 @@ class StudioAgentTurnRunner {
             if (runs.finish(run) == 0) return;
 
             bus.publish(run.getId(), "sources.message", Map.of("sources", List.of()));
-            bus.publish(run.getId(), "assistant.message", Map.of(
-                    "messageId", assistant.getId(),
-                    "text", text,
-                    "tokenInput", agentResult.inputTokens() == null ? 0 : agentResult.inputTokens(),
-                    "tokenOutput", agentResult.outputTokens() == null ? 0 : agentResult.outputTokens()));
+            bus.publish(run.getId(), "assistant.message", assistantMessageEvent(assistant, text, charged));
             bus.publish(run.getId(), "run.succeeded", Map.of());
         } catch (AgentRuntimePort.AgentAsyncOperationException asyncEx) {
             handleAsyncWait(session, run, asyncEx);
@@ -238,7 +238,7 @@ class StudioAgentTurnRunner {
         run.setFinishedAt(Instant.now());
         if (runs.finish(run) == 0) return;
 
-        bus.publish(run.getId(), "assistant.message", Map.of("messageId", assistant.getId(), "text", text));
+        bus.publish(run.getId(), "assistant.message", assistantMessageEvent(assistant, text, 0));
         bus.publish(run.getId(), "run.failed", Map.of("code", outcome.errorCode(), "message", outcome.message()));
     }
 
@@ -393,8 +393,7 @@ class StudioAgentTurnRunner {
             run.setFinishedAt(Instant.now());
             if (runs.finish(run) == 0) return;
 
-            bus.publish(run.getId(), "assistant.message",
-                    Map.of("messageId", assistant.getId(), "text", llm.text()));
+            bus.publish(run.getId(), "assistant.message", assistantMessageEvent(assistant, llm.text(), 0));
             bus.publish(run.getId(), "run.succeeded", Map.of());
         } catch (Exception dialToneError) {
             // 双路都失败也要留下完整堆栈——run.error_message 只存摘要，排查靠这里。
@@ -427,7 +426,9 @@ class StudioAgentTurnRunner {
         return current != null && "cancelled".equals(current.getStatus());
     }
 
-    private Map<String, Object> assistantContent(AgentSessionEntity session, String ai4jSessionId, AgentRuntimePort.AgentResult agentResult, String text, AgentTurnOutcome outcome) {
+    private Map<String, Object> assistantContent(AgentSessionEntity session, AgentRunEntity run,
+                                                 String ai4jSessionId, AgentRuntimePort.AgentResult agentResult,
+                                                 String text, AgentTurnOutcome outcome) {
         Map<String, Object> assistantContent = new HashMap<>();
         assistantContent.put("text", text);
         assistantContent.put("live", true);
@@ -436,6 +437,8 @@ class StudioAgentTurnRunner {
         assistantContent.put("modelId", session.getModelId());
         assistantContent.put("protocol", session.getProtocol());
         assistantContent.put("ai4jSessionId", ai4jSessionId);
+        // 用量接口/每回合积分徽标靠 runId 把消息对回 billing_credit_ledger。
+        assistantContent.put("runId", run.getId());
         assistantContent.put("steps", agentResult.steps());
         // 截断提示跟着消息落盘：刷新/切会话后仍能看到「为什么半句话就停了」。
         if (outcome.truncated()) assistantContent.put("warning", outcome.message());
@@ -471,6 +474,14 @@ class StudioAgentTurnRunner {
     private AgentMessageEntity insertMessage(AgentSessionEntity session, String role,
                                              Map<String, Object> content, String partsJson,
                                              Integer tokenIn, Integer tokenOut, Instant createdAt) {
+        return insertMessage(session, role, content, partsJson, tokenIn, tokenOut, null, null, null, createdAt);
+    }
+
+    private AgentMessageEntity insertMessage(AgentSessionEntity session, String role,
+                                             Map<String, Object> content, String partsJson,
+                                             Integer tokenIn, Integer tokenOut,
+                                             Integer cacheRead, Integer cacheCreation, Integer reasoning,
+                                             Instant createdAt) {
         AgentMessageEntity entity = new AgentMessageEntity();
         entity.setId(payloads.id("msg"));
         entity.setSessionId(session.getId());
@@ -480,9 +491,31 @@ class StudioAgentTurnRunner {
         entity.setPartsJson(partsJson);
         entity.setTokenInput(tokenIn);
         entity.setTokenOutput(tokenOut);
+        entity.setCacheReadTokens(cacheRead);
+        entity.setCacheCreationTokens(cacheCreation);
+        entity.setReasoningTokens(reasoning);
         entity.setCreatedAt(createdAt);
         messages.insert(entity);
         return entity;
+    }
+
+    private static Integer toInt(Long value) {
+        return value == null ? null : Math.toIntExact(value);
+    }
+
+    /** SSE assistant.message 携带落库后的同一组用量；null 表示渠道未上报。 */
+    private static Map<String, Object> assistantMessageEvent(AgentMessageEntity message, String text,
+                                                              long creditsCharged) {
+        Map<String, Object> event = new HashMap<>();
+        event.put("messageId", message.getId());
+        event.put("text", text);
+        event.put("tokenInput", message.getTokenInput());
+        event.put("tokenOutput", message.getTokenOutput());
+        event.put("cacheReadTokens", message.getCacheReadTokens());
+        event.put("cacheCreationTokens", message.getCacheCreationTokens());
+        event.put("reasoningTokens", message.getReasoningTokens());
+        event.put("creditsCharged", creditsCharged);
+        return event;
     }
 
     private void touchSession(AgentSessionEntity session) {

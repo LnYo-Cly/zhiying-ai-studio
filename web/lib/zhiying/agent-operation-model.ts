@@ -61,6 +61,12 @@ export interface AgentMessage {
   parts?: AgentMessagePart[];
   /** assistant 消息每回合 token 用量（Context 用量环）。 */
   tokenInput?: number | null;
+  /** 输出、缓存读写、本回合实际扣费（Y3-PR1）；null = 未测量/未扣费。 */
+  tokenOutput?: number | null;
+  cacheReadTokens?: number | null;
+  cacheCreationTokens?: number | null;
+  reasoningTokens?: number | null;
+  creditsCharged?: number | null;
   /** run 失败/调用失败时的结构化错误（UI 错误卡 + 重试）。 */
   error?: { code: string; message: string } | null;
   /** 非错误的温和警示（UI 渲染为 amber Badge），如部分操作被跳过。 */

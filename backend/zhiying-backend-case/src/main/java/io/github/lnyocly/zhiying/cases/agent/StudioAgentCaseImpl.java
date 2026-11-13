@@ -5,6 +5,7 @@ import io.github.lnyocly.zhiying.api.error.ApiProblem;
 import io.github.lnyocly.zhiying.api.agent.dto.AgentMessageResponseDTO;
 import io.github.lnyocly.zhiying.api.agent.dto.AgentRunResponseDTO;
 import io.github.lnyocly.zhiying.api.agent.dto.AgentSessionResponseDTO;
+import io.github.lnyocly.zhiying.api.agent.dto.AgentUsageResponseDTO;
 import io.github.lnyocly.zhiying.api.agent.dto.AskUserAnswerRequestDTO;
 import io.github.lnyocly.zhiying.api.agent.dto.ModelCatalogItemResponseDTO;
 import io.github.lnyocly.zhiying.api.agent.dto.OpenSessionRequestDTO;
@@ -67,6 +68,7 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
     private final SubscriptionCaseImpl subscriptionService;
     private final StudioAgentSkillSelection skillSelection;
     private final StudioAgentPayloadMapper payloads;
+    private final StudioAgentUsageReader usage;
     private final StudioAgentTurnRunner turnRunner;
     private final StudioAgentApprovalSupport approvals;
     private final StudioAgentAsyncSupport asyncOps;
@@ -118,6 +120,7 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
         this.subscriptionService = subscriptionService;
         this.skillSelection = skillSelection;
         this.payloads = new StudioAgentPayloadMapper(objectMapper);
+        this.usage = new StudioAgentUsageReader(currentUser, sessions, messages, creditService, payloads);
         this.bus = bus == null ? new AgentRunEventBus() : bus;
         this.turnRunner = new StudioAgentTurnRunner(sessions, messages, runs, asks, dialTone,
                 reactGateway, creditService, payloads, this.bus,
@@ -301,7 +304,16 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
 
     public List<AgentMessageResponseDTO> listMessages(String sessionId) {
         AgentSessionEntity session = requireOwnedSession(sessionId);
-        return messages.listBySession(session.getId(), session.getUserId()).stream().map(payloads::toMessage).toList();
+        List<AgentMessageEntity> rows = messages.listBySession(session.getId(), session.getUserId());
+        Map<String, Long> charged = usage.creditsByRun(rows);
+        return rows.stream()
+                .map(row -> payloads.toMessage(row, charged.get(usage.runId(row))))
+                .toList();
+    }
+
+    /** 会话累计用量与最近一回合（Y3-PR1）：属主校验沿用 requireOwnedSession 模式。 */
+    public AgentUsageResponseDTO getUsage(String sessionId) {
+        return usage.usage(sessionId);
     }
 
     /**

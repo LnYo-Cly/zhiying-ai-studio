@@ -22,7 +22,8 @@ import java.time.Instant;
  * <p>Lives in the case module (not trigger): the pointcut and result matching need direct
  * access to the domain port types, which trigger must not import.
  *
- * <p>TTFT and cache tokens are reserved (null) — wire when streaming / cache-token reporting exists.
+ * <p>TTFT is still reserved (null); cache tokens are provider-reported read + write
+ * buckets when the runtime result carries them.
  */
 @Slf4j
 @Aspect
@@ -63,6 +64,7 @@ public class LlmUsageRecordingAspect {
 
             Long inputTokens = null;
             Long outputTokens = null;
+            Long cacheTokens = null;
             String providerId = null;
             String modelId = null;
             String userId = null;
@@ -71,6 +73,7 @@ public class LlmUsageRecordingAspect {
             if (result instanceof AgentRuntimePort.AgentResult a) {
                 inputTokens = a.inputTokens();
                 outputTokens = a.outputTokens();
+                cacheTokens = cacheTokens(a);
                 if (args.length > 0 && args[0] instanceof AgentRuntimePort.ChatRequest req) {
                     userId = req.userId();
                     providerId = req.providerId();
@@ -107,10 +110,24 @@ public class LlmUsageRecordingAspect {
             String err = errorType == null ? null : errorType + ": " + safeMessage(errorMessage);
             port.record(new LlmUsageEvent(
                     0L, Instant.now(), requestId, userId, providerId, modelId,
-                    inputTokens, outputTokens, null, null, totalMs, status, err));
+                    inputTokens, outputTokens, cacheTokens, null, totalMs, status, err));
         } catch (Exception ignore) {
             // telemetry must never break the captured call
         }
+    }
+
+    /**
+     * llm_usage_daily.cache_tokens is one column: provider-reported cache read +
+     * cache write (creation). Both missing -> null (not 0): the channel did not
+     * measure it. Sums only the buckets that were actually reported.
+     */
+    static Long cacheTokens(AgentRuntimePort.AgentResult result) {
+        Long read = result.cacheReadInputTokens();
+        Long creation = result.cacheCreationInputTokens();
+        if (read == null && creation == null) {
+            return null;
+        }
+        return (read == null ? 0L : read) + (creation == null ? 0L : creation);
     }
 
     private static Long toLong(Integer v) {

@@ -21,6 +21,13 @@ export type RunStreamState = {
   error: { code: string; message: string } | null;
   /** assistant.message 事件携带的本回合输入 Token（上下文用量环数据源）。 */
   tokenInput?: number | null;
+  /** Y3-PR1：同一事件携带的输出/缓存/推理桶；null = 渠道未上报。 */
+  tokenOutput?: number | null;
+  cacheReadTokens?: number | null;
+  cacheCreationTokens?: number | null;
+  reasoningTokens?: number | null;
+  /** 本回合实际扣费积分（SSE 随 assistant.message 下发）；0 = 未扣费。 */
+  creditsCharged?: number | null;
 };
 
 export const initialRunStreamState: RunStreamState = {
@@ -90,10 +97,17 @@ export function applyRunStreamEvent(state: RunStreamState, event: AgentSseEvent)
       return { ...state, phase: "waiting_user", runStatus: "waiting_user", parts: state.parts.map(finalizeStoppedPart) };
     case "assistant.message": {
       const text = str(payload.text);
-      const tokenInput = typeof payload.tokenInput === "number" && Number.isFinite(payload.tokenInput) ? payload.tokenInput : null;
+      const tokenInput = numOrNull(payload.tokenInput);
       let parts = state.parts.map(finalizeStoppedPart);
       if (text && !parts.some((part) => part.type === "text")) parts = [...parts, { type: "text", text, state: "done" as const }];
-      return { ...state, parts, tokenInput };
+      return {
+        ...state, parts, tokenInput,
+        tokenOutput: numOrNull(payload.tokenOutput),
+        cacheReadTokens: numOrNull(payload.cacheReadTokens),
+        cacheCreationTokens: numOrNull(payload.cacheCreationTokens),
+        reasoningTokens: numOrNull(payload.reasoningTokens),
+        creditsCharged: numOrNull(payload.creditsCharged),
+      };
     }
     case "run.succeeded":
       return { ...state, phase: "done", runStatus: "succeeded", parts: state.parts.map(finalizeStoppedPart) };
@@ -183,6 +197,10 @@ function stripUndefined<T extends Record<string, unknown>>(value: T): Partial<T>
 
 function str(value: unknown): string {
   return typeof value === "string" ? value : "";
+}
+
+function numOrNull(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
 function strOrUndefined(value: unknown): string | undefined {
