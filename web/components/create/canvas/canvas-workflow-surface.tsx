@@ -26,7 +26,7 @@ export function CanvasWorkflowSurface(props: Record<string, any> & { onStageBack
   const {
     onStageBackgroundClick, marqueeDraft, selectedNodeIds, startMarquee, dragDraft, multiDragDraft, resizeDraft, panDraft,
     remotePresences, workflow, setLeftOpen, setMobileLeftOpen, setWorkspaceView, assetLibrary, selectedNodeId, focusAgentOnNode, worldbook,
-    arrangeSelectedNodes, groupSelectedNodes, sendSelectionToChat, setBanner, modelCatalog, currentModel, handleSwitchModel,
+    arrangeSelectedNodes, groupSelectedNodes, batchConnectSelectedNodes, sendSelectionToChat, setBanner, modelCatalog, currentModel, handleSwitchModel,
     canvasViewportRef, canvasRootRef, canvasGridRef, moveToolActive, canvasZoom, canvasPan, canvasZoomRef, canvasPanRef,
     nodeMap, selectedEdgeId, visibleNodes, highlightedNodeIds, connectionDraft, displayedConnectionPreview, selectedNode, composerNodeId, referencePickNodeIdRef, editingTextNodeId, menuOpen,
     menuAnchorNodeId, menuPosition, quickConnect, quickConnectOptions, handleCanvasDoubleClick, handleCanvasContextMenu, startCanvasPan, handleCanvasDrop,
@@ -83,7 +83,7 @@ export function CanvasWorkflowSurface(props: Record<string, any> & { onStageBack
   const focus = useCanvasFocus({ fitCanvas, selectedNodeId: (selectedNodeId as WorkflowNodeId | null) });
   const focusTarget = focus.focusNodeId && workflow.nodes.some((node: { id: string }) => node.id === focus.focusNodeId) ? focus.focusNodeId : null;
   const { cursorClassName: canvasCursorClass, modeClassName: canvasModeClass } = useCanvasModes({ moveToolActive, panDraft, dragDraft, multiDragDraft, focus: Boolean(focusTarget) });
-  const { multiSelectProps } = useSelectionMediaActions({ projectId: workflow.projectId, selectedNodeIds, visibleNodes, setBanner, arrangeSelectedNodes, duplicateNode, duplicateNodes, groupSelectedNodes, sendSelectionToChat, workflow, applyComposerSubmission });
+  const { multiSelectProps } = useSelectionMediaActions({ projectId: workflow.projectId, selectedNodeIds, visibleNodes, setBanner, arrangeSelectedNodes, duplicateNode, duplicateNodes, groupSelectedNodes, batchConnectSelectedNodes, sendSelectionToChat, workflow, applyComposerSubmission });
   // 画布外观（canvas.best 对齐）：主题 + 网格样式，localStorage 持久化。
   const { appearance, setAppearance } = useCanvasAppearance();
   return (

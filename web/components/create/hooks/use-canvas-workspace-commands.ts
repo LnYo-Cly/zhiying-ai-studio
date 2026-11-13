@@ -94,7 +94,8 @@ export function useCanvasWorkspaceCommands(setup: CanvasWorkspaceSetup, runtime:
     if (selectedNodeIds.size) setSelectedNodeIds(new Set([...selectedNodeIds].filter((id) => !hidden.has(id))));
   }
   // SEL-04：折叠/展开/解散/改名统一入口；折叠时顺带清掉对已隐藏成员的选中。
-  function handleGroupAction(groupId: string, action: "collapse" | "expand" | "dissolve" | "rename", title?: string) {
+  function handleGroupAction(groupId: string, action: "collapse" | "expand" | "dissolve" | "rename" | "connect", title?: string) {
+    if (action === "connect") { nodeMutations.connectGroupToSelectedNode(groupId, selectedNodeId); return; }
     if (action === "collapse") {
       const group = (workflow.groups ?? []).find((item) => item.id === groupId);
       nodeMutations.setGroupCollapsedById(groupId, true);

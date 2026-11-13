@@ -1,6 +1,7 @@
 import { createWorkflowId } from "./workflow-ids";
 import { isRenderableNode } from "./workflow-graph";
 import type { CanvasRect } from "./node-overlap";
+import { applyNodeDataPatch, isFolderNode, readFolderCollapsed } from "./canvas-node-data";
 import { duplicateWorkflowNodes } from "@/components/create/canvas/duplicate-workflow-nodes";
 import {
   isWorkflowNodeKind,
@@ -40,6 +41,8 @@ export function containerParentId(node: WorkflowNode): WorkflowNodeId | null {
 }
 
 export function isContainerCollapsed(node: WorkflowNode): boolean {
+  // K11：文件夹折叠态是 content.data.folderCollapsed；普通背板沿用 config.collapsed。
+  if (isFolderNode(node)) return readFolderCollapsed(node) || node.config.collapsed === true;
   return node.config.collapsed === true;
 }
 
@@ -141,6 +144,7 @@ export function setContainerCollapsed(
 ): WorkflowDocument {
   const container = workflow.nodes.find((node) => node.id === containerId);
   if (!container || !isContainerNode(container) || isContainerCollapsed(container) === collapsed) return workflow;
+  const folder = isFolderNode(container);
   const descendantIds = new Set(containerDescendantIds(workflow.nodes, containerId));
 
   if (collapsed) {
@@ -149,7 +153,12 @@ export function setContainerCollapsed(
         return {
           ...node,
           box: { ...node.box, width: CONTAINER_COLLAPSED_SIZE.width, height: CONTAINER_COLLAPSED_SIZE.height },
-          config: { ...node.config, collapsed: true, expandedWidth: node.box.width, expandedHeight: node.box.height },
+          config: {
+            ...node.config,
+            ...(folder ? {} : { collapsed: true }),
+            expandedWidth: node.box.width,
+            expandedHeight: node.box.height,
+          },
         };
       }
       if (descendantIds.has(node.id) && node.visible !== false && !hiddenByContainerId(node)) {
@@ -157,7 +166,8 @@ export function setContainerCollapsed(
       }
       return node;
     });
-    return { ...workflow, updatedAt: new Date().toISOString(), nodes };
+    const next = { ...workflow, updatedAt: new Date().toISOString(), nodes };
+    return folder ? applyNodeDataPatch(next, containerId, { folderCollapsed: true }) : next;
   }
 
   const childrenUnion = unionBounds([...descendantIds].map((id) => workflow.nodes.find((node) => node.id === id)?.box).filter((box): box is WorkflowBox => Boolean(box)));
@@ -175,7 +185,8 @@ export function setContainerCollapsed(
     }
     return node;
   });
-  return { ...workflow, updatedAt: new Date().toISOString(), nodes };
+  const next = { ...workflow, updatedAt: new Date().toISOString(), nodes };
+  return folder ? applyNodeDataPatch(next, containerId, { folderCollapsed: false }) : next;
 }
 
 /**

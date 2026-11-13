@@ -248,6 +248,51 @@ test("toggleGroupSelection：选中恰为单组全员时解散，否则成组", 
   assert.equal((state.workflow.groups ?? []).length, 1);
 });
 
+test("groupSelectedNodes 写入 storyboard/reference kind；分镜组记录位置顺序", () => {
+  const { workflow, ids } = seed("text", "image", "video");
+  const positioned = {
+    ...workflow,
+    nodes: workflow.nodes.map((node, index) => ({
+      ...node,
+      box: { ...node.box, x: index === 0 ? 400 : index === 1 ? 0 : 200, y: index === 2 ? 0 : 100 },
+    })),
+  };
+  const state = mount(positioned);
+  act(() => { state.api!.groupSelectedNodes(ids, "storyboard"); });
+  const storyboard = (state.workflow.groups ?? [])[0]!;
+  assert.equal(storyboard.kind, "storyboard");
+  assert.deepEqual(storyboard.order, [ids[1], ids[2], ids[0]], "按 x、同列按 y 排序");
+
+  act(() => { state.api!.groupSelectedNodes(ids, "reference"); });
+  assert.equal((state.workflow.groups ?? [])[0]!.kind, "reference");
+});
+
+test("insertNode 文件夹选项写入 frame content.data.folder", () => {
+  const { workflow } = seed("text");
+  const state = mount(workflow);
+  act(() => { state.api!.insertNode("frame", { folder: true }); });
+  const folder = state.workflow.nodes.at(-1)!;
+  assert.equal(folder.kind, "frame");
+  assert.equal((folder.content as { data?: Record<string, unknown> }).data?.folder, true);
+  assert.match(state.banner, /文件夹/);
+});
+
+test("batchConnectSelectedNodes 一次快照写回，横幅报告成功/跳过条数", () => {
+  const { workflow, ids } = seed("text", "image", "video");
+  const positioned = {
+    ...workflow,
+    nodes: workflow.nodes.map((node, index) => ({
+      ...node,
+      box: { ...node.box, x: index * 200, y: 0 },
+    })),
+  };
+  const state = mount(positioned);
+  act(() => { state.api!.batchConnectSelectedNodes(ids); });
+  assert.equal(state.workflow.edges.length, 2);
+  assert.equal(state.snapshots, 1, "整批连接只推一条撤销快照");
+  assert.match(state.banner, /已连接 2 条，跳过 0 条/);
+});
+
 test("组管理：折叠/展开、解散、改名，空标题改名是 no-op", () => {
   const { workflow, ids } = seed("text", "image");
   const state = mount(workflow);

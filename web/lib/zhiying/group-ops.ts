@@ -1,4 +1,4 @@
-import type { NodeGroup, WorkflowBox, WorkflowDocument, WorkflowNode, WorkflowNodeId, WorkflowPoint } from "./workflow-types";
+import type { NodeGroup, NodeGroupKind, WorkflowBox, WorkflowDocument, WorkflowNode, WorkflowNodeId, WorkflowPoint } from "./workflow-types";
 
 /**
  * 组容器 ops（SR §3.2 / 方案 P2 U1）：组不是节点，成员关系是 NodeGroup.nodeIds 平面引用，
@@ -13,6 +13,18 @@ export const GROUP_INNER_PADDING = 24;
 
 /** 一次拖拽提交里单个被移动节点的起点/落点（世界坐标左上角）。 */
 export type GroupDropMove = { id: WorkflowNodeId; from: WorkflowPoint; to: WorkflowPoint };
+
+/** 组语义；旧数据缺 kind 时按普通组处理。 */
+export function nodeGroupKind(group: NodeGroup): NodeGroupKind | "normal" {
+  return group.kind ?? "normal";
+}
+
+/** 分镜顺序派生：按 x 从左到右，同列再按 y 从上到下；纯函数，组创建时落进 group.order。 */
+export function deriveStoryboardOrder(nodes: readonly WorkflowNode[]): WorkflowNodeId[] {
+  return [...nodes]
+    .sort((left, right) => left.box.x - right.box.x || left.box.y - right.box.y)
+    .map((node) => node.id);
+}
 
 function unionBounds(boxes: readonly WorkflowBox[]): WorkflowBox | null {
   if (!boxes.length) return null;
@@ -57,7 +69,11 @@ export function pruneGroupMemberships(workflow: WorkflowDocument, removedIds: Re
   if (!workflow.groups?.length) return workflow;
   const existingIds = new Set(workflow.nodes.map((node) => node.id));
   const groups = workflow.groups
-    .map((group) => ({ ...group, nodeIds: group.nodeIds.filter((id) => !removedIds.has(id) && existingIds.has(id)) }))
+    .map((group) => ({
+      ...group,
+      nodeIds: group.nodeIds.filter((id) => !removedIds.has(id) && existingIds.has(id)),
+      ...(group.order ? { order: group.order.filter((id) => !removedIds.has(id) && existingIds.has(id)) } : {}),
+    }))
     .filter((group) => group.nodeIds.length > 0);
   return { ...workflow, groups };
 }
@@ -69,7 +85,11 @@ export function pruneGroupMemberships(workflow: WorkflowDocument, removedIds: Re
 export function appendNodeGroup(workflow: WorkflowDocument, group: NodeGroup): WorkflowDocument {
   const memberSet = new Set(group.nodeIds);
   const existing = (workflow.groups ?? [])
-    .map((item) => ({ ...item, nodeIds: item.nodeIds.filter((id) => !memberSet.has(id)) }))
+    .map((item) => ({
+      ...item,
+      nodeIds: item.nodeIds.filter((id) => !memberSet.has(id)),
+      ...(item.order ? { order: item.order.filter((id) => !memberSet.has(id)) } : {}),
+    }))
     .filter((item) => item.nodeIds.length > 0);
   return { ...workflow, updatedAt: new Date().toISOString(), groups: [...existing, group] };
 }
@@ -234,6 +254,15 @@ export function applyGroupDrop(workflow: WorkflowDocument, moves: readonly Group
         ...moves.filter((move) => assigned.get(move.id) === group.id).map((move) => move.id),
       ],
     }))
-    .filter((group) => group.nodeIds.length > 0);
+    .filter((group) => group.nodeIds.length > 0)
+    .map((group) => group.kind === "storyboard"
+      ? {
+          ...group,
+          order: deriveStoryboardOrder(group.nodeIds.flatMap((id) => {
+            const member = nodes.find((node) => node.id === id);
+            return member ? [member] : [];
+          })),
+        }
+      : group);
   return { ...workflow, updatedAt: new Date().toISOString(), nodes, groups: nextGroups };
 }

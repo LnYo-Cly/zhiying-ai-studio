@@ -161,6 +161,15 @@ test("点菜单项回调对应 kind", () => {
   assert.equal(spies.onPick.mock.calls[0]![0], "batch-table");
 });
 
+test("组织分类含「文件夹」入口，选择时以 frame + folder 选项回调", () => {
+  const { spies } = mountMenu();
+  const folder = itemByText("文件夹");
+  assert.ok(folder, "菜单应包含文件夹入口");
+  act(() => { (folder as HTMLElement).click(); });
+  assert.equal(spies.onPick.mock.calls.length, 1);
+  assert.deepEqual(spies.onPick.mock.calls[0], ["frame", { folder: true }]);
+});
+
 test("搜索只过滤模板项；资源项（上传/历史）始终保留", () => {
   mountMenu();
   const input = document.querySelector('input[placeholder="搜索节点"]') as HTMLInputElement;
@@ -208,12 +217,12 @@ test("P0-4 添加菜单徽标：script 核心 / 转换 本地 / 3D-BOX 3D，仅�
   assert.equal(document.querySelectorAll("[data-menu-badge]").length, 3);
 });
 
-test("无搜索时渲染 6 个家族分组标题，共 19 个菜单项", () => {
+test("无搜索时渲染 6 个家族分组标题，共 20 个菜单项（19 kind + 文件夹入口）", () => {
   mountMenu();
   const groups = [...document.querySelectorAll("[data-menu-group]")];
   assert.equal(groups.length, 6);
   assert.deepEqual(groups.map((el) => el.textContent), ["剧本与生成", "3D 与剪辑", "文档", "查看分析", "图像处理", "组织"]);
-  assert.equal(document.querySelectorAll("[data-menu-item]").length, 19);
+  assert.equal(document.querySelectorAll("[data-menu-item]").length, 20);
   // 剧本是核心，排在第一组第一位。
   assert.equal(document.querySelector("[data-menu-item]")?.getAttribute("data-menu-item"), "script");
 });

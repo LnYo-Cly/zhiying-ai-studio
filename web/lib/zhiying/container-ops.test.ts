@@ -240,6 +240,30 @@ describe("duplicateNodesWithContainers — 复制连内容", () => {
   });
 });
 
+describe("K11 文件夹折叠状态持久化", () => {
+  const folderFrame = (): WorkflowNode => ({
+    ...frame(),
+    content: { kind: "frame", data: { folder: true } },
+  });
+
+  test("文件夹折叠/展开写 content.data.folderCollapsed，而非 config.collapsed", () => {
+    const prev = workflowWith([folderFrame(), childA()]);
+    const folded = setContainerCollapsed(prev, "node_frame", true);
+    const foldedFrame = folded.nodes.find((node) => node.id === "node_frame")!;
+    expect(foldedFrame.content?.kind).toBe("frame");
+    expect((foldedFrame.content as { data?: Record<string, unknown> }).data?.folderCollapsed).toBe(true);
+    expect(foldedFrame.config.collapsed).toBeUndefined();
+    expect(isContainerCollapsed(foldedFrame)).toBe(true);
+
+    const expanded = setContainerCollapsed(folded, "node_frame", false);
+    const expandedFrame = expanded.nodes.find((node) => node.id === "node_frame")!;
+    expect((expandedFrame.content as { data?: Record<string, unknown> }).data?.folderCollapsed).toBe(false);
+    expect(expandedFrame.config.collapsed).toBeUndefined();
+    expect(isContainerCollapsed(expandedFrame)).toBe(false);
+    expect(expanded.nodes.find((node) => node.id === "node_a")!.visible).toBe(true);
+  });
+});
+
 test("CONTAINER_OP_EVENT 事件桥：emit → attach 收到 detail", () => {
   const received: Array<{ action: string; nodeIds: string[] }> = [];
   const detach = attachContainerOpListener((detail) => received.push(detail));
