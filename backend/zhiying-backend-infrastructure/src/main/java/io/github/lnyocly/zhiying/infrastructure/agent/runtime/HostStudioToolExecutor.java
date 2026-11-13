@@ -64,6 +64,8 @@ public class HostStudioToolExecutor implements AsyncToolExecutor {
     private final HostSerialToolExecutor serialToolExecutor;
     private final HostCanvasReadTools canvasReads;
     private final HostSkillReadTools skillReads;
+    /** Y3-PR3 项目记忆检索；由 {@code StudioAgentFactory} 接线（单测形态不调用 memory_search）。 */
+    private final HostMemorySearchTool memorySearch;
 
     public HostStudioToolExecutor(ObjectMapper objectMapper) {
         this(objectMapper, null, null, null);
@@ -80,12 +82,19 @@ public class HostStudioToolExecutor implements AsyncToolExecutor {
 
     public HostStudioToolExecutor(ObjectMapper objectMapper, SerialTaskPort serialTasks,
                                   WorkspaceDocumentPort documents, SkillCatalogPort skills) {
+        this(objectMapper, serialTasks, documents, skills, null);
+    }
+
+    public HostStudioToolExecutor(ObjectMapper objectMapper, SerialTaskPort serialTasks,
+                                  WorkspaceDocumentPort documents, SkillCatalogPort skills,
+                                  HostMemorySearchTool memorySearch) {
         this.objectMapper = objectMapper;
         this.askUserToolExecutor = new HostAskUserToolExecutor(objectMapper);
         this.serialTasks = serialTasks;
         this.serialToolExecutor = new HostSerialToolExecutor(objectMapper, serialTasks);
         this.canvasReads = new HostCanvasReadTools(objectMapper, documents);
         this.skillReads = new HostSkillReadTools(skills);
+        this.memorySearch = memorySearch;
     }
 
     /** Advertised tool names for the system prompt: the host table plus the whitelisted governance tools. */
@@ -103,6 +112,7 @@ public class HostStudioToolExecutor implements AsyncToolExecutor {
         tools.add(HostAskUserToolExecutor.toolSpec());
         tools.addAll(HostCanvasReadTools.toolSpecs());
         tools.addAll(HostSkillReadTools.toolSpecs());
+        tools.add(HostMemorySearchTool.toolSpec());
         tools.add(tool(WORKSPACE_PROPOSE_OPS,
                 "Propose structured canvas operations for the host to preview/apply. Do not claim they are already applied.",
                 Map.of(
@@ -188,6 +198,7 @@ public class HostStudioToolExecutor implements AsyncToolExecutor {
                     canvasReads.readStoryboard(requireCtx(), readArgs(call.getArguments())));
             case SKILL_READ_FILE -> objectMapper.writeValueAsString(
                     skillReads.read(readArgs(call.getArguments())));
+            case MEMORY_SEARCH -> memorySearch.execute(requireCtx(), readArgs(call.getArguments()));
             case WORKSPACE_PROPOSE_OPS -> workspaceProposeOps(call);
             case LIST_MODELS -> listModels(call);
             case REQUEST_GENERATION -> requestGeneration(call);

@@ -54,6 +54,8 @@ final class StudioAgentFactory {
     private final ConcurrentHashMap<String, TracePricing> pricingByModel = new ConcurrentHashMap<>();
     /** Y3-PR2 compaction wiring; null in unit tests / when the port is not wired. */
     private final StudioCompactionSupport compaction;
+    /** Y3-PR3 项目记忆（memory_search 工具）；null in unit tests. */
+    private final StudioProjectMemorySupport projectMemory;
 
     StudioAgentFactory(StudioLlmProperties llmProperties, ProviderResolver providerResolver,
                        ObjectMapper objectMapper, AgentSkillResolver skillResolver,
@@ -61,8 +63,9 @@ final class StudioAgentFactory {
                        Supplier<AgentSessionStore> sessionStore,
                        Supplier<TraceConfig> traceConfig, Supplier<TraceExporter> traceExporter,
                        Supplier<PerRunJsonlCaptureSink> captureSink, SkillCatalogPort skillCatalog,
-                       StudioCompactionSupport compaction) {
+                       StudioCompactionSupport compaction, StudioProjectMemorySupport projectMemory) {
         this.compaction = compaction;
+        this.projectMemory = projectMemory;
         this.llmProperties = llmProperties;
         this.providerResolver = providerResolver;
         this.objectMapper = objectMapper;
@@ -273,7 +276,8 @@ final class StudioAgentFactory {
                                 + "Keep final answers concise."
                 )
                 .toolRegistry(new StaticToolRegistry(HostStudioToolExecutor.allToolSpecs()))
-                .toolExecutor(new HostStudioToolExecutor(objectMapper, serialTasks, workspaceDocuments, skillCatalog) {
+                .toolExecutor(new HostStudioToolExecutor(objectMapper, serialTasks, workspaceDocuments, skillCatalog,
+                        projectMemory == null ? null : projectMemory.search()) {
                     @Override
                     public String execute(io.github.lnyocly.ai4j.agent.tool.AgentToolCall call) throws Exception {
                         try {

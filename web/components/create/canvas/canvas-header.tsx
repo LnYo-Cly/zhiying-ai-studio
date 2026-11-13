@@ -23,6 +23,7 @@ import { TitleTip } from "@/components/ui/title-tip";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CanvasMemberMenu } from "./canvas-member-menu";
+import { AgentMemorySection } from "./agent-memory-section";
 import { NotificationBell } from "./notification-bell";
 import type { WorkspaceView } from "../workspace-shell";
 
@@ -154,6 +155,7 @@ export function CanvasHeader({
           <MessageSquare className="size-4" />
         </button>
         <span className="hidden xl:block"><CanvasMemberMenu projectId={projectId} /></span>
+        <AgentMemorySection projectId={projectId} />
         <DropdownMenu>
           <DropdownMenuTrigger render={<button type="button" className="grid size-9 place-items-center rounded-lg text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink" aria-label="账户菜单" />}>
             {user ? <span className="grid size-7 place-items-center rounded-full bg-ink/10 text-[11px] font-black text-ink">{(user.displayName || user.email || "U").slice(0, 1).toUpperCase()}</span> : <UserRound className="size-4" />}

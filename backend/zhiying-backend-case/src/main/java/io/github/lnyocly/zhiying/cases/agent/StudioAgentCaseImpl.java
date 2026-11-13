@@ -103,7 +103,8 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
             ObjectMapper objectMapper,
             AgentSendRateLimitPort sendRateLimit,
             StorageService storage,
-            AssetRepository assets
+            AssetRepository assets,
+            io.github.lnyocly.zhiying.domain.agent.adapter.port.AgentProjectMemoryExtractionPort projectMemory
     ) {
         this.currentUser = currentUser;
         this.sendAdmission = new StudioAgentSendAdmission(sendRateLimit, currentUser,
@@ -124,7 +125,7 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
         this.bus = bus == null ? new AgentRunEventBus() : bus;
         this.turnRunner = new StudioAgentTurnRunner(sessions, messages, runs, asks, dialTone,
                 reactGateway, creditService, payloads, this.bus,
-                new AgentAttachmentContext(storage, assets, modelCatalog));
+                new AgentAttachmentContext(storage, assets, modelCatalog), projectMemory);
         this.approvals = new StudioAgentApprovalSupport(messages, runs, resolutions, reactGateway,
                 generationTaskService, creditService, modelCatalog, userCredentials, skillSelection, payloads,
                 this.turnRunner, this::submitTurn);
@@ -148,7 +149,7 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
     ) {
         this(currentUser, sessions, messages, runs, asks, modelCatalog, null, dialTone, reactGateway,
                 generationTaskService, creditService, subscriptionService, null, null, null, objectMapper, null,
-                null, null);
+                null, null, null);
     }
 
     @PreDestroy

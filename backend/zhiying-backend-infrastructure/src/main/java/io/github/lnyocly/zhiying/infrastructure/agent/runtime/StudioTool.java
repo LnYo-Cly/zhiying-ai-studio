@@ -13,6 +13,7 @@ enum StudioTool {
     CANVAS_READ_TEXT("canvas_read_text", Kind.READ),
     CANVAS_READ_STORYBOARD("canvas_read_storyboard", Kind.READ),
     SKILL_READ_FILE("skill_read_file", Kind.READ),
+    MEMORY_SEARCH("memory_search", Kind.READ),
     WORKSPACE_PROPOSE_OPS("workspace_propose_ops", Kind.WRITE),
     LIST_MODELS("list_models", Kind.READ),
     REQUEST_GENERATION("request_generation", Kind.MEDIA),

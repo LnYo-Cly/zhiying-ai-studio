@@ -44,6 +44,22 @@ public interface IProjectDao {
             """)
     String findRole(@Param("projectId") String projectId, @Param("userId") String userId);
 
+    /** Y3-PR3：项目级 Agent 记忆开关；行缺失时按默认开启。 */
+    @Select("""
+            select coalesce((select agent_memory_enabled from studio_project where id = #{projectId}), true)
+            """)
+    boolean isAgentMemoryEnabled(@Param("projectId") String projectId);
+
+    @Update("""
+            update studio_project
+            set agent_memory_enabled = #{enabled},
+                updated_at = #{updatedAt}
+            where id = #{projectId}
+            """)
+    int updateAgentMemoryEnabled(@Param("projectId") String projectId,
+                                 @Param("enabled") boolean enabled,
+                                 @Param("updatedAt") Instant updatedAt);
+
     @Insert("""
             insert into studio_project (id, owner_user_id, title, description, status, deleted_at, created_at, updated_at)
             values (#{id}, #{ownerUserId}, #{title}, #{description}, #{status}, #{deletedAt}, #{createdAt}, #{updatedAt})

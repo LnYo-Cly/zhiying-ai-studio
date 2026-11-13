@@ -106,7 +106,7 @@ public class StudioReactAgentGateway implements AgentRuntimePort, HarnessExecuti
 
     public StudioReactAgentGateway(DataSource dataSource, StudioLlmProperties llmProperties,
                                    ProviderResolver providerResolver, ObjectMapper objectMapper) {
-        this(dataSource, llmProperties, providerResolver, objectMapper, null, null, null, null, null);
+        this(dataSource, llmProperties, providerResolver, objectMapper, null, null, null, null, null, null);
     }
 
     @Autowired
@@ -114,7 +114,8 @@ public class StudioReactAgentGateway implements AgentRuntimePort, HarnessExecuti
                                    ProviderResolver providerResolver, ObjectMapper objectMapper,
                                    Ai4jSkillCatalogAdapter skillCatalog,
                                    IAgentTraceSpanDao traceSpanDao, IModelCatalogDao modelCatalogDao,
-                                   AgentModelPreferenceRepository preferences, StudioCompactionSupport compaction) {
+                                   AgentModelPreferenceRepository preferences, StudioCompactionSupport compaction,
+                                   StudioProjectMemorySupport projectMemory) {
         this.dataSource = dataSource;
         this.llmProperties = llmProperties;
         this.providerResolver = providerResolver;
@@ -126,7 +127,11 @@ public class StudioReactAgentGateway implements AgentRuntimePort, HarnessExecuti
         this.factory = new StudioAgentFactory(llmProperties, providerResolver, objectMapper,
                 this.skillResolver, modelCatalogDao, preferences,
                 () -> this.sessionStore, () -> this.traceConfig,
-                () -> this.traceExporter, () -> this.captureSink, skillCatalog, compaction);
+                () -> this.traceExporter, () -> this.captureSink, skillCatalog, compaction, projectMemory);
+        // 抽取 route 与会话 route 同源（BYOK / 渠道 / yml 回退），不绕过 factory 的解析。
+        if (projectMemory != null) {
+            projectMemory.routes(this.factory::resolveRoute);
+        }
     }
 
     @PostConstruct
