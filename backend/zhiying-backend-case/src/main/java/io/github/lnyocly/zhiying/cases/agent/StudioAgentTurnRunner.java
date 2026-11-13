@@ -43,12 +43,13 @@ class StudioAgentTurnRunner {
     private final CreditCaseImpl creditService;
     private final StudioAgentPayloadMapper payloads;
     private final AgentRunEventBus bus;
+    private final AgentAttachmentContext attachments;
 
     StudioAgentTurnRunner(AgentSessionRepository sessions, AgentMessageRepository messages,
                           AgentRunRepository runs, AgentAskUserRepository asks,
                           AgentDialTonePort dialTone, AgentRuntimePort reactGateway,
                           CreditCaseImpl creditService, StudioAgentPayloadMapper payloads,
-                          AgentRunEventBus bus) {
+                          AgentRunEventBus bus, AgentAttachmentContext attachments) {
         this.sessions = sessions;
         this.messages = messages;
         this.runs = runs;
@@ -58,6 +59,7 @@ class StudioAgentTurnRunner {
         this.creditService = creditService;
         this.payloads = payloads;
         this.bus = bus;
+        this.attachments = attachments;
     }
 
     void run(AgentSessionEntity session, AgentRunEntity run, SendMessageRequestDTO request,
@@ -150,6 +152,8 @@ class StudioAgentTurnRunner {
             // 快照段状态（lambda 持有，数组作可变容器）。
             StringBuilder[] textSegment = { new StringBuilder() };
             int[] segmentIndex = { 0 };
+            AgentAttachmentContext.Prepared prepared = resume == null
+                    ? attachments.prepare(request, session.getUserId(), session.getModelId()) : null;
             AgentRuntimePort.ChatRequest chatRequest = new AgentRuntimePort.ChatRequest(
                     ai4jSessionId,
                     session.getUserId(),
@@ -159,7 +163,8 @@ class StudioAgentTurnRunner {
                     session.getProviderId(),
                     session.getModelId(),
                     session.getProtocol(),
-                    resume == null ? withAttachmentContext(request) : null,
+                    prepared == null ? null : prepared.promptText(),
+                    prepared == null ? null : prepared.imageDataUris(),
                     turnSnapshot,
                     runtimeSkillNames,
                     resume == null ? null : resume.waitDelivery());
@@ -173,7 +178,8 @@ class StudioAgentTurnRunner {
                     ? reactGateway.resumeExecution(chatRequest, listener)
                     : reactGateway.chat(chatRequest, listener));
             String text = payloads.normalizeAssistantText(agentResult.outputText());
-            Map<String, Object> assistantContent = assistantContent(session, ai4jSessionId, agentResult, text);
+            AgentTurnOutcome outcome = AgentTurnOutcome.of(agentResult.stopReason());
+            Map<String, Object> assistantContent = assistantContent(session, ai4jSessionId, agentResult, text, outcome);
 
             List<Map<String, Object>> parts = collector.parts();
             // content.text is derived: prefer the folded text parts, fall back to the final output.
@@ -184,6 +190,10 @@ class StudioAgentTurnRunner {
                     Instant.now());
 
             if (isCancelled(run.getId())) return;
+            if (outcome.truncated()) {
+                finishTruncated(run, assistant, text, agentResult.stopReason(), outcome);
+                return;
+            }
             run.setStatus("succeeded");
             if (chatCost > 0) {
                 creditService.deduct(session.getUserId(), chatCost, "agent_turn", run.getId());
@@ -212,6 +222,24 @@ class StudioAgentTurnRunner {
                     ? request.text() : resume.fallbackText();
             dialToneFallback(session, run, fallbackText, history, ex);
         }
+    }
+
+    /**
+     * 截断终态（E4）：走失败路径——不扣费、run 记 failed 并带截断码；已产出的正文先作为
+     * assistant.message 下发，前端因此保留半截回复再显示提示，而不是丢掉整段。
+     */
+    private void finishTruncated(AgentRunEntity run, AgentMessageEntity assistant, String text,
+                                 String stopReason, AgentTurnOutcome outcome) {
+        run.setStatus("failed");
+        run.setErrorCode(outcome.errorCode());
+        run.setErrorMessage(outcome.message());
+        run.setResultJson(payloads.writeJson(Map.of(
+                "text", text, "truncated", true, "stopReason", stopReason == null ? "" : stopReason)));
+        run.setFinishedAt(Instant.now());
+        if (runs.finish(run) == 0) return;
+
+        bus.publish(run.getId(), "assistant.message", Map.of("messageId", assistant.getId(), "text", text));
+        bus.publish(run.getId(), "run.failed", Map.of("code", outcome.errorCode(), "message", outcome.message()));
     }
 
     /**
@@ -302,7 +330,7 @@ class StudioAgentTurnRunner {
     private void handleAskUser(AgentSessionEntity session, AgentRunEntity run,
                                AgentRuntimePort.AgentUserInputRequiredException askEx) {
         Map<String, Object> askReq = new HashMap<>(askEx.getRequestEnvelope());
-        List<Map<String, Object>> questions = normalizeQuestions(askReq);
+        List<Map<String, Object>> questions = AgentAskUserQuestions.normalize(askReq);
         askReq.put("questions", questions);
         // 顶层单题快照只活在运行链路里；问卷渲染与答题解析都读 questions[]。
         for (String legacy : List.of("question", "reason", "choices", "defaultChoice", "options", "allowFreeText")) {
@@ -339,85 +367,6 @@ class StudioAgentTurnRunner {
         Map<String, Object> askUser = payloads.toAskUser(ask);
         bus.publish(run.getId(), "ask_user.requested", Map.of("askUser", askUser));
         bus.publish(run.getId(), "run.waiting_user", Map.of("askUserId", ask.getId()));
-    }
-
-    /** 信封 questions[]（无则由单题快照合成）→ 问卷结构 {id, question, reason?, options[{id,label,value?}], allowFreeText, defaultChoice?}。 */
-    @SuppressWarnings("unchecked")
-    static List<Map<String, Object>> normalizeQuestions(Map<String, Object> askReq) {
-        List<Map<String, Object>> raw = askReq.get("questions") instanceof List<?> list
-                ? (List<Map<String, Object>>) list : List.of();
-        if (raw.isEmpty()) {
-            Map<String, Object> single = new LinkedHashMap<>();
-            single.put("question", askReq.get("question") == null ? "请补充必要信息后继续。" : askReq.get("question"));
-            if (askReq.get("reason") != null) single.put("reason", askReq.get("reason"));
-            if (askReq.get("choices") != null) single.put("choices", askReq.get("choices"));
-            if (askReq.get("defaultChoice") != null) single.put("defaultChoice", askReq.get("defaultChoice"));
-            raw = List.of(single);
-        }
-        List<Map<String, Object>> out = new ArrayList<>();
-        int index = 0;
-        for (Map<String, Object> question : raw) {
-            Object text = question.get("question");
-            if (text == null || String.valueOf(text).isBlank()) continue;
-            Map<String, Object> entry = new LinkedHashMap<>();
-            entry.put("id", "q_" + index++);
-            entry.put("question", String.valueOf(text));
-            if (question.get("reason") != null) entry.put("reason", String.valueOf(question.get("reason")));
-            List<Map<String, String>> options = new ArrayList<>();
-            if (question.get("choices") instanceof List<?> choiceList) {
-                int optionIndex = 0;
-                for (Object choice : choiceList) {
-                    Map<String, String> option = toOption(choice, "opt_" + optionIndex);
-                    if (option == null) continue;
-                    optionIndex++;
-                    options.add(option);
-                }
-            }
-            entry.put("options", options);
-            entry.put("allowFreeText", true);
-            if (question.get("defaultChoice") != null) entry.put("defaultChoice", String.valueOf(question.get("defaultChoice")));
-            if (Boolean.TRUE.equals(question.get("multiple"))) entry.put("multiple", true);
-            out.add(entry);
-        }
-        if (out.isEmpty()) {
-            Map<String, Object> fallback = new LinkedHashMap<>();
-            fallback.put("id", "q_0");
-            fallback.put("question", "请补充必要信息后继续。");
-            fallback.put("options", List.of());
-            fallback.put("allowFreeText", true);
-            out.add(fallback);
-        }
-        return out;
-    }
-
-    /**
-     * 选择项 → {id, label, value?}：Map 项拆出用户可读 label 与模型自设计的 value
-     * （机器 token 如模型 slug/节点 ID，仅与 label 不同时落盘）；字符串项 label=value。
-     */
-    private static Map<String, String> toOption(Object choice, String id) {
-        String label;
-        String value;
-        if (choice instanceof Map<?, ?> map) {
-            label = firstString(map.get("label"), map.get("text"), map.get("choice"), map.get("value"));
-            value = firstString(map.get("value"), map.get("choice"), map.get("label"), map.get("text"));
-        } else if (choice == null) {
-            return null;
-        } else {
-            label = value = String.valueOf(choice);
-        }
-        if (label == null || label.isBlank()) return null;
-        Map<String, String> option = new LinkedHashMap<>();
-        option.put("id", id);
-        option.put("label", label);
-        if (value != null && !value.equals(label)) option.put("value", value);
-        return option;
-    }
-
-    private static String firstString(Object... candidates) {
-        for (Object candidate : candidates) {
-            if (candidate != null && !String.valueOf(candidate).isBlank()) return String.valueOf(candidate);
-        }
-        return null;
     }
 
     /** Single-shot dial-tone fallback when the react runtime fails; keeps the turn usable. */
@@ -478,66 +427,7 @@ class StudioAgentTurnRunner {
         return current != null && "cancelled".equals(current.getStatus());
     }
 
-    /**
-     * 附件（契约 §2.4 attachments：node/asset）与世界书设定转成 agent 可读的 user 附加段：
-     * 节点从 workspaceSnapshot 取标题；资产仅带 id（资产名不在快照内）；
-     * 世界书条目全量拼入（@标题 只是注意力引导，无需特判）。
-     */
-    static String withAttachmentContext(SendMessageRequestDTO request) {
-        StringBuilder sb = new StringBuilder();
-        if (request.attachments() != null && !request.attachments().isEmpty()) {
-            Map<String, String> nodeTitles = new HashMap<>();
-            Object nodes = request.workspaceSnapshot() == null ? null : request.workspaceSnapshot().get("nodes");
-            if (nodes instanceof List<?> list) {
-                for (Object item : list) {
-                    if (item instanceof Map<?, ?> node && node.get("id") != null && node.get("title") != null) {
-                        nodeTitles.put(String.valueOf(node.get("id")), String.valueOf(node.get("title")));
-                    }
-                }
-            }
-            for (SendMessageRequestDTO.Attachment attachment : request.attachments()) {
-                if (sb.isEmpty()) sb.append("\n\n[用户引用]\n");
-                if ("node".equals(attachment.kind()) && attachment.nodeId() != null) {
-                    sb.append("- 画布节点「").append(nodeTitles.getOrDefault(attachment.nodeId(), attachment.nodeId()))
-                            .append("」(id=").append(attachment.nodeId()).append(")\n");
-                } else if ("asset".equals(attachment.kind()) && attachment.assetId() != null) {
-                    sb.append("- 资产 id=").append(attachment.assetId()).append("\n");
-                }
-            }
-        }
-        appendWorldbookContext(request, sb);
-        return sb.isEmpty() ? request.text() : request.text() + sb;
-    }
-
-    /** 世界书设定段：快照 worldbookEntries 整段拼入；条目数超快照上限时注明截断。 */
-    private static void appendWorldbookContext(SendMessageRequestDTO request, StringBuilder sb) {
-        if (request.workspaceSnapshot() == null
-                || !(request.workspaceSnapshot().get("worldbookEntries") instanceof List<?> entries)
-                || entries.isEmpty()) {
-            return;
-        }
-        if (sb.isEmpty()) sb.append("\n\n");
-        sb.append("[世界书设定] 用户可能用 @标题 指代这些设定：\n");
-        for (Object item : entries) {
-            if (item instanceof Map<?, ?> entry && entry.get("title") != null) {
-                sb.append("- ").append(entry.get("title"))
-                        .append("（").append(text(entry.get("kind"))).append("）：")
-                        .append(text(entry.get("summary"))).append(" ").append(text(entry.get("details")))
-                        .append("\n");
-            }
-        }
-        int total = request.workspaceSnapshot().get("worldbookEntryCount") instanceof Number count
-                ? count.intValue() : entries.size();
-        if (total > entries.size()) {
-            sb.append("（世界书共 ").append(total).append(" 条，快照仅含前 ").append(entries.size()).append(" 条）\n");
-        }
-    }
-
-    private static String text(Object value) {
-        return value == null ? "" : String.valueOf(value);
-    }
-
-    private Map<String, Object> assistantContent(AgentSessionEntity session, String ai4jSessionId,                                                 AgentRuntimePort.AgentResult agentResult, String text) {
+    private Map<String, Object> assistantContent(AgentSessionEntity session, String ai4jSessionId, AgentRuntimePort.AgentResult agentResult, String text, AgentTurnOutcome outcome) {
         Map<String, Object> assistantContent = new HashMap<>();
         assistantContent.put("text", text);
         assistantContent.put("live", true);
@@ -547,6 +437,8 @@ class StudioAgentTurnRunner {
         assistantContent.put("protocol", session.getProtocol());
         assistantContent.put("ai4jSessionId", ai4jSessionId);
         assistantContent.put("steps", agentResult.steps());
+        // 截断提示跟着消息落盘：刷新/切会话后仍能看到「为什么半句话就停了」。
+        if (outcome.truncated()) assistantContent.put("warning", outcome.message());
         return assistantContent;
     }
 

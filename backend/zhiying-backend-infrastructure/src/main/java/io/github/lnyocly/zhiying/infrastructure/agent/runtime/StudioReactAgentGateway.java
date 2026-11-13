@@ -234,7 +234,7 @@ public class StudioReactAgentGateway implements AgentRuntimePort, HarnessExecuti
             requestMeta.put(AgentRequest.METADATA_KEY_SESSION_ID, request.sessionId());
         }
         AgentRequest agentRequest = AgentRequest.builder()
-                .input(request.userText())
+                .input(StudioHarnessSliceSupport.agentInput(request))
                 .selectedSkills(selectedSkillNames)
                 .metadata(requestMeta.isEmpty() ? null : requestMeta)
                 .build();

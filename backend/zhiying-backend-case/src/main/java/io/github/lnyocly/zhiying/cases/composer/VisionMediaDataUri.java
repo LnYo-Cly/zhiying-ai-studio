@@ -18,7 +18,7 @@ import javax.imageio.ImageIO;
  * 一律原样内联并保留原 MIME。写入边界是「把存储字节交给外部模型」的地方，
  * 因此生图编辑、反推提示词、分镜解析都只调用这里，不再各自拼 data URL。
  */
-final class VisionMediaDataUri {
+public final class VisionMediaDataUri {
 
     /** 内联体积阈值：超过即缩放重编码（与既有 editSourceDataUri 同一规则）。 */
     static final int LIMIT_BYTES = 300 * 1024;
@@ -32,7 +32,7 @@ final class VisionMediaDataUri {
      * @param content      存储读出的字节与原始 contentType
      * @param fallbackMime contentType 缺失时按调用场景给出的兜底 MIME（如 video/mp4）
      */
-    static String dataUri(StorageService.StoredContent content, String fallbackMime) {
+    public static String dataUri(StorageService.StoredContent content, String fallbackMime) {
         byte[] bytes = content.content();
         String mime = content.contentType() == null || content.contentType().isBlank()
                 ? fallbackMime : content.contentType().split(";")[0].trim();
