@@ -59,6 +59,9 @@ export type CanvasStageProps = {
   onArrangeSelection: () => void;
   onDuplicateSelection: () => void;
   onGroupSelection: () => void;
+  onGroupStoryboardSelection?: () => void;
+  onGroupReferenceSelection?: () => void;
+  onBatchConnectSelection?: () => void;
   onAddSelectionToChat: () => void;
   onSaveSelectionToAssets?: () => void;
   onBatchDownloadSelection?: () => void;
@@ -84,7 +87,7 @@ export type CanvasStageProps = {
   onMediaDimensions?: (nodeId: WorkflowNodeId, width: number, height: number) => void;
   onGroupFrameDragStart?: (nodeIds: WorkflowNodeId[], event: PointerEvent<HTMLElement>) => void;
   /** SEL-04 组管理：折叠/展开/解散/改名统一走这一个入口（B9）。 */
-  onGroupAction?: (groupId: string, action: "collapse" | "expand" | "dissolve" | "rename", title?: string) => void;
+  onGroupAction?: (groupId: string, action: "collapse" | "expand" | "dissolve" | "rename" | "connect", title?: string) => void;
   onTitleRename: (nodeId: WorkflowNodeId, title: string) => void;
   onInlineContentChange: (nodeId: WorkflowNodeId, document: RichTextDocument) => void;
   onCloseInlineEdit: () => void;
@@ -106,7 +109,7 @@ export type CanvasStageProps = {
   assetLibrary?: AssetLibrary | null;
   onComposerSubmission: (nodeId: WorkflowNodeId, submission: ComposerSubmission, prompt: string, options?: { draft?: Omit<ComposerDraft, "clientRequestId">; imageIndex?: number; deriveToNewNode?: boolean }) => void;
   onCloseMenu: () => void;
-  onPickMenu: (kind: WorkflowNodeKind) => void;
+  onPickMenu: (kind: WorkflowNodeKind, options?: { folder?: boolean }) => void;
   onPickMenuResource: (action: "upload" | "history") => void;
   getNodeTitle: (nodeId: WorkflowNodeId) => string;
   onCloseQuickConnect: () => void;

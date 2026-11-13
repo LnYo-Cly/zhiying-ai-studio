@@ -2,17 +2,21 @@ import { type Dispatch, type SetStateAction } from "react";
 import {
   addWorkflowNode,
   appendNodeGroup,
+  deriveStoryboardOrder,
   dissolveNodeGroup,
   getWorkflowNode,
   removeWorkflowNode,
   renameNodeGroup,
   setGroupCollapsed,
   type NodeGroup,
+  type NodeGroupKind,
   type WorkflowDocument,
   type WorkflowNodeId,
   type WorkflowNodeKind,
   type WorkflowPoint,
 } from "@/lib/zhiying/workflow-model";
+import { batchConnectSelection } from "@/lib/zhiying/selection-connect";
+import { isFolderNode } from "@/lib/zhiying/canvas-node-data";
 import { isCanvasComposerNode } from "@/components/canvas/node-local-composer-types";
 import { getNodeDisplayLabel } from "../canvas/director-desk-utils";
 import { getSpawnPosition, isRenderableNode } from "../canvas/canvas-utils";
@@ -70,18 +74,22 @@ export function useCanvasNodeMutations({
   pushCanvasSnapshot,
   findFallbackSelectedNodeId,
 }: Args) {
-  function insertNode(kind: WorkflowNodeKind) {
+  function insertNode(kind: WorkflowNodeKind, options?: { folder?: boolean }) {
     pushCanvasSnapshot();
     const anchorNode = menuAnchorNodeId ? getWorkflowNode(workflow, menuAnchorNodeId) : selectedNode;
     const anchorVisible = anchorNode && isRenderableNode(anchorNode) ? anchorNode : undefined;
-    const inserted = addWorkflowNode(workflow, kind, getSpawnPosition(kind, anchorVisible, workflow, menuPosition), { connectFromNodeId: anchorVisible?.id, status: "default" });
+    const folder = kind === "frame" && options?.folder === true;
+    const content = folder ? { kind: "frame" as const, data: { folder: true } } : undefined;
+    const title = folder ? `文件夹 ${workflow.nodes.filter((node) => isFolderNode(node)).length + 1}` : undefined;
+    const inserted = addWorkflowNode(workflow, kind, getSpawnPosition(kind, anchorVisible, workflow, menuPosition), { connectFromNodeId: anchorVisible?.id, status: "default", title, content });
     setWorkflow(inserted.workflow);
     if (inserted.nodeId) {
       const insertedNode = getWorkflowNode(inserted.workflow, inserted.nodeId);
       setSelectedNodeId(inserted.nodeId);
       setSelectedEdgeId(null);
       setComposerNodeId(isCanvasComposerNode(insertedNode) ? inserted.nodeId : null);
-      setBanner(anchorVisible ? `已从 ${anchorVisible.title} 插入 ${getNodeDisplayLabel(kind)}。` : `已插入 ${getNodeDisplayLabel(kind)}。`);
+      const label = folder ? "文件夹" : getNodeDisplayLabel(kind);
+      setBanner(anchorVisible ? `已从 ${anchorVisible.title} 插入 ${label}。` : `已插入 ${label}。`);
     }
     setMenuOpen(false);
     setMenuAnchorNodeId(null);
@@ -143,14 +151,55 @@ export function useCanvasNodeMutations({
 
   // 多选操作栏：把选中节点收进一个 NodeGroup（类型早已存在于 workflow 模型）。
   // appendNodeGroup 保证平面单归属——已在其它组的成员先移出，空组顺带收掉。
-  function groupSelectedNodes(nodeIds: WorkflowNodeId[]) {
+  // K6：storyboard 组按 x/同列 y 派生并记录 order；reference 组整组作为下游参考输入。
+  function groupSelectedNodes(nodeIds: WorkflowNodeId[], kind: NodeGroupKind | "normal" = "normal") {
     const members = nodeIds.filter((id) => { const node = getWorkflowNode(workflow, id); return node ? isRenderableNode(node) : false; });
     if (members.length < 2) return;
     const groups = workflow.groups ?? [];
-    const group: NodeGroup = { id: `grp_${Date.now().toString(36)}`, title: `分组 ${groups.length + 1}`, nodeIds: [...members], collapsed: false };
+    const sameKind = groups.filter((group) => (group.kind ?? "normal") === kind).length;
+    const label = kind === "storyboard" ? "分镜组" : kind === "reference" ? "引用组" : "分组";
+    const group: NodeGroup = {
+      id: `grp_${Date.now().toString(36)}`,
+      title: `${label} ${sameKind + 1}`,
+      nodeIds: [...members],
+      collapsed: false,
+      ...(kind === "normal" ? {} : { kind }),
+      ...(kind === "storyboard"
+        ? { order: deriveStoryboardOrder(members.map((id) => getWorkflowNode(workflow, id)!)) }
+        : {}),
+    };
     pushCanvasSnapshot();
     setWorkflow(appendNodeGroup(workflow, group));
     setBanner(`已创建 ${group.title}（${members.length} 个节点）。`);
+  }
+
+  /** 多选批量连接：一次快照写回；非法/重复/超 maxInputs 的边跳过并计入横幅。 */
+  function batchConnectSelectedNodes(nodeIds: WorkflowNodeId[]) {
+    const result = batchConnectSelection(workflow, nodeIds);
+    if (result.added > 0) {
+      pushCanvasSnapshot();
+      setWorkflow(result.workflow);
+    }
+    if (result.targetId) {
+      setBanner(`已连接 ${result.added} 条，跳过 ${result.skipped} 条。`);
+    } else {
+      setBanner(`未找到能接受全部源的节点，跳过 ${result.skipped} 条。`);
+    }
+  }
+
+  /** 引用组 → 选中下游：组内成员全部作为源，目标固定为当前选中节点。 */
+  function connectGroupToSelectedNode(groupId: string, targetNodeId: WorkflowNodeId | null) {
+    const group = (workflow.groups ?? []).find((item) => item.id === groupId);
+    if (!group || !targetNodeId || group.nodeIds.includes(targetNodeId)) {
+      setBanner("请先选中一个引用组外的下游节点。");
+      return;
+    }
+    const result = batchConnectSelection(workflow, group.nodeIds, { targetId: targetNodeId });
+    if (result.added > 0) {
+      pushCanvasSnapshot();
+      setWorkflow(result.workflow);
+    }
+    setBanner(`引用组已连接 ${result.added} 条，跳过 ${result.skipped} 条。`);
   }
 
   // SEL-04 组管理：折叠/解散/改名与 Ctrl+G 的成组⇄解散切换（选中恰为单组全员时解散）。
@@ -185,5 +234,5 @@ export function useCanvasNodeMutations({
     groupSelectedNodes(nodeIds);
   }
 
-  return { insertNode, duplicateNode, duplicateNodes, deleteNodeById, arrangeSelectedNodes, groupSelectedNodes, setGroupCollapsedById, dissolveGroupById, renameGroupById, toggleGroupSelection };
+  return { insertNode, duplicateNode, duplicateNodes, deleteNodeById, arrangeSelectedNodes, groupSelectedNodes, batchConnectSelectedNodes, connectGroupToSelectedNode, setGroupCollapsedById, dissolveGroupById, renameGroupById, toggleGroupSelection };
 }

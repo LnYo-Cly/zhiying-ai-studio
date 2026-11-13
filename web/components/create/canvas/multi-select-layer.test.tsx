@@ -39,7 +39,15 @@ afterEach(() => {
   }
 });
 
-const CALLBACKS = { onArrange: vi.fn(), onDuplicate: vi.fn(), onGroup: vi.fn(), onAddToChat: vi.fn() };
+const CALLBACKS = {
+  onArrange: vi.fn(),
+  onDuplicate: vi.fn(),
+  onGroup: vi.fn(),
+  onGroupStoryboard: vi.fn(),
+  onGroupReference: vi.fn(),
+  onBatchConnect: vi.fn(),
+  onAddToChat: vi.fn(),
+};
 
 test("multi-select layer renders dashed rect and toolbar for 2+ nodes", () => {
   const host = render(<MultiSelectLayer nodes={makeNodes()} {...CALLBACKS} />);
@@ -76,6 +84,27 @@ test("toolbar buttons dispatch arrange/duplicate/add-to-chat; 打组 menu item d
   assert(menuItem, "打组 menu item missing");
   act(() => (menuItem as HTMLElement).click());
   expect(CALLBACKS.onGroup).toHaveBeenCalledTimes(1);
+});
+
+test("多选栏批量连接按钮与分镜/引用组菜单项回调", async () => {
+  const nodes = makeNodes();
+  render(<MultiSelectLayer nodes={nodes} {...CALLBACKS} />);
+  const batch = [...document.querySelectorAll("button")].find((item) => item.textContent.includes("批量连接"));
+  assert(batch, "批量连接 button missing");
+  act(() => batch.click());
+  expect(CALLBACKS.onBatchConnect).toHaveBeenCalledTimes(1);
+
+  const trigger = [...document.querySelectorAll("button")].find((item) => item.textContent.includes("打组"));
+  act(() => trigger!.click());
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+  const storyboard = [...document.querySelectorAll('[role="menuitem"]')].find((el) => el.textContent === "创建分镜组");
+  const reference = [...document.querySelectorAll('[role="menuitem"]')].find((el) => el.textContent === "创建引用组");
+  assert(storyboard, "创建分镜组 menu item missing");
+  assert(reference, "创建引用组 menu item missing");
+  act(() => (storyboard as HTMLElement).click());
+  expect(CALLBACKS.onGroupStoryboard).toHaveBeenCalledTimes(1);
+  act(() => (reference as HTMLElement).click());
+  expect(CALLBACKS.onGroupReference).toHaveBeenCalledTimes(1);
 });
 
 test("group layer renders one backdrop per group around member bounds", () => {

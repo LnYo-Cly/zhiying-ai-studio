@@ -26,6 +26,7 @@ import {
   applyNodeDataPatch,
   attachNodeDataPatchListener,
   dispatchNodeDataPatch,
+  readFolderCollapsed,
   readFrameColor,
   readTextFontSize,
   stepFontSize,
@@ -180,5 +181,31 @@ describe("K9 背板色板", () => {
     const data = (next.nodes[0]!.content as { data?: Record<string, unknown> }).data;
     assert.equal(data?.color, "green");
     assert.equal(data?.folder, true);
+  });
+});
+
+// ---------- K11 文件夹 ----------
+
+describe("K11 文件夹节点", () => {
+  test("文件夹样式与普通背板区分：标签页头部 + data-node-folder", () => {
+    const folder = frameNode({ folder: true });
+    const folderHost = render(<FrameNodeLeaf node={folder} />);
+    const folderRoot = folderHost.querySelector("[data-node-frame]") as HTMLElement;
+    assert.equal(folderRoot.getAttribute("data-node-folder"), "true");
+    assert.match(folderRoot.textContent ?? "", /文件夹/);
+    assert.ok(folderHost.querySelector("[data-folder-tab]"), "文件夹应有标签页头部");
+
+    const board = frameNode();
+    const boardHost = render(<FrameNodeLeaf node={board} />);
+    const boardRoot = boardHost.querySelector("[data-node-frame]") as HTMLElement;
+    assert.equal(boardRoot.getAttribute("data-node-folder"), null);
+    assert.equal(boardHost.querySelector("[data-folder-tab]"), null);
+    assert.match(boardRoot.textContent ?? "", /背板/);
+  });
+
+  test("折叠状态从 content.data.folderCollapsed 读回", () => {
+    assert.equal(readFolderCollapsed(frameNode({ folder: true })), false);
+    assert.equal(readFolderCollapsed(frameNode({ folder: true, folderCollapsed: true })), true);
+    assert.equal(readFolderCollapsed(frameNode()), false);
   });
 });

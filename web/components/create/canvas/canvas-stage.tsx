@@ -53,6 +53,9 @@ function CanvasStageImpl({
   onArrangeSelection,
   onDuplicateSelection,
   onGroupSelection,
+  onGroupStoryboardSelection,
+  onGroupReferenceSelection,
+  onBatchConnectSelection,
   onAddSelectionToChat,
   onSaveSelectionToAssets,
   onBatchDownloadSelection,
@@ -256,6 +259,9 @@ function CanvasStageImpl({
           onArrangeSelection={onArrangeSelection}
           onDuplicateSelection={onDuplicateSelection}
           onGroupSelection={onGroupSelection}
+          onGroupStoryboardSelection={onGroupStoryboardSelection}
+          onGroupReferenceSelection={onGroupReferenceSelection}
+          onBatchConnectSelection={onBatchConnectSelection}
           onAddSelectionToChat={onAddSelectionToChat}
           onSaveSelectionToAssets={onSaveSelectionToAssets}
           onBatchDownloadSelection={onBatchDownloadSelection}

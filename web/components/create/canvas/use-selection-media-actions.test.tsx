@@ -63,7 +63,7 @@ function seed(): { workflow: WorkflowDocument; nodes: WorkflowNode[] } {
 }
 
 function mount(workflow: WorkflowDocument, nodes: WorkflowNode[], selected: string[], overrides: Record<string, unknown> = {}) {
-  const calls: Record<string, string[][]> = { arrange: [], duplicateNodes: [], duplicateNode: [], group: [], chat: [] };
+  const calls: Record<string, string[][]> = { arrange: [], duplicateNodes: [], duplicateNode: [], group: [], batchConnect: [], chat: [] };
   const banners: string[] = [];
   const state: { api: Api | null } = { api: null };
 
@@ -77,7 +77,8 @@ function mount(workflow: WorkflowDocument, nodes: WorkflowNode[], selected: stri
       arrangeSelectedNodes: (ids: string[]) => { calls.arrange!.push(ids); },
       duplicateNode: (id: string) => { calls.duplicateNode!.push([id]); },
       duplicateNodes: (ids: string[]) => { calls.duplicateNodes!.push(ids); },
-      groupSelectedNodes: (ids: string[]) => { calls.group!.push(ids); },
+      groupSelectedNodes: (ids: string[], kind?: string) => { calls.group!.push(kind ? [...ids, kind] : ids); },
+      batchConnectSelectedNodes: (ids: string[]) => { calls.batchConnect!.push(ids); },
       sendSelectionToChat: (ids: string[]) => { calls.chat!.push(ids); },
       workflow,
       applyComposerSubmission: () => {},
@@ -109,9 +110,15 @@ test("多选栏回调把选中 id 交给对应动作", () => {
   const props = state.api!.multiSelectProps;
   act(() => { props.onArrangeSelection(); });
   act(() => { props.onGroupSelection(); });
+  act(() => { props.onGroupStoryboardSelection(); });
+  act(() => { props.onGroupReferenceSelection(); });
+  act(() => { props.onBatchConnectSelection(); });
   act(() => { props.onAddSelectionToChat(); });
   assert.deepEqual(calls.arrange![0], picked);
   assert.deepEqual(calls.group![0], picked);
+  assert.deepEqual(calls.group![1], [...picked, "storyboard"]);
+  assert.deepEqual(calls.group![2], [...picked, "reference"]);
+  assert.deepEqual(calls.batchConnect![0], picked);
   assert.deepEqual(calls.chat![0], picked);
 });
 

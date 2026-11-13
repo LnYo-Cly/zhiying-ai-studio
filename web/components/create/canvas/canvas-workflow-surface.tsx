@@ -24,7 +24,7 @@ export function CanvasWorkflowSurface(props: Record<string, any> & { onStageBack
   const {
     onStageBackgroundClick, marqueeDraft, selectedNodeIds, startMarquee, dragDraft, multiDragDraft, resizeDraft, panDraft,
     remotePresences, workflow, setLeftOpen, setMobileLeftOpen, setWorkspaceView, assetLibrary, selectedNodeId, focusAgentOnNode, worldbook,
-    arrangeSelectedNodes, groupSelectedNodes, sendSelectionToChat, setBanner, modelCatalog, currentModel, handleSwitchModel,
+    arrangeSelectedNodes, groupSelectedNodes, batchConnectSelectedNodes, sendSelectionToChat, setBanner, modelCatalog, currentModel, handleSwitchModel,
     canvasViewportRef, canvasRootRef, canvasGridRef, moveToolActive, canvasZoom, canvasPan, canvasZoomRef, canvasPanRef,
     nodeMap, selectedEdgeId, visibleNodes, highlightedNodeIds, connectionDraft, displayedConnectionPreview, selectedNode, composerNodeId, referencePickNodeIdRef, editingTextNodeId, menuOpen,
     menuAnchorNodeId, menuPosition, quickConnect, quickConnectOptions, handleCanvasDoubleClick, handleCanvasContextMenu, startCanvasPan, handleCanvasDrop,
@@ -78,7 +78,7 @@ export function CanvasWorkflowSurface(props: Record<string, any> & { onStageBack
   const { stageMarqueeRect, stageGroups, stageGetNodeTitle, handleCloseMenu, handleCloseQuickConnect, stageDragExemptIds } = useStageStabilizedProps({ workflow, canvasViewportRef, marqueeDraft, dragDraft, multiDragDraft, resizeDraft, setMenuOpen, setQuickConnect, quickConnectOpenedAtRef, setConnectionDraft, setConnectionPreview, setBanner });
   // I3 模式状态机：viewport 光标 class + 模式 class（reference-pick/alt-copy；capture/focus 预留槽）统一在此收口。
   const { cursorClassName: canvasCursorClass, modeClassName: canvasModeClass } = useCanvasModes({ moveToolActive, panDraft, dragDraft, multiDragDraft });
-  const { multiSelectProps } = useSelectionMediaActions({ projectId: workflow.projectId, selectedNodeIds, visibleNodes, setBanner, arrangeSelectedNodes, duplicateNode, duplicateNodes, groupSelectedNodes, sendSelectionToChat, workflow, applyComposerSubmission });
+  const { multiSelectProps } = useSelectionMediaActions({ projectId: workflow.projectId, selectedNodeIds, visibleNodes, setBanner, arrangeSelectedNodes, duplicateNode, duplicateNodes, groupSelectedNodes, batchConnectSelectedNodes, sendSelectionToChat, workflow, applyComposerSubmission });
   // 画布外观（canvas.best 对齐）：主题 + 网格样式，localStorage 持久化。
   const { appearance, setAppearance } = useCanvasAppearance();
   return (

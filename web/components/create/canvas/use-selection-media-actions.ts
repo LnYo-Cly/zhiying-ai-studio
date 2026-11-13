@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import type { WorkflowNode } from "@/lib/zhiying/workflow-model";
+import type { NodeGroupKind, WorkflowNode } from "@/lib/zhiying/workflow-model";
 import type { WorkflowDocument } from "@/lib/zhiying/workflow-model";
 import { collectSelectionMedia, downloadMediaItems, saveMediaItemsToLibrary } from "@/lib/zhiying/node-media-export";
 import { countRunnableNodes, runSelectionGeneration } from "./run-selection-generation";
@@ -16,7 +16,8 @@ export function useSelectionMediaActions(args: {
   arrangeSelectedNodes: (ids: string[]) => void;
   duplicateNode: (id: string) => void;
   duplicateNodes?: (ids: string[]) => void;
-  groupSelectedNodes: (ids: string[]) => void;
+  groupSelectedNodes: (ids: string[], kind?: NodeGroupKind | "normal") => void;
+  batchConnectSelectedNodes: (ids: string[]) => void;
   sendSelectionToChat: (ids: string[]) => void;
   /** 打组运行依赖：完整 workflow + 提交回写。 */
   workflow: WorkflowDocument;
@@ -84,6 +85,9 @@ export function useSelectionMediaActions(args: {
         else ids.forEach((id) => args.duplicateNode(id));
       },
       onGroupSelection: () => args.groupSelectedNodes(ids),
+      onGroupStoryboardSelection: () => args.groupSelectedNodes(ids, "storyboard"),
+      onGroupReferenceSelection: () => args.groupSelectedNodes(ids, "reference"),
+      onBatchConnectSelection: () => args.batchConnectSelectedNodes(ids),
       onAddSelectionToChat: () => args.sendSelectionToChat(ids),
       multiSelectBusy: busy,
       onSaveSelectionToAssets: () => { void run("save"); },

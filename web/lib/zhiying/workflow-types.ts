@@ -472,13 +472,21 @@ export type NodeContent =
 
 // ---- Node group (multi-select打组) ----
 
+export type NodeGroupKind = "pile" | "storyboard" | "reference";
+
 export interface NodeGroup {
   id: string;
   title: string;
   nodeIds: WorkflowNodeId[];
   collapsed: boolean;
-  /** G2 堆叠标记：pile = TapNow Stack 语义（折叠堆叠单元 + 画廊/整堆送 Agent）；普通分组无此字段。 */
-  kind?: "pile";
+  /**
+   * 组语义：pile = 堆叠；storyboard = 分镜组（order 记录镜头顺序）；
+   * reference = 引用组（整组作为下游参考输入）；普通分组无此字段。
+   * 旧数据缺 kind 时按普通组处理。
+   */
+  kind?: NodeGroupKind;
+  /** 分镜组镜头顺序（按 x、同列按 y 派生）；仅 storyboard 组使用。 */
+  order?: WorkflowNodeId[];
 }
 
 

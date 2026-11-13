@@ -81,7 +81,7 @@ export type CanvasStageNodeLayerProps = {
   onTryAction: (action: TryActionKind, nodeId: WorkflowNodeId) => void;
   onMediaDimensions?: (nodeId: WorkflowNodeId, width: number, height: number) => void;
   onGroupFrameDragStart?: (nodeIds: WorkflowNodeId[], event: React.PointerEvent<HTMLElement>) => void;
-  onGroupAction?: (groupId: string, action: "collapse" | "expand" | "dissolve" | "rename", title?: string) => void;
+  onGroupAction?: (groupId: string, action: "collapse" | "expand" | "dissolve" | "rename" | "connect", title?: string) => void;
   onTitleRename: (nodeId: WorkflowNodeId, title: string) => void;
   onOpenTextEditor: (nodeId: WorkflowNodeId) => void;
   onInlineContentChange: (nodeId: WorkflowNodeId, document: RichTextDocument) => void;
@@ -102,12 +102,15 @@ export type CanvasStageNodeLayerProps = {
   onArrangeSelection: () => void;
   onDuplicateSelection: () => void;
   onGroupSelection: () => void;
+  onGroupStoryboardSelection?: () => void;
+  onGroupReferenceSelection?: () => void;
+  onBatchConnectSelection?: () => void;
   onAddSelectionToChat: () => void;
   onSaveSelectionToAssets?: () => void;
   onBatchDownloadSelection?: () => void;
   onRunSelection?: () => void;
   onCloseMenu: () => void;
-  onPickMenu: (kind: WorkflowNodeKind) => void;
+  onPickMenu: (kind: WorkflowNodeKind, options?: { folder?: boolean }) => void;
   onPickMenuResource: (action: "upload" | "history") => void;
   getNodeTitle: (nodeId: WorkflowNodeId) => string;
   onCloseQuickConnect: () => void;
@@ -126,7 +129,8 @@ export function CanvasStageNodeLayer({
   onCloseInlineEdit, onExpandInlineEdit, onComposerClose, onExpandTextEditor, onPromptCommit, onSettingsCommit,
   onSubmitNodeTask, onSwitchModel, onRemoveComposerReference, onAddComposerReference,
   onAddComposerReferenceFromAsset, onComposerSubmission, onArrangeSelection, onDuplicateSelection,
-  onGroupSelection, onAddSelectionToChat, onSaveSelectionToAssets, onBatchDownloadSelection, onRunSelection,
+  onGroupSelection, onGroupStoryboardSelection, onGroupReferenceSelection, onBatchConnectSelection,
+  onAddSelectionToChat, onSaveSelectionToAssets, onBatchDownloadSelection, onRunSelection,
   onCloseMenu, onPickMenu, onPickMenuResource, getNodeTitle, onCloseQuickConnect, onPickQuickConnect,
 }: CanvasStageNodeLayerProps) {
   const composerTargetId = selectedNode && composerNodeId === selectedNode.id ? selectedNode.id : null;
@@ -196,7 +200,7 @@ export function CanvasStageNodeLayer({
       <svg className="pointer-events-none absolute inset-0 size-full overflow-visible" aria-hidden="true">
         <WorkflowEdgeLayer edges={stageEdges} nodesById={nodeMap} selectedEdgeId={selectedEdgeId} selectedNodeId={selectedNodeId} focusedEdgeId={tokenFocus?.edgeId ?? null} onSelectEdge={(edgeId) => { setTokenFocus(null); onSelectEdge(edgeId); }} />
       </svg>
-      <GroupLayer groups={groups} nodesById={nodeMap} onGroupFrameDragStart={onGroupFrameDragStart} onGroupAction={onGroupAction} />
+      <GroupLayer groups={groups} nodesById={nodeMap} selectedNodeId={selectedNodeId} onGroupFrameDragStart={onGroupFrameDragStart} onGroupAction={onGroupAction} />
       {connectionPreview ? <PreviewLine workflowNodes={nodeMap} preview={connectionPreview} /> : null}
       {stageNodes.map((node) => (
         <WorkflowNodeCard
@@ -243,6 +247,9 @@ export function CanvasStageNodeLayer({
         onArrange={onArrangeSelection}
         onDuplicate={onDuplicateSelection}
         onGroup={onGroupSelection}
+        onGroupStoryboard={onGroupStoryboardSelection}
+        onGroupReference={onGroupReferenceSelection}
+        onBatchConnect={onBatchConnectSelection}
         onAddToChat={onAddSelectionToChat}
         onSaveToAssets={onSaveSelectionToAssets}
         onBatchDownload={onBatchDownloadSelection}
