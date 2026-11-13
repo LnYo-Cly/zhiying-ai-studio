@@ -161,4 +161,3 @@ class AgentReasoningOverlayTest {
                 + "],\"dialect\":\"openai_reasoning_effort\"" + floorField + "}}";
     }
 }
-
