@@ -9,7 +9,7 @@ import { DeliveryAudio, DeliveryImage, DeliveryVideo } from "@/components/canvas
 import { deriveStoryboardColumns, type StoryboardColumnKind, type StoryboardItem } from "./storyboard-data";
 
 export function StoryboardView({ workflow, onAddToChat, onOpenDetails }: {
-  workflow: Pick<WorkflowDocument, "nodes">;
+  workflow: Pick<WorkflowDocument, "nodes" | "groups">;
   onAddToChat: (item: StoryboardItem) => void;
   onOpenDetails: (nodeId: WorkflowNodeId) => void;
 }) {
@@ -74,7 +74,10 @@ function StoryboardItemCard({ item, onAddToChat, onOpenDetails }: {
     <article className="overflow-hidden rounded-lg border border-line-soft bg-surface-node shadow-card" data-storyboard-item={item.id} data-node-id={item.nodeId}>
       {item.kind === "text" ? <TextPreview item={item} /> : <MediaPreview item={item} />}
       <div className="space-y-2.5 p-3">
-        <h3 className="truncate text-xs font-semibold text-ink" title={item.title}>{item.title}</h3>
+        <div className="flex items-center gap-1.5">
+          {item.shotNumber ? <span className="shrink-0 rounded-full border border-line-soft bg-surface-hover px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-ink-muted">镜头 {item.shotNumber}</span> : null}
+          <h3 className="truncate text-xs font-semibold text-ink" title={item.title}>{item.title}</h3>
+        </div>
         {item.metadata.length ? (
           <div className="flex flex-wrap gap-1.5" aria-label="资产元数据">
             {item.metadata.map((value) => <span key={value} className="rounded-full border border-line-soft bg-surface-hover px-2 py-0.5 text-[10px] tabular-nums text-ink-muted">{value}</span>)}
