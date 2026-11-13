@@ -118,7 +118,9 @@ export function CanvasCommentsLayer({ projectId, currentUserId, commentMode, can
 
   return (
     <div className="pointer-events-none absolute inset-0 z-[65]" data-canvas-comments>
-      <div className="pointer-events-auto absolute left-3 top-3 rounded border border-line-soft bg-surface-popover/95 px-1.5 py-1 shadow">
+      {/* 筛选只在有评论或评论模式时出现，且放在顶栏下方，避免常驻遮挡项目标题。 */}
+      {comments.length > 0 || commentMode ? (
+      <div className="pointer-events-auto absolute left-3 top-16 rounded border border-line-soft bg-surface-popover/95 px-1.5 py-1 shadow">
         <select
           aria-label="评论筛选"
           value={filter}
@@ -131,6 +133,7 @@ export function CanvasCommentsLayer({ projectId, currentUserId, commentMode, can
           <option value="unresolved">未解决</option>
         </select>
       </div>
+      ) : null}
       {visible.map((comment) => {
         const left = comment.canvasX * canvasZoom + canvasPan.x;
         const top = comment.canvasY * canvasZoom + canvasPan.y;
