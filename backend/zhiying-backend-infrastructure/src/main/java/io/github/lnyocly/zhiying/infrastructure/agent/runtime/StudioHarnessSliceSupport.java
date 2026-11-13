@@ -1,5 +1,6 @@
 package io.github.lnyocly.zhiying.infrastructure.agent.runtime;
 
+import io.github.lnyocly.ai4j.agent.util.AgentInputItem;
 import io.github.lnyocly.ai4j.agent.Agent;
 import io.github.lnyocly.ai4j.agent.AgentExecutionStatus;
 import io.github.lnyocly.ai4j.agent.AgentRequest;
@@ -572,5 +573,12 @@ final class StudioHarnessSliceSupport {
 
     private static String textOrNull(Object value) {
         return value == null || String.valueOf(value).isBlank() ? null : String.valueOf(value);
+    }
+
+    /** 纯文本输入保持 String；带附图时打成 ai4j 多模态 user 消息（input_text + input_image）。 */
+    static Object agentInput(AgentRuntimePort.ChatRequest request) {
+        List<String> images = request.userImageDataUris();
+        return images == null || images.isEmpty() ? request.userText()
+                : AgentInputItem.message("user", request.userText(), images.toArray(String[]::new));
     }
 }

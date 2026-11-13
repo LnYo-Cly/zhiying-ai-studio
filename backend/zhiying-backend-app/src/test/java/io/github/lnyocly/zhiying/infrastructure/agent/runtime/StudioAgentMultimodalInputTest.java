@@ -64,7 +64,7 @@ class StudioAgentMultimodalInputTest {
                 "ai4j_s1", "u1", "w1", "s1", "r1", "p1", "chat-model", "openai_chat_completions",
                 "这张图怎么样", List.of("data:image/png;base64,AQID"), null, List.of(), null);
 
-        Object input = StudioReactAgentGateway.agentInput(request);
+        Object input = StudioHarnessSliceSupport.agentInput(request);
 
         assertTrue(input instanceof Map, String.valueOf(input));
         Map<?, ?> message = (Map<?, ?>) input;
@@ -84,6 +84,6 @@ class StudioAgentMultimodalInputTest {
                 "ai4j_s1", "u1", "w1", "s1", "r1", "p1", "chat-model", "openai_chat_completions",
                 "纯文本", List.of(), null, List.of(), null);
 
-        assertEquals("纯文本", StudioReactAgentGateway.agentInput(request));
+        assertEquals("纯文本", StudioHarnessSliceSupport.agentInput(request));
     }
 }
