@@ -24,8 +24,9 @@ export function canvasCursorClassName({ moveToolActive, spaceHeld, panning }: { 
 export type CanvasModeFlags = {
   referencePick?: boolean;
   altCopy?: boolean;
-  /** 预留挂载位（LibTV §10 同表）：capture/focus 本轮只留 class 槽，不接业务。 */
+  /** 预留挂载位（LibTV §10 同表）：capture 仍只留 class 槽。 */
   capture?: boolean;
+  /** 专注模式（Y11c-2 K8）：状态真源在 useCanvasFocus，这里只负责出 class。 */
   focus?: boolean;
 };
 
@@ -53,12 +54,14 @@ function isEditableTarget(target: EventTarget | null) {
 /** viewport 光标/模式 class 的唯一派生口（canvas-workspace-view viewportClassName 消费）。
  *  - reference-pick：订阅 node-layer 镜像事件；
  *  - alt-copy：dragDraft/multiDragDraft.duplicate（Alt 检测在 startNodeDrag 锁存）；
+ *  - focus：专注模式由 useCanvasFocus 提供真源，这里只把 flag 落成 mode-focus；
  *  - Space 按住：本地监听（画布键盘 hook 的 spacePressedRef 不驱动渲染，这里要的是 UI 态）。 */
-export function useCanvasModes({ moveToolActive, panDraft, dragDraft, multiDragDraft }: {
+export function useCanvasModes({ moveToolActive, panDraft, dragDraft, multiDragDraft, focus = false }: {
   moveToolActive: boolean;
   panDraft: PanDraft | null;
   dragDraft: DragDraft | null;
   multiDragDraft: MultiDragDraft | null;
+  focus?: boolean;
 }) {
   const [referencePick, setReferencePick] = useState(false);
   const [spaceHeld, setSpaceHeld] = useState(false);
@@ -85,8 +88,8 @@ export function useCanvasModes({ moveToolActive, panDraft, dragDraft, multiDragD
     [moveToolActive, spaceHeld, panDraft],
   );
   const modeClassName = useMemo(
-    () => canvasModeClassName({ referencePick, altCopy: Boolean(dragDraft?.duplicate || multiDragDraft?.duplicate) }),
-    [referencePick, dragDraft, multiDragDraft],
+    () => canvasModeClassName({ referencePick, altCopy: Boolean(dragDraft?.duplicate || multiDragDraft?.duplicate), focus }),
+    [referencePick, dragDraft, multiDragDraft, focus],
   );
   return { cursorClassName, modeClassName };
 }
