@@ -3,7 +3,8 @@ import { test } from "vitest";
 
 import { createDirectorScene } from "./director/director-scene";
 import { mergeDirectorOutputPreview } from "./director/director-session";
-import { upsertDirectorRenderNode } from "./workflow-director-render-nodes";
+import { upsertDirectorPromptNode, upsertDirectorRenderNode } from "./workflow-director-render-nodes";
+import { getTextContentPlainText } from "./workflow-rich-text";
 import { addWorkflowNode, createEmptyWorkflow, getWorkflowNode } from "./workflow-model";
 import type { WorkflowDocument } from "./workflow-types";
 
@@ -132,4 +133,30 @@ test("mergeDirectorOutputPreview 场景或镜头不匹配时返回 null，不触
     const scene = createDirectorScene("场景");
     assert.equal(mergeDirectorOutputPreview(scene, { sceneId: "scene_other", shotId: scene.activeShotId, previewNodeId: "x" }), null);
     assert.equal(mergeDirectorOutputPreview(scene, { sceneId: scene.id, shotId: "shot_ghost", previewNodeId: "x" }), null);
+});
+
+test("G10：镜头提示词物化为文本节点，同一镜头重复 apply 原位更新", () => {
+    const { workflow, directorNodeId, shotId } = workflowWithDirector();
+    const first = upsertDirectorPromptNode(workflow, directorNodeId, { shotId, shotName: "镜头1", prompt: "中景，低机位仰拍" });
+    assert.ok(first.appended && first.nodeId);
+    const node = getWorkflowNode(first.workflow, first.nodeId)!;
+    assert.equal(node.kind, "text");
+    assert.equal(getTextContentPlainText(node.content), "中景，低机位仰拍");
+    assert.equal(node.config.directorRenderType, "prompt");
+    assert.equal(node.config.directorShotId, shotId);
+    const edge = first.workflow.edges.find((item) => item.target.nodeId === first.nodeId);
+    assert.equal(edge?.source.nodeId, directorNodeId);
+
+    const second = upsertDirectorPromptNode(first.workflow, directorNodeId, { shotId, shotName: "镜头1", prompt: "特写，平视" });
+    assert.equal(second.appended, false);
+    assert.equal(second.nodeId, first.nodeId);
+    assert.equal(second.workflow.nodes.filter((item) => item.kind === "text").length, 1);
+    assert.equal(second.workflow.edges.filter((item) => item.target.nodeId === first.nodeId).length, 1);
+    assert.equal(getTextContentPlainText(getWorkflowNode(second.workflow, first.nodeId!)!.content), "特写，平视");
+});
+
+test("G10：空提示词或非导演节点不写入", () => {
+    const { workflow, directorNodeId, shotId } = workflowWithDirector();
+    assert.equal(upsertDirectorPromptNode(workflow, directorNodeId, { shotId, shotName: "镜头1", prompt: "  " }).workflow, workflow);
+    assert.equal(upsertDirectorPromptNode(workflow, "node_missing" as never, { shotId, shotName: "镜头1", prompt: "x" }).workflow, workflow);
 });
