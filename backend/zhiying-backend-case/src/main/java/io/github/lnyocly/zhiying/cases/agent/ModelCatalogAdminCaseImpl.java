@@ -1,5 +1,6 @@
 package io.github.lnyocly.zhiying.cases.agent;
 
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.lnyocly.zhiying.api.agent.dto.ModelCapabilityResponseDTO;
 import io.github.lnyocly.zhiying.api.agent.dto.ModelDefinitionResponseDTO;
@@ -9,11 +10,13 @@ import io.github.lnyocly.zhiying.api.agent.dto.SaveModelCatalogRequestDTO;
 import io.github.lnyocly.zhiying.api.agent.dto.SaveModelRouteRequestDTO;
 import io.github.lnyocly.zhiying.api.error.ApiProblem;
 import io.github.lnyocly.zhiying.domain.agent.adapter.repository.ModelCatalogRepository;
+import io.github.lnyocly.zhiying.domain.agent.model.ReasoningCapability;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 
 @Service
 public class ModelCatalogAdminCaseImpl implements IModelCatalogAdminCase {
@@ -37,6 +40,7 @@ public class ModelCatalogAdminCaseImpl implements IModelCatalogAdminCase {
                 && nonBlank(request.displayName()), "模型 ID、Provider 实例和显示名称不能为空。");
         String modality = normalizeModelModality(request.modality());
         String metadata = jsonObject(request.metadataJson());
+        validateReasoning(metadata);
         ModelCatalogRepository.ModelDefinition model = new ModelCatalogRepository.ModelDefinition(
                 request.id().trim(), modality, request.providerInstanceId().trim(),
                 blankTo(request.protocol(), "provider_native"), request.displayName().trim(),
@@ -115,6 +119,18 @@ public class ModelCatalogAdminCaseImpl implements IModelCatalogAdminCase {
         try {
             if (!json.readTree(normalized).isObject()) throw new IllegalArgumentException();
             return normalized;
+        } catch (Exception exception) {
+            throw problem("invalid_json", "metadataJson、parameterSchema 必须是 JSON 对象。");
+        }
+    }
+
+    /** Structured reasoning block is validated on the same admin save path as the rest of metadata. */
+    private void validateReasoning(String metadata) {
+        try {
+            Map<String, Object> values = json.readValue(metadata, new TypeReference<>() { });
+            ReasoningCapability.validateMetadata(values);
+        } catch (IllegalArgumentException exception) {
+            throw problem("invalid_reasoning", exception.getMessage());
         } catch (Exception exception) {
             throw problem("invalid_json", "metadataJson、parameterSchema 必须是 JSON 对象。");
         }

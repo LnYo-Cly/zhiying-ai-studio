@@ -49,6 +49,21 @@ class ModelCatalogAdminCaseTest {
                         false, false, true, "[]", 1, "free"))).code());
     }
 
+    @Test
+    void invalidReasoningCapabilityIsRejectedOnSave() {
+        Catalog catalog = new Catalog();
+        ModelCatalogAdminCaseImpl service = new ModelCatalogAdminCaseImpl(catalog, new ObjectMapper());
+
+        assertEquals("invalid_reasoning", assertThrows(ApiProblem.class, () -> service.saveModel(
+                new SaveModelCatalogRequestDTO("m", "chat", "provider", "openai_chat_completions", "模型",
+                        null, false, true, true,
+                        """
+                        {"reasoning":{"supported":true,"levels":["low"],
+                        "dialect":"unknown_dialect"}}
+                        """, 1, "free"))).code());
+        assertEquals(0, catalog.models.size());
+    }
+
     private static final class Catalog implements ModelCatalogRepository {
         private final List<ModelDefinition> models = new ArrayList<>();
         private final List<ModelRoute> routes = new ArrayList<>();

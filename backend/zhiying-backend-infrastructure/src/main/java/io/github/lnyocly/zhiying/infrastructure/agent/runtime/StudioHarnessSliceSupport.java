@@ -36,7 +36,6 @@ import java.util.Map;
  * must not persist (route, agent, SSE listener) plus pure result mapping.
  */
 final class StudioHarnessSliceSupport {
-
     static final String ADAPTER_TYPE = "zhiying-studio-agent";
     static final String HARNESS_ID = "zhiying-studio";
     static final String TASK_PREFIX = "studio:";
@@ -48,7 +47,8 @@ final class StudioHarnessSliceSupport {
     record LiveSlice(AgentRuntimePort.ChatRequest request,
                      Agent agent,
                      ModelProtocol protocol,
-                     AgentListener listener) {
+                     AgentListener listener,
+                     AgentReasoningOverlay.ReasoningSetting reasoning) {
     }
 
     /**
@@ -105,6 +105,8 @@ final class StudioHarnessSliceSupport {
                     // still surface the pause to the harness
                 }
                 throw pause;
+            } catch (Exception failure) {
+                AgentReasoningOverlay.warnRejectedParameter(failure, slice); throw failure;
             } finally {
                 StudioHarnessRuntime.clear();
             }

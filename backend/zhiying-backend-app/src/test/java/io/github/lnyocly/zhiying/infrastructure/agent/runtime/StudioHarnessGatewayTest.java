@@ -253,7 +253,7 @@ class StudioHarnessGatewayTest {
     @Test
     void snapshotExportsRecoveryPayload() {
         StudioHarnessSliceSupport.LiveSlice slice = new StudioHarnessSliceSupport.LiveSlice(
-                chatRequest(), null, ModelProtocol.OPENAI_CHAT_COMPLETIONS, null);
+                chatRequest(), null, ModelProtocol.OPENAI_CHAT_COMPLETIONS, null, null);
         HarnessAdapterState state = new StudioHarnessSliceSupport.SliceSession(
                 slice, null, null, null).snapshot();
         assertEquals(StudioHarnessSliceSupport.ADAPTER_TYPE, state.getAdapterType());
