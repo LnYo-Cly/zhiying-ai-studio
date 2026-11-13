@@ -1,8 +1,8 @@
 "use client";
 
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Copy, Download, FolderPlus, Link2, LoaderCircle, Maximize2, MessageSquarePlus, Minimize2, Pencil, Play, Rows3, Ungroup } from "lucide-react";
-import { isPileGroup, PILEABLE_KINDS, type NodeGroup, type WorkflowNode, type WorkflowNodeId } from "@/lib/zhiying/workflow-model";
+import { Copy, Download, FolderPlus, Link, Link2, ListOrdered, LoaderCircle, Maximize2, MessageSquarePlus, Minimize2, Pencil, Play, Quote, Rows3, Ungroup } from "lucide-react";
+import { isPileGroup, nodeGroupKind, PILEABLE_KINDS, type NodeGroup, type WorkflowNode, type WorkflowNodeId } from "@/lib/zhiying/workflow-model";
 import { emitContainerOp, isContainerNode } from "@/lib/zhiying/container-ops";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { emitPileSelection } from "../hooks/canvas-pile-actions";
@@ -38,12 +38,18 @@ export function clampBarShift(rectLeft: number, rectWidth: number, viewportWidth
   return overflow > 0 ? -overflow / safeZoom : 0;
 }
 
-export function MultiSelectLayer({ nodes, busy = false, onArrange, onDuplicate, onGroup, onAddToChat, onSaveToAssets, onBatchDownload, onRunSelection, runnableCount = 0, onGroupDragStart, zoom, pan }: {
+export function MultiSelectLayer({ nodes, busy = false, onArrange, onDuplicate, onGroup, onGroupStoryboard, onGroupReference, onBatchConnect, onAddToChat, onSaveToAssets, onBatchDownload, onRunSelection, runnableCount = 0, onGroupDragStart, zoom, pan }: {
   nodes: WorkflowNode[];
   busy?: boolean;
   onArrange: () => void;
   onDuplicate: () => void;
   onGroup: () => void;
+  /** K6：把选区建成分镜组（按位置派生镜头顺序）。 */
+  onGroupStoryboard?: () => void;
+  /** K6：把选区建成引用组（整组可连到下游）。 */
+  onGroupReference?: () => void;
+  /** K6：把选区批量连接到一个目标节点。 */
+  onBatchConnect?: () => void;
   onAddToChat: () => void;
   onSaveToAssets?: () => void;
   onBatchDownload?: () => void;
@@ -119,6 +125,7 @@ export function MultiSelectLayer({ nodes, busy = false, onArrange, onDuplicate, 
             已选 {nodes.length}
           </span>
           <ToolbarIconButton label="排列选中节点" onClick={onArrange}><Rows3 className="size-3.5" /></ToolbarIconButton>
+          {onBatchConnect ? <ToolbarTextButton onClick={onBatchConnect} title="把其余选中节点连接到目标节点"><Link className="size-3.5" />批量连接</ToolbarTextButton> : null}
           {/* 对齐图标条（影策 selection-toolbar 同款）：emit → 命令层一次快照落账。 */}
           <MultiSelectAlignStrip nodeIds={nodes.map((node) => node.id)} />
           <ToolbarTextButton onClick={handleDuplicate}><Copy className="size-3.5" />创建副本</ToolbarTextButton>
@@ -132,8 +139,10 @@ export function MultiSelectLayer({ nodes, busy = false, onArrange, onDuplicate, 
             <DropdownMenuTrigger render={<ToolbarTextButton />}>
               <Link2 className="size-3.5" />打组
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="center" className="min-w-[148px]">
+            <DropdownMenuContent align="center" className="min-w-[168px]">
               <DropdownMenuItem onClick={onGroup}>打组</DropdownMenuItem>
+              {onGroupStoryboard ? <DropdownMenuItem onClick={onGroupStoryboard}><ListOrdered className="size-3.5" />创建分镜组</DropdownMenuItem> : null}
+              {onGroupReference ? <DropdownMenuItem onClick={onGroupReference}><Quote className="size-3.5" />创建引用组</DropdownMenuItem> : null}
               {/* G2 ③ 堆叠：≥2 个结果/媒体节点收进一个 pile 折叠组（≤50，点卡开画廊）。 */}
               <DropdownMenuItem
                 disabled={nodes.filter((node) => PILEABLE_KINDS.has(node.kind)).length < 2}
@@ -155,9 +164,9 @@ export function MultiSelectLayer({ nodes, busy = false, onArrange, onDuplicate, 
 // 分组底板（§11.8 预设分组样式）：成员包围盒 + 10px 内衬，白 10% 圆角 20px + 组名。
 // drop-target 高亮（P2 U1）：拖拽预览期被拖节点中心点悬停其上 → 边线提亮 line-strong
 // + 内衬 canvas-emphasis/6 亮起；组永远 solid，不与选区虚线撞车。
-export type GroupAction = "collapse" | "expand" | "dissolve" | "rename";
+export type GroupAction = "collapse" | "expand" | "dissolve" | "rename" | "connect";
 
-export function GroupLayer({ groups, nodesById, onGroupFrameDragStart, onGroupAction }: { groups: NodeGroup[]; nodesById: Map<string, WorkflowNode>; onGroupFrameDragStart?: (nodeIds: WorkflowNodeId[], event: React.PointerEvent<HTMLElement>) => void; onGroupAction?: (groupId: string, action: GroupAction, title?: string) => void }) {
+export function GroupLayer({ groups, nodesById, selectedNodeId, onGroupFrameDragStart, onGroupAction }: { groups: NodeGroup[]; nodesById: Map<string, WorkflowNode>; selectedNodeId?: WorkflowNodeId | null; onGroupFrameDragStart?: (nodeIds: WorkflowNodeId[], event: React.PointerEvent<HTMLElement>) => void; onGroupAction?: (groupId: string, action: GroupAction, title?: string) => void }) {
   const dropTargetId = useSyncExternalStore(subscribeGroupDropTarget, getGroupDropTargetId, () => null);
   // 容器铬件与组无关——无组时也要渲染（折叠卡/把手交互）。
   const chrome = <ContainerChromeLayer nodesById={nodesById} onContainerDragStart={onGroupFrameDragStart} />;
@@ -172,17 +181,20 @@ export function GroupLayer({ groups, nodesById, onGroupFrameDragStart, onGroupAc
           // G2 ③：kind:"pile" 折叠组走堆叠卡（点开画廊），普通折叠组维持位移叠卡。
           return isPileGroup(group)
             ? <PileStackCard key={group.id} group={group} members={members} bounds={bounds} onGroupFrameDragStart={onGroupFrameDragStart} onGroupAction={onGroupAction} />
-            : <CollapsedGroupCard key={group.id} group={group} memberCount={members.length} bounds={bounds} onGroupFrameDragStart={onGroupFrameDragStart} onGroupAction={onGroupAction} />;
+            : <CollapsedGroupCard key={group.id} group={group} memberCount={members.length} bounds={bounds} selectedNodeId={selectedNodeId} onGroupFrameDragStart={onGroupFrameDragStart} onGroupAction={onGroupAction} />;
         }
         const isDropTarget = dropTargetId === group.id;
+        const kind = nodeGroupKind(group);
+        const connectable = kind === "reference" && Boolean(selectedNodeId) && !group.nodeIds.includes(selectedNodeId!);
         // 组框必须可命中：pointer-events-none 时点组内空白落到画布被判空白点击，
         // 组永远无法选中/拖动（此前「刚打完能拖」只是残留多选框）。
         // 成员节点渲染在其上，点击优先命中节点自身；露出的 10px 边圈与标题即组的手柄。
         return <div
           key={group.id}
-          className={`absolute cursor-move rounded-[20px] border bg-surface-node/60 ${isDropTarget ? "border-line-strong" : "border-line-soft"}`}
+          className={`absolute cursor-move rounded-[20px] border bg-surface-node/60 ${isDropTarget ? "border-line-strong" : kind === "storyboard" ? "border-canvas-emphasis/45" : kind === "reference" ? "border-primary/35" : "border-line-soft"}`}
           style={{ left: bounds.left, top: bounds.top, width: bounds.width, height: bounds.height }}
           data-node-group={group.id}
+          data-group-kind={kind}
           data-group-drop-target={isDropTarget || undefined}
           onPointerDown={(event) => onGroupFrameDragStart?.(group.nodeIds, event)}
           onClick={(event) => event.stopPropagation()}
@@ -202,7 +214,21 @@ export function GroupLayer({ groups, nodesById, onGroupFrameDragStart, onGroupAc
             >
               <Minimize2 className="size-3" />
             </button>
+            <GroupIdentity group={group} />
             {group.title}
+            {kind === "reference" ? (
+              <button
+                type="button"
+                data-group-connect
+                className="flex h-4 items-center gap-0.5 rounded-sm px-1 text-[10px] text-ink-muted transition hover:bg-surface-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
+                title={connectable ? "把整组连接到当前选中的下游节点" : "先选中一个组外下游节点"}
+                disabled={!connectable}
+                onPointerDown={(event) => event.stopPropagation()}
+                onClick={(event) => { event.stopPropagation(); onGroupAction?.(group.id, "connect"); }}
+              >
+                <Link className="size-2.5" />连接
+              </button>
+            ) : null}
           </span>
         </div>;
       })}
@@ -211,18 +237,42 @@ export function GroupLayer({ groups, nodesById, onGroupFrameDragStart, onGroupAc
   );
 }
 
+/** K6 组语义标识：分镜组显示镜头序号，引用组显示「引用」；普通组不渲染。 */
+function GroupIdentity({ group }: { group: NodeGroup }) {
+  const kind = nodeGroupKind(group);
+  if (kind === "storyboard") {
+    const order = group.order?.length ? group.order : group.nodeIds;
+    return (
+      <>
+        <span data-group-kind-badge className="rounded-sm bg-canvas-emphasis/15 px-1 text-[10px] font-medium text-canvas-emphasis">分镜</span>
+        {order.slice(0, 4).map((id, index) => (
+          <span key={`${id}-${index}`} data-group-order className="text-[10px] tabular-nums text-ink-muted">镜 {index + 1}</span>
+        ))}
+        {order.length > 4 ? <span className="text-[10px] text-ink-floor">+{order.length - 4}</span> : null}
+      </>
+    );
+  }
+  if (kind === "reference") {
+    return <span data-group-kind-badge className="rounded-sm bg-primary/15 px-1 text-[10px] font-medium text-primary">引用</span>;
+  }
+  return null;
+}
+
 // B9 折叠态：成员包围盒原位收为位移叠卡（两层偏移剪影 + N 个节点 pill），
 // data-node-group 保留——整组拖动预览的 DOM 直写（writeGroupFrameOffsets）照常命中。
-function CollapsedGroupCard({ group, memberCount, bounds, onGroupFrameDragStart, onGroupAction }: { group: NodeGroup; memberCount: number; bounds: { left: number; top: number }; onGroupFrameDragStart?: (nodeIds: WorkflowNodeId[], event: React.PointerEvent<HTMLElement>) => void; onGroupAction?: (groupId: string, action: GroupAction, title?: string) => void }) {
+function CollapsedGroupCard({ group, memberCount, bounds, selectedNodeId, onGroupFrameDragStart, onGroupAction }: { group: NodeGroup; memberCount: number; bounds: { left: number; top: number }; selectedNodeId?: WorkflowNodeId | null; onGroupFrameDragStart?: (nodeIds: WorkflowNodeId[], event: React.PointerEvent<HTMLElement>) => void; onGroupAction?: (groupId: string, action: GroupAction, title?: string) => void }) {
   const [renaming, setRenaming] = useState(false);
   const commitRename = (value: string) => { setRenaming(false); if (value.trim() && value.trim() !== group.title) onGroupAction?.(group.id, "rename", value); };
   const stop = (event: React.SyntheticEvent) => event.stopPropagation();
   const actionButton = "grid size-6 shrink-0 place-items-center rounded-md text-ink-muted transition hover:bg-surface-hover hover:text-ink";
+  const kind = nodeGroupKind(group);
+  const connectable = kind === "reference" && Boolean(selectedNodeId) && !group.nodeIds.includes(selectedNodeId!);
   return (
     <div
       className="absolute cursor-move"
       style={{ left: bounds.left, top: bounds.top }}
       data-node-group={group.id}
+      data-group-kind={kind}
       onPointerDown={(event) => onGroupFrameDragStart?.(group.nodeIds, event)}
       onClick={stop}
       onDoubleClick={stop}
@@ -242,7 +292,9 @@ function CollapsedGroupCard({ group, memberCount, bounds, onGroupFrameDragStart,
               onKeyDown={(event) => { if (event.key === "Enter") commitRename((event.target as HTMLInputElement).value); if (event.key === "Escape") setRenaming(false); }}
             />
           ) : (
-            <span className="min-w-0 flex-1 truncate text-xs font-medium text-ink" onDoubleClick={(event) => { event.stopPropagation(); setRenaming(true); }} title="双击重命名">{group.title}</span>
+            <span className="min-w-0 flex-1 truncate text-xs font-medium text-ink" onDoubleClick={(event) => { event.stopPropagation(); setRenaming(true); }} title="双击重命名">
+              <GroupIdentity group={group} /> {group.title}
+            </span>
           )}
           <span className="shrink-0 rounded-full bg-ink/10 px-1.5 py-0.5 text-[10px] text-ink-muted">{memberCount} 个节点</span>
         </div>
@@ -255,6 +307,19 @@ function CollapsedGroupCard({ group, memberCount, bounds, onGroupFrameDragStart,
           >
             <Maximize2 className="size-3" />展开
           </button>
+          {kind === "reference" ? (
+            <button
+              type="button"
+              data-group-connect
+              className="flex h-6 items-center gap-1 rounded-md bg-ink/10 px-2 text-[11px] text-ink transition hover:bg-ink/15 disabled:cursor-not-allowed disabled:opacity-40"
+              title={connectable ? "把整组连接到当前选中的下游节点" : "先选中一个组外下游节点"}
+              disabled={!connectable}
+              onPointerDown={stop}
+              onClick={(event) => { event.stopPropagation(); onGroupAction?.(group.id, "connect"); }}
+            >
+              <Link className="size-3" />连接
+            </button>
+          ) : null}
           <button type="button" aria-label="重命名分组" title="重命名分组" className={actionButton} onPointerDown={stop} onClick={(event) => { event.stopPropagation(); setRenaming(true); }}>
             <Pencil className="size-3" />
           </button>

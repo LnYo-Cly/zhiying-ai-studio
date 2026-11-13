@@ -10,6 +10,7 @@ import {
   removeWorkflowNode,
   renameNodeGroup,
   setGroupCollapsed,
+  deriveStoryboardOrder,
   GROUP_FRAME_PADDING,
   GROUP_INNER_PADDING,
   type NodeGroup,
@@ -208,4 +209,14 @@ test("renameNodeGroup：改名生效，空白/同值不入账", () => {
   assert.equal(renameNodeGroup(doc, "g1", "   "), doc);
   assert.equal(renameNodeGroup(doc, "g1", "组 1"), doc);
   assert.equal(renameNodeGroup(doc, "g_ghost", "x"), doc);
+});
+
+test("deriveStoryboardOrder：按 x 排序，同列再按 y 排序", () => {
+  const nodes = [
+    node("node_late", 500, 0),
+    node("node_same_x_low", 200, 300),
+    node("node_same_x_high", 200, 100),
+    node("node_first", 0, 50),
+  ];
+  assert.deepEqual(deriveStoryboardOrder(nodes), ["node_first", "node_same_x_high", "node_same_x_low", "node_late"]);
 });

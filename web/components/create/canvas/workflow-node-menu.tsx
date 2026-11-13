@@ -1,6 +1,6 @@
 "use client";
 
-import { History, Plus, Upload, X } from "lucide-react";
+import { Folder, History, Plus, Upload, X } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { workflowNodeTemplates, type WorkflowNodeKind, type WorkflowPoint } from "@/lib/zhiying/workflow-model";
 import { CANVAS_CREATABLE_NODE_KINDS, nodeKindMeta } from "./canvas-types";
@@ -9,7 +9,7 @@ import { Command, CommandInput, CommandItem, CommandList } from "@/components/ui
 
 /**
  * 添加菜单徽标（影策 canvas-create-menu 对照：badge 为 muted tiny 右置）。
- * script 核心 / 转换 本地 / 3D-BOX 3D；影策文件夹「6 款」无对应 kind（知影无文件夹节点），不跟。
+ * script 核心 / 转换 本地 / 3D-BOX 3D；文件夹复用 frame kind，入口在「组织」分类单独给出。
  */
 export const NODE_MENU_BADGES: Partial<Record<WorkflowNodeKind, string>> = {
   script: "核心",
@@ -40,7 +40,8 @@ export function WorkflowNodeMenu({
   anchorLabel: string | null;
   position: WorkflowPoint | null;
   onClose: () => void;
-  onPick: (kind: WorkflowNodeKind) => void;
+  /** folder=true 时建 frame 并写入 content.data.folder（K11 文件夹）。 */
+  onPick: (kind: WorkflowNodeKind, options?: { folder?: boolean }) => void;
   /** 资源组动作（§三.01 添加资源）。 */
   onPickResource: (action: "upload" | "history") => void;
 }) {
@@ -70,7 +71,8 @@ export function WorkflowNodeMenu({
       }))
       .filter((group) => group.templates.length > 0);
   }, [normalizedQuery]);
-  const visibleCount = visibleGroups.reduce((count, group) => count + group.templates.length, 0);
+  const folderVisible = !normalizedQuery || "文件夹".includes(normalizedQuery);
+  const visibleCount = visibleGroups.reduce((count, group) => count + group.templates.length, 0) + (normalizedQuery && folderVisible ? 1 : 0);
   const anchorStyle = position ? { left: position.x, top: position.y } : { left: 98, top: "30%" };
 
   return (
@@ -137,6 +139,20 @@ export function WorkflowNodeMenu({
                           </CommandItem>
                         );
                       })}
+                      {folderVisible && (group.id === "organize" || Boolean(normalizedQuery)) ? (
+                        <CommandItem
+                          value="__folder"
+                          data-menu-item="folder"
+                          onSelect={() => onPick("frame", { folder: true })}
+                          className="group w-full gap-2 rounded-md px-2 py-1.5 text-xs transition data-selected:bg-surface-card data-selected:text-ink-soft [&>svg:last-child]:hidden"
+                        >
+                          <span className="grid size-4 shrink-0 place-items-center rounded border border-line-soft bg-surface-hover text-ink-muted">
+                            <Folder className="size-2.5" />
+                          </span>
+                          <span className="min-w-0 flex-1 truncate font-medium text-ink-soft">文件夹</span>
+                          <Plus className="size-3 shrink-0 text-ink-floor transition group-hover:text-ink" />
+                        </CommandItem>
+                      ) : null}
                     </div>
                   ))}
                 </div>

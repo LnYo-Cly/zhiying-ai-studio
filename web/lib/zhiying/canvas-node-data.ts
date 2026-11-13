@@ -53,6 +53,18 @@ export function readFrameColor(node: WorkflowNode | undefined): FrameColorId {
   return FRAME_COLORS.some((item) => item.id === raw) ? raw as FrameColorId : "none";
 }
 
+// ---- K11 文件夹 ----
+
+export function isFolderNode(node: WorkflowNode | undefined): boolean {
+  return node?.content?.kind === "frame" && node.content.data?.folder === true;
+}
+
+/** 文件夹折叠态存 content.data.folderCollapsed；普通背板仍读 config.collapsed。 */
+export function readFolderCollapsed(node: WorkflowNode | undefined): boolean {
+  if (!node || node.content?.kind !== "frame" || !isFolderNode(node)) return false;
+  return node.content.data?.folderCollapsed === true;
+}
+
 // ---- 写回通道 ----
 
 export const NODE_DATA_PATCH_EVENT = "zhiying:node-data-patch";
