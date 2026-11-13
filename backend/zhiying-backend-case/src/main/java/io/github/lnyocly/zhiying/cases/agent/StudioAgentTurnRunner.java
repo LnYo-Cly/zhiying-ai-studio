@@ -3,6 +3,7 @@ package io.github.lnyocly.zhiying.cases.agent;
 import io.github.lnyocly.zhiying.api.agent.dto.SendMessageRequestDTO;
 import io.github.lnyocly.zhiying.cases.billing.CreditCaseImpl;
 import io.github.lnyocly.zhiying.domain.agent.adapter.port.AgentDialTonePort;
+import io.github.lnyocly.zhiying.domain.agent.adapter.port.AgentProjectMemoryExtractionPort;
 import io.github.lnyocly.zhiying.domain.agent.adapter.port.AgentRuntimePort;
 import io.github.lnyocly.zhiying.domain.agent.adapter.repository.AgentAskUserRepository;
 import io.github.lnyocly.zhiying.domain.agent.adapter.repository.AgentMessageRepository;
@@ -44,12 +45,24 @@ class StudioAgentTurnRunner {
     private final StudioAgentPayloadMapper payloads;
     private final AgentRunEventBus bus;
     private final AgentAttachmentContext attachments;
+    /** Y3-PR3 项目记忆抽取投递；null 表示未接线（单测形态），此时不抽取。 */
+    private final AgentProjectMemoryExtractionPort projectMemory;
 
+    /** 无记忆投递的形态（单测/未接线）：成功后不抽取。 */
     StudioAgentTurnRunner(AgentSessionRepository sessions, AgentMessageRepository messages,
                           AgentRunRepository runs, AgentAskUserRepository asks,
                           AgentDialTonePort dialTone, AgentRuntimePort reactGateway,
                           CreditCaseImpl creditService, StudioAgentPayloadMapper payloads,
                           AgentRunEventBus bus, AgentAttachmentContext attachments) {
+        this(sessions, messages, runs, asks, dialTone, reactGateway, creditService, payloads, bus, attachments, null);
+    }
+
+    StudioAgentTurnRunner(AgentSessionRepository sessions, AgentMessageRepository messages,
+                          AgentRunRepository runs, AgentAskUserRepository asks,
+                          AgentDialTonePort dialTone, AgentRuntimePort reactGateway,
+                          CreditCaseImpl creditService, StudioAgentPayloadMapper payloads,
+                          AgentRunEventBus bus, AgentAttachmentContext attachments,
+                          AgentProjectMemoryExtractionPort projectMemory) {
         this.sessions = sessions;
         this.messages = messages;
         this.runs = runs;
@@ -60,6 +73,7 @@ class StudioAgentTurnRunner {
         this.payloads = payloads;
         this.bus = bus;
         this.attachments = attachments;
+        this.projectMemory = projectMemory;
     }
 
     void run(AgentSessionEntity session, AgentRunEntity run, SendMessageRequestDTO request,
@@ -145,8 +159,8 @@ class StudioAgentTurnRunner {
 
         try {
             AgentTurnContext.set(new AgentTurnContext(
-                    session.getUserId(), session.getWorkspaceId(), session.getId(), turnSnapshot,
-                    resume == null ? null : resume.grant(),
+                    session.getUserId(), session.getProjectId(), session.getWorkspaceId(), session.getId(),
+                    turnSnapshot, resume == null ? null : resume.grant(),
                     StudioAgentPermission.read(payloads, session),
                     turnSnapshot != null && Boolean.TRUE.equals(turnSnapshot.get("opening"))));
             // 快照段状态（lambda 持有，数组作可变容器）。
@@ -207,6 +221,7 @@ class StudioAgentTurnRunner {
             run.setFinishedAt(Instant.now());
             if (runs.finish(run) == 0) return;
 
+            dispatchMemoryExtraction(session, run, request, text, parts);
             bus.publish(run.getId(), "sources.message", Map.of("sources", List.of()));
             bus.publish(run.getId(), "assistant.message", assistantMessageEvent(assistant, text, charged));
             bus.publish(run.getId(), "run.succeeded", Map.of());
@@ -222,6 +237,16 @@ class StudioAgentTurnRunner {
                     ? request.text() : resume.fallbackText();
             dialToneFallback(session, run, fallbackText, history, ex);
         }
+    }
+
+    /**
+     * Y3-PR3：成功回合异步投递项目记忆抽取（设计 §4.2）。只在 run 已落 succeeded 之后调用：
+     * 截断/失败回合在上面已经 return，恢复回合（approval/async/zombie）没有本轮 user 文本也不投递。
+     */
+    private void dispatchMemoryExtraction(AgentSessionEntity session, AgentRunEntity run,
+                                          SendMessageRequestDTO request, String text,
+                                          List<Map<String, Object>> parts) {
+        AgentMemoryWriteback.dispatch(projectMemory, session, run, request, text, parts);
     }
 
     /**

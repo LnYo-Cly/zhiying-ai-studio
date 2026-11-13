@@ -124,6 +124,31 @@
 }, {
   "type" : "function",
   "function" : {
+    "name" : "memory_search",
+    "description" : "检索本项目已沉淀的跨会话记忆（角色设定、风格决定、历史决策）。输入查询词，返回最相关的若干条记忆。只在需要回忆「之前定过什么」时调用。",
+    "parameters" : {
+      "type" : "object",
+      "properties" : {
+        "kind" : {
+          "description" : "可选，限定类别",
+          "enum" : [ "character", "scene", "style", "decision", "preference", "fact" ],
+          "type" : "string"
+        },
+        "limit" : {
+          "description" : "返回条数，1-10，默认 5",
+          "type" : "integer"
+        },
+        "query" : {
+          "description" : "检索词，用项目里的原词（角色名、风格名）",
+          "type" : "string"
+        }
+      },
+      "required" : [ "query" ]
+    }
+  }
+}, {
+  "type" : "function",
+  "function" : {
     "name" : "workspace_propose_ops",
     "description" : "Propose structured canvas operations for the host to preview/apply. Do not claim they are already applied.",
     "parameters" : {
