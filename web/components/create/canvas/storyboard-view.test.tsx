@@ -42,6 +42,18 @@ describe("StoryboardView", () => {
     expect(document.body.textContent).not.toContain("导演台");
   });
 
+  test("numbers storyboard group items in group order", () => {
+    const workflow = makeWorkflow();
+    const image = workflow.nodes.find((node) => node.title === "图片节点");
+    const video = workflow.nodes.find((node) => node.title === "视频节点");
+    if (!image || !video) throw new Error("fixture nodes were not created");
+    workflow.groups = [{ id: "g1", title: "分镜组", nodeIds: [video.id, image.id], collapsed: false, kind: "storyboard", order: [video.id, image.id] }];
+
+    render({ workflow });
+    expect(document.querySelector('[data-storyboard-column="video"] [data-storyboard-item]')?.textContent).toContain("镜头 1");
+    expect(document.querySelector('[data-storyboard-column="image"] [data-storyboard-item]')?.textContent).toContain("镜头 2");
+  });
+
   test("dispatches item-level add-to-chat and node detail actions", () => {
     const onAddToChat = vi.fn();
     const onOpenDetails = vi.fn();
@@ -55,9 +67,9 @@ describe("StoryboardView", () => {
   });
 });
 
-function render(overrides: { onAddToChat?: (item: unknown) => void; onOpenDetails?: (nodeId: string) => void } = {}) {
+function render(overrides: { onAddToChat?: (item: unknown) => void; onOpenDetails?: (nodeId: string) => void; workflow?: WorkflowDocument } = {}) {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  act(() => root?.render(<StoryboardView workflow={makeWorkflow()} onAddToChat={overrides.onAddToChat ?? (() => {})} onOpenDetails={overrides.onOpenDetails ?? (() => {})} />));
+  act(() => root?.render(<StoryboardView workflow={overrides.workflow ?? makeWorkflow()} onAddToChat={overrides.onAddToChat ?? (() => {})} onOpenDetails={overrides.onOpenDetails ?? (() => {})} />));
 }
