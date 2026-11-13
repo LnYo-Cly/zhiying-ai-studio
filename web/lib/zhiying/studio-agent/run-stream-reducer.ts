@@ -61,6 +61,11 @@ export function applyRunStreamEvent(state: RunStreamState, event: AgentSseEvent)
         phase: "streaming",
         parts: upsertTaskPart(state.parts, { taskId: str(payload.taskId), title: str(payload.title), status: str(payload.status), detail: recordOrUndefined(payload.detail) }),
       };
+    // 压缩是一次真实的段边界（发生在两个 step 之间）：先收口当前段，再插分隔条。
+    case "memory.compacted":
+      return { ...state, parts: [...state.parts.map(finalizePart), compactionPart(payload)] };
+    case "memory.compaction_failed":
+      return { ...state, parts: [...state.parts.map(finalizePart), compactionFailurePart(payload)] };
     case "sources.message": {
       const sources = Array.isArray(payload.sources) ? payload.sources : [];
       const sourceParts: AgentMessagePart[] = sources.flatMap((raw) => {
@@ -170,6 +175,22 @@ function finalizeStoppedPart(part: AgentMessagePart): AgentMessagePart {
 
 type ToolPart = Extract<AgentMessagePart, { type: "tool" }>;
 type TaskPart = Extract<AgentMessagePart, { type: "task" }>;
+type CompactionPart = Extract<AgentMessagePart, { type: "compaction" }>;
+
+/** Y3-PR2：压缩成功 → 分隔条（已压缩 N 条历史，保留最近 M 条）。 */
+function compactionPart(payload: Record<string, unknown>): CompactionPart {
+  return {
+    type: "compaction",
+    summarizedItems: numOrZero(payload.summarizedItems),
+    keptItems: numOrZero(payload.keptItems),
+    summary: str(payload.summary),
+  };
+}
+
+/** 失败只提示「建议新建会话」，绝不宣称压缩成功（memory 条目未丢）。 */
+function compactionFailurePart(payload: Record<string, unknown>): CompactionPart {
+  return { type: "compaction", summarizedItems: 0, keptItems: 0, failed: true, reason: strOrUndefined(payload.reason) };
+}
 
 function upsertToolPart(parts: AgentMessagePart[], incoming: Partial<ToolPart> & Pick<ToolPart, "toolName" | "callId" | "state">): AgentMessagePart[] {
   const index = parts.findIndex((part) => part.type === "tool" && part.callId === incoming.callId);
@@ -201,6 +222,10 @@ function str(value: unknown): string {
 
 function numOrNull(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function numOrZero(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value) ? value : 0;
 }
 
 function strOrUndefined(value: unknown): string | undefined {

@@ -1,7 +1,10 @@
 package io.github.lnyocly.zhiying.infrastructure.agent.runtime;
 
+import io.github.lnyocly.ai4j.agent.compact.CompactResult;
+import io.github.lnyocly.ai4j.agent.context.ContextReport;
 import io.github.lnyocly.ai4j.agent.event.AgentEvent;
 import io.github.lnyocly.ai4j.agent.event.AgentEventType;
+import io.github.lnyocly.ai4j.agent.memory.MemorySnapshot;
 import io.github.lnyocly.ai4j.agent.tool.AgentToolCall;
 import io.github.lnyocly.ai4j.agent.tool.AgentToolResult;
 import io.github.lnyocly.zhiying.domain.agent.adapter.port.AgentRuntimePort;
@@ -105,6 +108,48 @@ class Ai4jAgentEventBridgeTest {
                 .output("[{\"type\":\"input_text\",\"text\":\"好的\"}]").build();
         assertEquals(Map.of("text", "好的"), Ai4jAgentEventBridge
                 .map(event(AgentEventType.TOOL_RESULT, "ask_user", result)).payload().get("result"));
+    }
+
+    @Test
+    void mapsMemoryCompressToCompactedDividerPayload() {
+        CompactResult compacted = CompactResult.builder()
+                .memory(MemorySnapshot.from(List.of(Map.of("role", "user", "content", "hi")), "## 目标\n拍一集"))
+                .summary("## 目标\n拍一集")
+                .contextReport(ContextReport.builder()
+                        .sourceItemCount(120).projectedItemCount(60).droppedItemCount(60).build())
+                .build();
+
+        AgentRuntimePort.AgentStreamEvent mapped =
+                Ai4jAgentEventBridge.map(event(AgentEventType.MEMORY_COMPRESS, "compacted", compacted));
+
+        assertEquals("memory.compacted", mapped.type());
+        assertEquals(60, mapped.payload().get("summarizedItems"));
+        assertEquals(60, mapped.payload().get("keptItems"));
+        assertEquals("## 目标\n拍一集", mapped.payload().get("summary"));
+    }
+
+    /** 裁决 #4：摘要失败必须是可见事件，且不得报告「已压缩 N 条」。 */
+    @Test
+    void failedCompactionMapsToFailureHint() {
+        CompactResult failure = CompactResult.builder()
+                .memory(MemorySnapshot.from(List.of(Map.of("role", "user", "content", "hi")), null))
+                .summary("")
+                .contextReport(ContextReport.builder().droppedItemCount(0)
+                        .notes(List.of("provider_error")).build())
+                .build();
+
+        AgentRuntimePort.AgentStreamEvent mapped =
+                Ai4jAgentEventBridge.map(event(AgentEventType.MEMORY_COMPRESS, "compacted", failure));
+
+        assertEquals("memory.compaction_failed", mapped.type());
+        assertEquals("provider_error", mapped.payload().get("reason"));
+    }
+
+    /** 同一事件类型也承载上下文投影报告（不是压缩），不能误报失败。 */
+    @Test
+    void contextProjectionReportIsNotReportedAsCompaction() {
+        ContextReport report = ContextReport.builder().sourceItemCount(120).projectedItemCount(60).build();
+        assertNull(Ai4jAgentEventBridge.map(event(AgentEventType.MEMORY_COMPRESS, "context projection", report)));
     }
 
     @Test

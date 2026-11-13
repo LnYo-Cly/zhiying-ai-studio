@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.lnyocly.ai4j.agent.Agent;
 import io.github.lnyocly.ai4j.agent.AgentContext;
 import io.github.lnyocly.ai4j.agent.AgentSession;
+import io.github.lnyocly.ai4j.agent.compact.CompactPolicy;
 import io.github.lnyocly.ai4j.agent.session.AgentSessionMetadata;
 import io.github.lnyocly.ai4j.agent.session.AgentSessionSnapshot;
 import io.github.lnyocly.ai4j.agent.session.AgentSessionStore;
@@ -94,19 +95,29 @@ final class AgentReasoningOverlay {
     }
 
     /**
+     * Y3-PR2: attach the per-turn compaction policy. This overlay is the one place that already
+     * rebuilds a per-turn {@link AgentContext} from the route-shared base, and compaction needs the
+     * turn's session identity (audit row) plus its token baseline; a build-time policy on the shared
+     * Agent could not tell one session from another.
+     */
+    static AgentContext withCompaction(AgentContext base, CompactPolicy compaction) {
+        return compaction == null ? base : base.toBuilder().compactPolicy(compaction).build();
+    }
+
+    /**
      * Open the ai4j session with the per-turn overlay. The bootstrap snapshot keeps the
      * host-owned ai4j session id; {@code newSessionWithContext} would mint a random id and
      * break the next turn's snapshot lookup.
      */
     static AgentSession open(Agent agent, AgentSessionStore sessionStore,
                              AgentRuntimePort.ChatRequest request, boolean requireExisting,
-                             ReasoningSetting setting) {
+                             ReasoningSetting setting, CompactPolicy compaction) {
         AgentSessionSnapshot existing = sessionStore.load(request.ai4jSessionId());
         if (requireExisting && existing == null) {
             throw new IllegalStateException(
                     "durable ai4j session missing for recovery: " + request.ai4jSessionId());
         }
-        AgentContext overlay = setting == null ? null : overlay(agent.getContext(), setting);
+        AgentContext overlay = withCompaction(overlay(agent.getContext(), setting), compaction);
         AgentSession session;
         if (existing != null) {
             session = agent.newSession(existing, overlay);

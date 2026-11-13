@@ -141,4 +141,8 @@ public interface IModelCatalogDao {
 
     @Select("select metadata_json::text from ai_model_catalog where id = #{id}")
     String findMetadataJson(@Param("id") String id);
+
+    /** 上下文压缩阈值口径（Y3-PR2 §3.1）：目录缺列/未配置时由调用方回退默认值。 */
+    @Select("select context_window_tokens from ai_model_catalog where id = #{id}")
+    Integer findContextWindowTokens(@Param("id") String id);
 }

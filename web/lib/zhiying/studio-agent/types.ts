@@ -138,7 +138,19 @@ export type AgentMessagePart =
     }
   | { type: "task"; taskId: string; title: string; status: string; detail?: Record<string, unknown> }
   | { type: "source"; sourceId: string; label: string; uri?: string }
-  | { type: "file"; fileId: string; kind: "asset" | "node"; label?: string };
+  | { type: "file"; fileId: string; kind: "asset" | "node"; label?: string }
+  /**
+   * Y3-PR2 上下文压缩分隔条：不是一条对话消息，而是会话流里的一条分隔条。
+   * 成功带条目数与可展开摘要；失败（裁决 #4：memory 条目一个没丢）只给轻提示。
+   */
+  | {
+      type: "compaction";
+      summarizedItems: number;
+      keptItems: number;
+      summary?: string;
+      failed?: boolean;
+      reason?: string;
+    };
 
 /**
  * One durable APPROVAL wait, as returned by the approvals API / `approval.requested`
