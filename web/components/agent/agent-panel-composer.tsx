@@ -19,6 +19,7 @@ import type { AgentUsageTotals } from "@/lib/zhiying/agent-usage";
 import { AgentContextMeter } from "./agent-context-meter";
 import { ModelPicker } from "../model-picker/model-picker";
 import { AgentPermissionMenu } from "./agent-permission-menu";
+import { AgentThinkingLevelPicker } from "./agent-thinking-level-picker";
 import { AgentSkillLibrary } from "./agent-skill-library";
 import { usePortalSkills } from "./agent-portal-skills";
 import { SlashSkillPopover } from "./agent-composer-suggestions";
@@ -274,6 +275,7 @@ export function AgentPanelComposer({
             {models && models.length > 0 && onSwitchModel ? (
               <ModelPicker models={models} currentModel={currentModel} onSelect={onSwitchModel} disabled={locked} />
             ) : null}
+            <AgentThinkingLevelPicker model={currentModelItem} disabled={locked} />
             {onPermissionModeChange ? <AgentPermissionMenu mode={permissionMode ?? "request_approval"} onChange={onPermissionModeChange} disabled={locked} /> : null}
             <ComposerSelectorButton
               className="gap-1 px-1.5"

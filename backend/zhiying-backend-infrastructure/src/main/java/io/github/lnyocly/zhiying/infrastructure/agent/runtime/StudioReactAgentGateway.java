@@ -2,11 +2,8 @@ package io.github.lnyocly.zhiying.infrastructure.agent.runtime;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.lnyocly.ai4j.agent.Agent;
-import io.github.lnyocly.ai4j.agent.AgentSession;
 import io.github.lnyocly.ai4j.agent.event.AgentEvent;
 import io.github.lnyocly.ai4j.agent.event.AgentListener;
-import io.github.lnyocly.ai4j.agent.session.AgentSessionMetadata;
-import io.github.lnyocly.ai4j.agent.session.AgentSessionSnapshot;
 import io.github.lnyocly.ai4j.agent.session.AgentSessionStore;
 import io.github.lnyocly.ai4j.agent.session.JdbcAgentSessionStore;
 import io.github.lnyocly.ai4j.agent.session.JdbcAgentSessionStoreConfig;
@@ -41,6 +38,7 @@ import io.github.lnyocly.ai4j.service.Configuration;
 import io.github.lnyocly.zhiying.domain.agent.adapter.port.AgentRuntimePort;
 import io.github.lnyocly.zhiying.domain.agent.adapter.port.SerialTaskPort;
 import io.github.lnyocly.zhiying.domain.agent.adapter.port.WorkspaceDocumentPort;
+import io.github.lnyocly.zhiying.domain.agent.adapter.repository.AgentModelPreferenceRepository;
 import io.github.lnyocly.zhiying.infrastructure.agent.dao.IAgentTraceSpanDao;
 import io.github.lnyocly.zhiying.infrastructure.agent.dao.IModelCatalogDao;
 import io.github.lnyocly.zhiying.infrastructure.agent.llm.ModelProtocol;
@@ -108,14 +106,15 @@ public class StudioReactAgentGateway implements AgentRuntimePort, HarnessExecuti
 
     public StudioReactAgentGateway(DataSource dataSource, StudioLlmProperties llmProperties,
                                    ProviderResolver providerResolver, ObjectMapper objectMapper) {
-        this(dataSource, llmProperties, providerResolver, objectMapper, null, null, null);
+        this(dataSource, llmProperties, providerResolver, objectMapper, null, null, null, null);
     }
 
     @Autowired
     public StudioReactAgentGateway(DataSource dataSource, StudioLlmProperties llmProperties,
                                    ProviderResolver providerResolver, ObjectMapper objectMapper,
                                    Ai4jSkillCatalogAdapter skillCatalog,
-                                   IAgentTraceSpanDao traceSpanDao, IModelCatalogDao modelCatalogDao) {
+                                   IAgentTraceSpanDao traceSpanDao, IModelCatalogDao modelCatalogDao,
+                                   AgentModelPreferenceRepository preferences) {
         this.dataSource = dataSource;
         this.llmProperties = llmProperties;
         this.providerResolver = providerResolver;
@@ -125,7 +124,7 @@ public class StudioReactAgentGateway implements AgentRuntimePort, HarnessExecuti
         this.traceSpanDao = traceSpanDao;
         this.modelCatalogDao = modelCatalogDao;
         this.factory = new StudioAgentFactory(llmProperties, providerResolver, objectMapper,
-                this.skillResolver, modelCatalogDao,
+                this.skillResolver, modelCatalogDao, preferences,
                 () -> this.sessionStore, () -> this.traceConfig,
                 () -> this.traceExporter, () -> this.captureSink, skillCatalog);
     }
@@ -241,7 +240,8 @@ public class StudioReactAgentGateway implements AgentRuntimePort, HarnessExecuti
 
         String scopeKey = request.sessionId();
         liveSlices.put(scopeKey, new StudioHarnessSliceSupport.LiveSlice(
-                request, agent, route.protocol(), ai4jListener));
+                request, agent, route.protocol(), ai4jListener,
+                factory.resolveReasoning(request.modelId(), request.userId())));
         try {
             WaitRecord openWait = StudioHarnessSliceSupport.findOpenResumableWait(
                     harness.getGateway(), scopeKey);
@@ -321,8 +321,10 @@ public class StudioReactAgentGateway implements AgentRuntimePort, HarnessExecuti
         if (recovered) {
             slice = recoverSlice(context, previousState);
         }
-        return new StudioHarnessSliceSupport.SliceSession(
-                slice, openAi4jSession(slice, recovered), captureSink, context);
+        return new StudioHarnessSliceSupport.SliceSession(slice,
+                AgentReasoningOverlay.open(slice.agent(), sessionStore, slice.request(),
+                        recovered, slice.reasoning()),
+                captureSink, context);
     }
 
     /** Credentials are re-resolved for the snapshot's owner; no secret is persisted. */
@@ -334,7 +336,8 @@ public class StudioReactAgentGateway implements AgentRuntimePort, HarnessExecuti
                 recovered.providerId(), recovered.modelId(), recovered.protocolWire(), recovered.userId());
         Agent agent = factory.agentFor(route);
         return new StudioHarnessSliceSupport.LiveSlice(
-                recovered.toChatRequest(), agent, recovered.protocol(), null);
+                recovered.toChatRequest(), agent, recovered.protocol(), null,
+                factory.resolveReasoning(recovered.modelId(), recovered.userId()));
     }
 
     @Override
@@ -464,7 +467,8 @@ public class StudioReactAgentGateway implements AgentRuntimePort, HarnessExecuti
             Agent agent = factory.agentFor(route);
             AgentListener ai4jListener = listener == null ? null : event -> forward(event, listener);
             liveSlices.put(scopeKey, new StudioHarnessSliceSupport.LiveSlice(
-                    request, agent, route.protocol(), ai4jListener));
+                    request, agent, route.protocol(), ai4jListener,
+                    factory.resolveReasoning(request.modelId(), request.userId())));
             registered = true;
         }
         try {
@@ -548,42 +552,6 @@ public class StudioReactAgentGateway implements AgentRuntimePort, HarnessExecuti
     }
 
     private static final String HARNESS_ID_SYS = StudioHarnessSliceSupport.HARNESS_ID;
-
-    private AgentSession openAi4jSession(StudioHarnessSliceSupport.LiveSlice slice,
-                                         boolean requireExisting) {
-        AgentRuntimePort.ChatRequest request = slice.request();
-        Agent agent = slice.agent();
-        AgentSession session;
-        AgentSessionSnapshot existing = sessionStore.load(request.ai4jSessionId());
-        if (requireExisting && existing == null) {
-            // Recovery must never bootstrap an empty session over a missing durable one.
-            throw new IllegalStateException(
-                    "durable ai4j session missing for recovery: " + request.ai4jSessionId());
-        }
-        if (existing != null) {
-            session = agent.resumeSession(request.ai4jSessionId());
-        } else {
-            Map<String, Object> attrs = new LinkedHashMap<>();
-            attrs.put("userId", request.userId());
-            attrs.put("workspaceId", request.workspaceId());
-            attrs.put("sessionId", request.sessionId());
-            attrs.put("modelId", request.modelId());
-            attrs.put("providerId", request.providerId());
-            attrs.put("protocol", slice.protocol());
-            long now = System.currentTimeMillis();
-            AgentSessionMetadata metadata = new AgentSessionMetadata(request.ai4jSessionId(), now, now, attrs);
-            AgentSessionSnapshot bootstrap = new AgentSessionSnapshot(metadata, null, null);
-            session = agent.newSession(bootstrap);
-        }
-
-        Object owner = session.getMetadata("userId");
-        if (owner != null && !request.userId().equals(String.valueOf(owner))) {
-            throw new IllegalStateException("ai4j session owner mismatch");
-        }
-        session.putMetadata("userId", request.userId());
-        session.putMetadata("workspaceId", request.workspaceId());
-        return session;
-    }
 
     /** A broken SSE consumer must never abort the agent loop. */
     private static void forward(AgentEvent event, Consumer<AgentRuntimePort.AgentStreamEvent> listener) {

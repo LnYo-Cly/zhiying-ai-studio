@@ -13,6 +13,8 @@ import io.github.lnyocly.ai4j.agent.trace.TraceConfig;
 import io.github.lnyocly.ai4j.agent.trace.TraceExporter;
 import io.github.lnyocly.ai4j.agent.trace.TracePricing;
 import io.github.lnyocly.zhiying.domain.agent.adapter.port.AgentRuntimePort;
+import io.github.lnyocly.zhiying.domain.agent.adapter.repository.AgentModelPreferenceRepository;
+import io.github.lnyocly.zhiying.domain.agent.model.ThinkingLevel;
 import io.github.lnyocly.zhiying.infrastructure.agent.dao.IModelCatalogDao;
 import io.github.lnyocly.zhiying.infrastructure.agent.llm.ModelProtocol;
 import io.github.lnyocly.zhiying.infrastructure.agent.llm.StudioLlmProperties;
@@ -38,6 +40,7 @@ final class StudioAgentFactory {
     private final AgentSkillResolver skillResolver;
     private final SkillCatalogPort skillCatalog;
     private final IModelCatalogDao modelCatalogDao;
+    private final AgentModelPreferenceRepository preferences;
     private final Supplier<AgentSessionStore> sessionStore;
     private final Supplier<TraceConfig> traceConfig;
     private final Supplier<TraceExporter> traceExporter;
@@ -51,7 +54,8 @@ final class StudioAgentFactory {
 
     StudioAgentFactory(StudioLlmProperties llmProperties, ProviderResolver providerResolver,
                        ObjectMapper objectMapper, AgentSkillResolver skillResolver,
-                       IModelCatalogDao modelCatalogDao, Supplier<AgentSessionStore> sessionStore,
+                       IModelCatalogDao modelCatalogDao, AgentModelPreferenceRepository preferences,
+                       Supplier<AgentSessionStore> sessionStore,
                        Supplier<TraceConfig> traceConfig, Supplier<TraceExporter> traceExporter,
                        Supplier<PerRunJsonlCaptureSink> captureSink, SkillCatalogPort skillCatalog) {
         this.llmProperties = llmProperties;
@@ -60,6 +64,7 @@ final class StudioAgentFactory {
         this.skillResolver = skillResolver;
         this.skillCatalog = skillCatalog;
         this.modelCatalogDao = modelCatalogDao;
+        this.preferences = preferences;
         this.sessionStore = sessionStore;
         this.traceConfig = traceConfig;
         this.traceExporter = traceExporter;
@@ -172,6 +177,25 @@ final class StudioAgentFactory {
         });
     }
 
+    /**
+     * Effective per-turn reasoning: catalog capability + (user, model) preference.
+     * Missing preference means MEDIUM, matching the product default; unsupported
+     * models still resolve to null.
+     */
+    AgentReasoningOverlay.ReasoningSetting resolveReasoning(String modelId, String userId) {
+        if (modelCatalogDao == null || modelId == null) {
+            return null;
+        }
+        String metadata = modelCatalogDao.findMetadataJson(modelId);
+        var capability = AgentReasoningOverlay.capability(metadata, objectMapper);
+        if (capability == null) {
+            return null;
+        }
+        ThinkingLevel preferred = preferences == null ? null : preferences.find(userId, modelId);
+        return AgentReasoningOverlay.resolve(capability,
+                preferred == null ? ThinkingLevel.MEDIUM : preferred);
+    }
+
     private Agent buildAgent(ProviderRoute route) {
         AgentBuilder transport = switch (route.protocol()) {
             case ANTHROPIC_MESSAGES -> Agents.react().anthropicMessages(route.apiKey(), route.baseUrl());
@@ -252,7 +276,9 @@ final class StudioAgentFactory {
                 .codeExecutor(request -> { throw new UnsupportedOperationException("code execution disabled"); })
                 .memorySupplier(InMemoryAgentMemory::new)
                 .sessionStore(sessionStore == null ? null : sessionStore.get())
-                .maxOutputTokens(1024)
+                .maxOutputTokens(AgentReasoningOverlay.maxOutputTokens(
+                        modelCatalogDao == null ? null : modelCatalogDao.findMetadataJson(route.modelId()),
+                        objectMapper))
                 .build();
     }
 
