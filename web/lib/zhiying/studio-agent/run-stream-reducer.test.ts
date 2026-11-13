@@ -111,6 +111,26 @@ describe("SSE → parts 归并", () => {
     expect(state.parts).toEqual([{ type: "source", sourceId: "s1", label: "角色卡", uri: "asset://a1" }]);
   });
 
+  test("memory.compacted 追加压缩分隔条（不是消息）并保留到达顺序", () => {
+    const state = run([
+      event("run.started"),
+      event("assistant.delta", { text: "继续这集", partId: "text_0" }),
+      event("memory.compacted", { summarizedItems: 42, keptItems: 8, summary: "## 目标\n拍一集" }),
+    ]);
+    expect(state.parts).toEqual([
+      { type: "text", text: "继续这集", state: "done", partId: "text_0" },
+      { type: "compaction", summarizedItems: 42, keptItems: 8, summary: "## 目标\n拍一集" },
+    ]);
+    expect(state.phase).toBe("streaming");
+  });
+
+  test("memory.compaction_failed 只落失败分隔条，不宣称压缩条数", () => {
+    const state = run([event("run.started"), event("memory.compaction_failed", { reason: "provider_error" })]);
+    expect(state.parts).toEqual([
+      { type: "compaction", summarizedItems: 0, keptItems: 0, failed: true, reason: "provider_error" },
+    ]);
+  });
+
   test("run.failed 记录错误并定稿 streaming parts", () => {
     const state = run([event("assistant.delta", { text: "写到一半" }), event("run.failed", { code: "PROVIDER_ERROR", message: "上游超时" })]);
     expect(state.error).toEqual({ code: "PROVIDER_ERROR", message: "上游超时" });

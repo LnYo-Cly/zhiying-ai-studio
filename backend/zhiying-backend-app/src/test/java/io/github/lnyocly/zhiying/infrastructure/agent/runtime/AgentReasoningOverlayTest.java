@@ -3,6 +3,7 @@ package io.github.lnyocly.zhiying.infrastructure.agent.runtime;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.lnyocly.ai4j.agent.Agent;
 import io.github.lnyocly.ai4j.agent.AgentContext;
+import io.github.lnyocly.ai4j.agent.compact.CompactPolicy;
 import io.github.lnyocly.ai4j.agent.event.AgentEventPublisher;
 import io.github.lnyocly.ai4j.agent.memory.InMemoryAgentMemory;
 import io.github.lnyocly.ai4j.agent.session.InMemoryAgentSessionStore;
@@ -104,13 +105,16 @@ class AgentReasoningOverlayTest {
                 "provider_1", "model_1", "openai_chat_completions", "hi", null, List.of());
         AgentReasoningOverlay.ReasoningSetting setting = AgentReasoningOverlay.resolve(
                 capability(openAiLevels(0, "low", "medium", "high")), ThinkingLevel.LOW);
+        CompactPolicy compaction = snapshot -> null;
 
         var session = AgentReasoningOverlay.open(agent, new InMemoryAgentSessionStore(),
-                request, false, setting);
+                request, false, setting, compaction);
 
         assertEquals("ai4j_ses_1", session.snapshot().getMetadata().getSessionId());
         assertEquals("low", session.getContext().getReasoning());
         assertEquals("user_1", session.getMetadata("userId"));
+        // Y3-PR2：压缩策略随回合 overlay 注入（AgentContext.compactPolicy 是 ai4j 的调用点）。
+        assertSame(compaction, session.getContext().getCompactPolicy());
     }
 
     @Test

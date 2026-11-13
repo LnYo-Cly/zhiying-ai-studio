@@ -17,6 +17,7 @@ import {
   SourcesTrigger,
 } from "@/components/ai-elements/sources";
 import type { AgentMessagePart } from "@/lib/zhiying/studio-agent/types";
+import { AgentCompactionDivider } from "./agent-compaction-divider";
 import { AgentToolCard, type AgentToolPart } from "./agent-tool-card";
 import { AgentToolGroup } from "./agent-tool-group";
 import { AgentPlanCard, type AgentTaskPart } from "./agent-plan-card";
@@ -85,6 +86,8 @@ function AgentMessagePartView({ part, streaming }: { part: AgentMessagePart; str
       );
     case "file":
       return <Badge variant="outline" className="text-[10px]">{part.kind === "asset" ? "资源" : "节点"} · {part.label ?? part.fileId}</Badge>;
+    case "compaction":
+      return <AgentCompactionDivider part={part} />;
     default:
       return null;
   }

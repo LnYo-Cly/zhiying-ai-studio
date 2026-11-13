@@ -106,7 +106,7 @@ public class StudioReactAgentGateway implements AgentRuntimePort, HarnessExecuti
 
     public StudioReactAgentGateway(DataSource dataSource, StudioLlmProperties llmProperties,
                                    ProviderResolver providerResolver, ObjectMapper objectMapper) {
-        this(dataSource, llmProperties, providerResolver, objectMapper, null, null, null, null);
+        this(dataSource, llmProperties, providerResolver, objectMapper, null, null, null, null, null);
     }
 
     @Autowired
@@ -114,7 +114,7 @@ public class StudioReactAgentGateway implements AgentRuntimePort, HarnessExecuti
                                    ProviderResolver providerResolver, ObjectMapper objectMapper,
                                    Ai4jSkillCatalogAdapter skillCatalog,
                                    IAgentTraceSpanDao traceSpanDao, IModelCatalogDao modelCatalogDao,
-                                   AgentModelPreferenceRepository preferences) {
+                                   AgentModelPreferenceRepository preferences, StudioCompactionSupport compaction) {
         this.dataSource = dataSource;
         this.llmProperties = llmProperties;
         this.providerResolver = providerResolver;
@@ -126,7 +126,7 @@ public class StudioReactAgentGateway implements AgentRuntimePort, HarnessExecuti
         this.factory = new StudioAgentFactory(llmProperties, providerResolver, objectMapper,
                 this.skillResolver, modelCatalogDao, preferences,
                 () -> this.sessionStore, () -> this.traceConfig,
-                () -> this.traceExporter, () -> this.captureSink, skillCatalog);
+                () -> this.traceExporter, () -> this.captureSink, skillCatalog, compaction);
     }
 
     @PostConstruct
@@ -323,7 +323,7 @@ public class StudioReactAgentGateway implements AgentRuntimePort, HarnessExecuti
         }
         return new StudioHarnessSliceSupport.SliceSession(slice,
                 AgentReasoningOverlay.open(slice.agent(), sessionStore, slice.request(),
-                        recovered, slice.reasoning()),
+                        recovered, slice.reasoning(), factory.compactPolicy(slice.request())),
                 captureSink, context);
     }
 

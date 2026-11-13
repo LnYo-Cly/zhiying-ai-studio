@@ -152,6 +152,17 @@ zhiying:
       console: ${ZY_AGENT_TRACE_CONSOLE:false}
     capture:
       dir: ${ZY_AGENT_CAPTURE_DIR:./data/agent-capture}
+    # Y3-PR2 / G6 上下文压缩（§3.1/§3.2）：阈值 = 模型目录 context_window_tokens（缺省值见下）× 0.75
+    compact:
+      default-context-tokens: ${ZY_AGENT_COMPACT_DEFAULT_CONTEXT_TOKENS:32000}
+      # 摘要模型：空 = 会话同模型；填目录里的模型 id 则改用它（仍走 route 解析，不扣用户积分）
+      model: ${ZY_AGENT_COMPACT_MODEL:}
+      keep-recent-items: ${ZY_AGENT_COMPACT_KEEP_RECENT_ITEMS:8}
+      keep-recent-turns: ${ZY_AGENT_COMPACT_KEEP_RECENT_TURNS:2}
+      max-items: ${ZY_AGENT_COMPACT_MAX_ITEMS:200}
+      max-summarize-items: ${ZY_AGENT_COMPACT_MAX_SUMMARIZE_ITEMS:60}
+      max-summarize-chars: ${ZY_AGENT_COMPACT_MAX_SUMMARIZE_CHARS:24000}
+      timeout-seconds: ${ZY_AGENT_COMPACT_TIMEOUT_SECONDS:45}
   studio:
     llm:
       default-provider: ${ZY_LLM_DEFAULT_PROVIDER:minimax}

@@ -25,6 +25,9 @@ final class AgentPartsCollector {
             case "tool.started" -> upsertTool(event.payload(), true);
             case "tool.finished" -> upsertTool(event.payload(), false);
             case "task.updated" -> upsertTask(event.payload());
+            // Y3-PR2：压缩不是一条对话消息，落一个 compaction part，回放时仍是同一条分隔条。
+            case "memory.compacted" -> addCompaction(event.payload(), false);
+            case "memory.compaction_failed" -> addCompaction(event.payload(), true);
             default -> {
                 // run lifecycle events are run-level, not message parts
             }
@@ -105,6 +108,22 @@ final class AgentPartsCollector {
         if (payload.get("title") != null) part.put("title", payload.get("title"));
         if (payload.get("status") != null) part.put("status", payload.get("status"));
         if (payload.get("detail") != null) part.put("detail", payload.get("detail"));
+    }
+
+    /** 压缩分隔条：成功带条目数与摘要，失败只带提示原因（裁决 #4 不改动 memory 条目）。 */
+    private void addCompaction(Map<String, Object> payload, boolean failed) {
+        Map<String, Object> part = new LinkedHashMap<>();
+        part.put("type", "compaction");
+        part.put("state", "done");
+        if (failed) {
+            part.put("failed", true);
+            part.put("reason", payload == null ? null : payload.get("reason"));
+        } else if (payload != null) {
+            part.put("summarizedItems", payload.get("summarizedItems"));
+            part.put("keptItems", payload.get("keptItems"));
+            part.put("summary", payload.get("summary"));
+        }
+        parts.add(part);
     }
 
     private Map<String, Object> findBy(String type, String keyField, String value) {

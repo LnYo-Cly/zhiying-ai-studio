@@ -2,6 +2,8 @@ package io.github.lnyocly.zhiying.infrastructure.agent.runtime;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.lnyocly.ai4j.agent.compact.CompactResult;
+import io.github.lnyocly.ai4j.agent.context.ContextReport;
 import io.github.lnyocly.ai4j.agent.event.AgentEvent;
 import io.github.lnyocly.ai4j.agent.event.AgentEventType;
 import io.github.lnyocly.ai4j.agent.tool.AgentToolCall;
@@ -15,7 +17,8 @@ import java.util.Map;
 /**
  * ai4j AgentEvent -> studio-agent-api v1.1 SSE vocabulary (contract §10.2):
  * MODEL_REASONING→reasoning.delta, MODEL_RESPONSE→assistant.delta, TOOL_CALL/RESULT→
- * tool.started/finished, TEAM_TASK_*→task.updated, ERROR→run.failed.
+ * tool.started/finished, MEMORY_COMPRESS→memory.compacted|memory.compaction_failed,
+ * TEAM_TASK_*→task.updated, ERROR→run.failed.
  *
  * FINAL_OUTPUT is NOT forwarded: the case layer emits the terminal `assistant.message`
  * (with messageId) after persisting, which is the observable protocol event.
@@ -42,12 +45,45 @@ final class Ai4jAgentEventBridge {
             }
             case TOOL_CALL -> toolStarted(event);
             case TOOL_RESULT -> toolFinished(event);
+            case MEMORY_COMPRESS -> memoryCompressed(event);
             case TEAM_TASK_CREATED -> taskUpdated(event, "created");
             case TEAM_TASK_UPDATED -> taskUpdated(event, null);
             case ERROR -> new AgentRuntimePort.AgentStreamEvent("run.failed",
                     Map.of("code", "AGENT_ERROR", "message", String.valueOf(event.getMessage())));
             default -> null;
         };
+    }
+
+    /**
+     * Y3-PR2 §3.4: {@code MEMORY_COMPRESS} 携带 {@link CompactResult}（payload）。
+     *
+     * <p>成功（summary 非空）→ {@code memory.compacted}，带条目数与摘要正文，前端渲染分隔条。
+     * 失败（策略按裁决 #4 保留原 memory、只置空 summary）→ {@code memory.compaction_failed}，
+     * 前端只给一条轻提示。ai4j 在 compact 返回 null 时也会 publish，这里一并按失败处理。
+     */
+    private static AgentRuntimePort.AgentStreamEvent memoryCompressed(AgentEvent event) {
+        // 同一事件类型也承载「上下文投影报告」（BaseAgentRuntime.java:687，ContextProjector 路径）：
+        // 那不是压缩，也没有丢条目，不能报成 compaction_failed。
+        if (event.getPayload() instanceof ContextReport) {
+            return null;
+        }
+        if (!(event.getPayload() instanceof CompactResult result)) {
+            return new AgentRuntimePort.AgentStreamEvent("memory.compaction_failed",
+                    Map.of("reason", "no_result"));
+        }
+        String summary = result.getSummary() == null ? "" : result.getSummary().trim();
+        if (summary.isEmpty()) {
+            List<String> notes = result.getContextReport() == null
+                    ? List.of() : result.getContextReport().getNotes();
+            return new AgentRuntimePort.AgentStreamEvent("memory.compaction_failed",
+                    Map.of("reason", notes.isEmpty() ? "unknown" : notes.get(0)));
+        }
+        ContextReport report = result.getContextReport();
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("summarizedItems", report == null ? 0 : report.getDroppedItemCount());
+        payload.put("keptItems", report == null ? 0 : report.getProjectedItemCount());
+        payload.put("summary", summary);
+        return new AgentRuntimePort.AgentStreamEvent("memory.compacted", payload);
     }
 
     private static AgentRuntimePort.AgentStreamEvent text(String type, String message) {

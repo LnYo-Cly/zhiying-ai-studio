@@ -36,4 +36,15 @@ public interface IAgentMessageDao {
             order by created_at asc
             """)
     List<AgentMessageEntity> listBySession(@Param("sessionId") String sessionId, @Param("userId") String userId);
+
+    /**
+     * 上一回合实测的输入量（provider 报告的 {@code token_input}），作为压缩估算基线
+     * （Y3-PR2 §3.1）。新会话没有 assistant 消息时返回 null，调用方退回纯字符估算。
+     */
+    @Select("""
+            select token_input from agent_message
+            where session_id = #{sessionId} and role = 'assistant' and token_input is not null
+            order by created_at desc limit 1
+            """)
+    Integer lastAssistantTokenInput(@Param("sessionId") String sessionId);
 }

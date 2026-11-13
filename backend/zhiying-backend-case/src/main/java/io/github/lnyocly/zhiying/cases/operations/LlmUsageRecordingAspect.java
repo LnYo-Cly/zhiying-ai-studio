@@ -1,6 +1,7 @@
 package io.github.lnyocly.zhiying.cases.operations;
 
 import io.github.lnyocly.zhiying.domain.agent.adapter.port.AgentDialTonePort;
+import io.github.lnyocly.zhiying.domain.agent.adapter.port.AgentCompactionPort;
 import io.github.lnyocly.zhiying.domain.agent.adapter.port.AgentRuntimePort;
 import io.github.lnyocly.zhiying.domain.operations.adapter.port.LlmUsagePort;
 import io.github.lnyocly.zhiying.domain.operations.adapter.port.LlmUsagePort.LlmUsageEvent;
@@ -16,8 +17,9 @@ import org.springframework.stereotype.Component;
 import java.time.Instant;
 
 /**
- * Captures every LLM call at the port boundary (agent runtime + dial-tone fallback + story text
- * generation) and records a usage event. Non-invasive: no edits to the consuming use-cases.
+ * Captures every LLM call at the port boundary (agent runtime + dial-tone fallback + context
+ * compaction summarizer + story text generation) and records a usage event. Non-invasive: no
+ * edits to the consuming use-cases.
  *
  * <p>Lives in the case module (not trigger): the pointcut and result matching need direct
  * access to the domain port types, which trigger must not import.
@@ -37,6 +39,7 @@ public class LlmUsageRecordingAspect {
     @Around(
             "execution(* io.github.lnyocly.zhiying.domain.agent.adapter.port.AgentRuntimePort.chat(..)) " +
             "|| execution(* io.github.lnyocly.zhiying.domain.agent.adapter.port.AgentDialTonePort.chat(..)) " +
+            "|| execution(* io.github.lnyocly.zhiying.domain.agent.adapter.port.AgentCompactionPort.chat(..)) " +
             "|| execution(* io.github.lnyocly.zhiying.domain.story.adapter.port.TextGenerationPort.chat(..))"
     )
     public Object aroundLlmCall(ProceedingJoinPoint pjp) throws Throwable {
@@ -84,6 +87,11 @@ public class LlmUsageRecordingAspect {
                 outputTokens = toLong(c.outputTokens());
                 providerId = c.providerId();
                 modelId = c.modelId();
+            } else if (result instanceof AgentCompactionPort.Result c) {
+                inputTokens = toLong(c.inputTokens());
+                outputTokens = toLong(c.outputTokens());
+                providerId = c.providerId();
+                modelId = c.modelId();
             } else if (result instanceof TextGenerationPort.ChatResult c) {
                 inputTokens = toLong(c.inputTokens());
                 outputTokens = toLong(c.outputTokens());
@@ -94,6 +102,12 @@ public class LlmUsageRecordingAspect {
             // Dial-tone / text port signature: (userId, modelId, userText, history[, operation]).
             if (args.length > 0 && args[0] instanceof String s) {
                 userId = s;
+            }
+            // 压缩端口签名: (AgentCompactionPort.Request)。
+            if (args.length > 0 && args[0] instanceof AgentCompactionPort.Request request) {
+                userId = request.userId();
+                providerId = request.providerId();
+                modelId = request.modelId();
             }
             if (modelId == null && args.length > 1 && args[1] instanceof String s) {
                 modelId = s;

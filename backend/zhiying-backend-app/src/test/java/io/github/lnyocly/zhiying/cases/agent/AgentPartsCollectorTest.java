@@ -61,4 +61,29 @@ class AgentPartsCollectorTest {
         assertEquals("工具后的段落", parts.get(1).get("text"));
         assertEquals("think", parts.get(2).get("text"));
     }
+
+    /** Y3-PR2：压缩落成 compaction part（分隔条不是消息），回放时仍在同一位置。 */
+    @Test
+    void foldsCompactionEventsIntoDividerParts() {
+        AgentPartsCollector collector = new AgentPartsCollector();
+        collector.accept(event("assistant.delta", Map.of("text", "先说一句", "partId", "text_0")));
+        collector.accept(event("memory.compacted", Map.of("summarizedItems", 42, "keptItems", 8,
+                "summary", "## 目标\n拍一集")));
+        collector.accept(event("memory.compaction_failed", Map.of("reason", "provider_error")));
+
+        List<Map<String, Object>> parts = collector.parts();
+        assertEquals(3, parts.size());
+
+        Map<String, Object> compacted = parts.get(1);
+        assertEquals("compaction", compacted.get("type"));
+        assertEquals("done", compacted.get("state"));
+        assertEquals(42, compacted.get("summarizedItems"));
+        assertEquals(8, compacted.get("keptItems"));
+        assertEquals("## 目标\n拍一集", compacted.get("summary"));
+
+        Map<String, Object> failed = parts.get(2);
+        assertEquals("compaction", failed.get("type"));
+        assertEquals(true, failed.get("failed"));
+        assertEquals("provider_error", failed.get("reason"));
+    }
 }

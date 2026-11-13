@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.lnyocly.ai4j.agent.Agent;
 import io.github.lnyocly.ai4j.agent.AgentBuilder;
 import io.github.lnyocly.ai4j.agent.Agents;
+import io.github.lnyocly.ai4j.agent.compact.CompactPolicy;
 import io.github.lnyocly.ai4j.agent.memory.InMemoryAgentMemory;
 import io.github.lnyocly.ai4j.agent.session.AgentSessionStore;
 import io.github.lnyocly.ai4j.agent.skill.AgentSkillResolver;
@@ -51,13 +52,17 @@ final class StudioAgentFactory {
     private WorkspaceDocumentPort workspaceDocuments;
     private final ConcurrentHashMap<String, Agent> agentsByRoute = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, TracePricing> pricingByModel = new ConcurrentHashMap<>();
+    /** Y3-PR2 compaction wiring; null in unit tests / when the port is not wired. */
+    private final StudioCompactionSupport compaction;
 
     StudioAgentFactory(StudioLlmProperties llmProperties, ProviderResolver providerResolver,
                        ObjectMapper objectMapper, AgentSkillResolver skillResolver,
                        IModelCatalogDao modelCatalogDao, AgentModelPreferenceRepository preferences,
                        Supplier<AgentSessionStore> sessionStore,
                        Supplier<TraceConfig> traceConfig, Supplier<TraceExporter> traceExporter,
-                       Supplier<PerRunJsonlCaptureSink> captureSink, SkillCatalogPort skillCatalog) {
+                       Supplier<PerRunJsonlCaptureSink> captureSink, SkillCatalogPort skillCatalog,
+                       StudioCompactionSupport compaction) {
+        this.compaction = compaction;
         this.llmProperties = llmProperties;
         this.providerResolver = providerResolver;
         this.objectMapper = objectMapper;
@@ -87,6 +92,16 @@ final class StudioAgentFactory {
     /** Canvas read tools' document source; wired like {@link #serialTasks} before the first agent build. */
     void workspaceDocuments(WorkspaceDocumentPort port) {
         this.workspaceDocuments = port;
+    }
+
+    /**
+     * Y3-PR2: one compaction policy per turn. The Agent instance is memoized by route and
+     * shared across users/sessions, so the policy — which needs the session identity for its
+     * audit row and its per-session token baseline — rides on the per-turn context overlay
+     * ({@code AgentContext.compactPolicy}, read by BaseAgentRuntime before each step).
+     */
+    CompactPolicy compactPolicy(AgentRuntimePort.ChatRequest request) {
+        return compaction == null ? null : compaction.policy(request, this::resolveRoute);
     }
 
     /**

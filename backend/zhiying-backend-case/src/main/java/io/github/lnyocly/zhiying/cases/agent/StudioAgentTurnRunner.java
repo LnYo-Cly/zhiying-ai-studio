@@ -243,14 +243,14 @@ class StudioAgentTurnRunner {
     }
 
     /**
-     * 事件→SSE/收折管道（契约 §12.1/§12.2）：tool/task 事件切段；快照按 partId
-     * 下发，FE 与 collector 以替换语义归并（不再逐事件净化——跨事件信封逐片段处理必然失效）。
+     * 事件→SSE/收折管道（契约 §12.1/§12.2）：tool/task/memory（Y3-PR2 压缩分隔条）事件切段；
+     * 快照按 partId 下发，FE 与 collector 以替换语义归并（不再逐事件净化——跨事件信封逐片段处理必然失效）。
      */
     private void forwardEvent(AgentSessionEntity session, AgentRunEntity run,
                               AgentPartsCollector collector, StringBuilder[] textSegment,
                               int[] segmentIndex, AgentRuntimePort.AgentStreamEvent event) {
         String type = event.type();
-        if (type.startsWith("tool.") || type.startsWith("task.")) {
+        if (type.startsWith("tool.") || type.startsWith("task.") || type.startsWith("memory.")) {
             if (textSegment[0].length() > 0) {
                 textSegment[0] = new StringBuilder();
                 segmentIndex[0]++;
