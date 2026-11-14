@@ -38,6 +38,7 @@ class GenerationBatchDbTest {
     private static final String SESSION = "ses_pr1_batch";
     private static final String WAIT = "wait_pr1_batch";
     private static final String RUN = "run_pr1_batch";
+    private static final String FLAG = "generation.api.enabled";
 
     @Autowired GenerationBatchCase batchCase;
     @Autowired JdbcTemplate jdbc;
@@ -45,9 +46,19 @@ class GenerationBatchDbTest {
     @MockBean GenerationJobQueue queue;
     @MockBean CurrentUserPort currentUser;
 
+    /** 生成开关在空库（CI）默认关闭：测试期间显式打开，结束后恢复原值。 */
+    private Boolean flagBefore;
+
     @BeforeEach
     void seed() {
         cleanup();
+        flagBefore = jdbc.query("select enabled from operations_feature_flag where key = ?",
+                rs -> rs.next() ? rs.getBoolean(1) : null, FLAG);
+        jdbc.update("""
+                insert into operations_feature_flag (key, enabled, created_at, updated_at)
+                values (?, true, now(), now())
+                on conflict (key) do update set enabled = true, updated_at = now()
+                """, FLAG);
         when(currentUser.userId()).thenReturn(USER);
         jdbc.update("""
                 insert into identity_user (id, email, email_normalized, display_name, status, created_at, updated_at)
@@ -82,6 +93,15 @@ class GenerationBatchDbTest {
     }
 
     @AfterEach
+    void restoreFlag() {
+        cleanup();
+        if (flagBefore == null) {
+            jdbc.update("delete from operations_feature_flag where key = ?", FLAG);
+        } else {
+            jdbc.update("update operations_feature_flag set enabled = ? where key = ?", flagBefore, FLAG);
+        }
+    }
+
     void cleanup() {
         jdbc.update("delete from generation_batch_item where batch_id in "
                 + "(select batch_id from generation_batch where owner_user_id = ?)", USER);
@@ -101,8 +121,10 @@ class GenerationBatchDbTest {
     void oneFailedFreezeRollsBackEveryTaskAndKeepsTheWaitOpen() {
         jdbc.update("update billing_credit_account set balance = 1, frozen = 0 where user_id = ?", USER);
 
-        assertThrows(ApiProblem.class, () -> tx.executeWithoutResult(status ->
+        ApiProblem failure = assertThrows(ApiProblem.class, () -> tx.executeWithoutResult(status ->
                 batchCase.execute(session(), WAIT, args(), request(), "ses_pr1_batch:wait_pr1_batch")));
+        // 必须是第 2 项冻结失败触发的回滚，而不是开关关闭等前置拒绝。
+        assertEquals("INSUFFICIENT_CREDITS", failure.code());
 
         assertEquals(0, count("select count(*) from generation_task where owner_user_id = ?", USER));
         assertEquals(0, count("select count(*) from generation_batch where owner_user_id = ?", USER));
