@@ -3,6 +3,9 @@ import type {
   AgentMessage,
   AgentSession,
   ApprovalDecisionResult,
+  BatchApprovalItemEdit,
+  BatchQuote,
+  GenerationBatchDetail,
   ModelCatalogItem,
   SendMessageResponse,
 } from "./types";
@@ -162,6 +165,9 @@ export function deliverApproval(
     opsApplied?: number;
     opsSkipped?: number;
     skippedKinds?: string[];
+    /** Y7-PR3：批量生成审批的服务端报价 id 与逐项编辑（只含 index/selected/modelId/spec）。 */
+    quoteId?: string;
+    items?: BatchApprovalItemEdit[];
   },
 ) {
   return api<ApprovalDecisionResult>(
@@ -185,4 +191,34 @@ export function cancelRun(runId: string) {
   return api<{ id: string; status: string }>(`/api/v1/studio/agent/runs/${encodeURIComponent(runId)}/cancel`, {
     method: "POST",
   });
+}
+
+/**
+ * Y7-PR3：审批时逐项改模型/规格的无副作用报价（POST .../approvals/{waitId}/quote）。
+ * 服务端用同一份 preflight 重新准入并按目录当前价求和；硬错误以 422
+ * GENERATION_PREFLIGHT_FAILED 返回（message 形如 "item 0: ...; item 1: ..."）。
+ */
+export function quoteApproval(sessionId: string, waitId: string, body: { items: BatchApprovalItemEdit[] }) {
+  return api<BatchQuote>(
+    `/api/v1/studio/agent/sessions/${encodeURIComponent(sessionId)}/approvals/${encodeURIComponent(waitId)}/quote`,
+    { method: "POST", body },
+  );
+}
+
+/** Y7-PR2 制作看板：批详情（逐项 current task 快照）；批看板唯一权威数据源。 */
+export function getGenerationBatch(batchId: string) {
+  return api<GenerationBatchDetail>(`/api/v1/generation-batches/${encodeURIComponent(batchId)}`);
+}
+
+/** 取消批内未完成项并退款，已成功项保留。 */
+export function cancelGenerationBatch(batchId: string) {
+  return api<GenerationBatchDetail>(`/api/v1/generation-batches/${encodeURIComponent(batchId)}/cancel`, { method: "POST" });
+}
+
+/** 批未收口时重试一个 failed 项：创建新 task，旧 task 留作审计。 */
+export function retryGenerationBatchItem(batchId: string, index: number) {
+  return api<GenerationBatchDetail>(
+    `/api/v1/generation-batches/${encodeURIComponent(batchId)}/items/${index}/retry`,
+    { method: "POST" },
+  );
 }

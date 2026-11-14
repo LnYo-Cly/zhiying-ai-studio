@@ -4,7 +4,7 @@ import { useEffect, useRef, type Dispatch, type SetStateAction } from "react";
 import * as studioAgentApi from "@/lib/zhiying/studio-agent/client";
 import { buildWorkspaceOpsFromAgent } from "../canvas/agent-workspace-ops";
 import type { AgentMessage, AgentOperationPreview } from "@/lib/zhiying/agent-operation-model";
-import type { AgentPermissionMode } from "@/lib/zhiying/studio-agent/types";
+import type { AgentPermissionMode, BatchApprovalDecisionBody } from "@/lib/zhiying/studio-agent/types";
 import { applyWorkspaceOps, cloneWorkspaceSnapshot, type WorkspaceSnapshot } from "@/lib/zhiying/workspace-ops";
 import { appendAgentSnapshot } from "@/lib/zhiying/agent-snapshot-store";
 import { rehydrateWorkflowMedia } from "@/lib/zhiying/canvas-media-persist";
@@ -184,6 +184,39 @@ export function useAgentPreview({
     }
   }
 
+  /**
+   * Y7-PR3 批量审批：卡片已按服务端 quote 组好决议体（只含 index/selected/modelId/spec + quoteId），
+   * 这里只负责投递、清卡、续跑同一条 execution；失败保留卡片并抛出给卡片呈现。
+   */
+  async function submitBatchApproval(body: BatchApprovalDecisionBody) {
+    if (previewBusy) return;
+    if (!agentPreview || !studioSessionId || !agentPreview.waitId) {
+      setAgentPreview(null);
+      throw new Error("该提议已失效，请让 Agent 重新发起。");
+    }
+    setPreviewBusy(true);
+    try {
+      const result = await studioAgentApi.deliverApproval(studioSessionId, agentPreview.waitId, body);
+      setAgentPreview(null);
+      const approvedCount = body.decision === "approve" ? body.items?.filter((item) => item.selected).length ?? 0 : 0;
+      const submittedBatch = body.decision === "approve" && Boolean(result.batchId);
+      setAgentMessages((current) => [...current, {
+        id: `agent_message_${Date.now()}_batch`,
+        role: "assistant",
+        text: submittedBatch
+          ? `已提交 ${approvedCount} 项生成，制作看板可查看进度。`
+          : body.decision === "reject" ? "已拒绝本批生成，Agent 继续执行。" : "已批准。",
+      }]);
+      setBanner(submittedBatch ? "生成批已提交，制作看板可查看进度。" : body.decision === "reject" ? "已拒绝生成批。" : "已批准。");
+      startRunStream(result.run.id, result.streamUrl);
+    } catch (error) {
+      setBanner("批准投递失败：" + (error instanceof Error ? error.message : "请重试"));
+      throw error;
+    } finally {
+      setPreviewBusy(false);
+    }
+  }
+
   /** 拒绝：不碰画布，只把决策投递进 wait；备注随决议回传，Agent 续跑后会读到「已拒绝 + 原因」。 */
   async function rejectAgentPreview(note?: string) {
     if (!agentPreview || previewBusy) return;
@@ -293,5 +326,5 @@ export function useAgentPreview({
     });
   }
 
-  return { applyAgentPreview, rejectAgentPreview, undoAgentOperation, restoreAgentMessage, approveOpsForSession, disableAutoApprove: () => setPermissionMode("request_approval") };
+  return { applyAgentPreview, rejectAgentPreview, submitBatchApproval, undoAgentOperation, restoreAgentMessage, approveOpsForSession, disableAutoApprove: () => setPermissionMode("request_approval") };
 }

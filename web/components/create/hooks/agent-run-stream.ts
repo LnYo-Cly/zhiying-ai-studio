@@ -1,7 +1,7 @@
 // Run SSE 订阅与终态收口：从 use-agent-session 抽出以控行数。
 
 import { getAccessToken, ensureSession } from "@/lib/auth/auth-client";
-import { applyRunStreamEvent, initialRunStreamState, isTerminalRunEvent, type RunStreamState } from "@/lib/zhiying/studio-agent/run-stream-reducer";
+import { applyRunStreamEvent, initialRunStreamState, isTerminalRunEvent, type AgentBatchHint, type RunStreamState } from "@/lib/zhiying/studio-agent/run-stream-reducer";
 import { subscribeRunEvents, type SseSubscription } from "@/lib/zhiying/studio-agent/sse-client";
 import { previewFromApproval, type AgentMessage, type AgentOperationPreview } from "@/lib/zhiying/agent-operation-model";
 import { textFromParts, type AgentLiveRun } from "@/components/agent/agent-panel-types";
@@ -18,6 +18,8 @@ type StreamDeps = {
   setPendingAskUser: (value: AskUserPending | null) => void;
   setPendingAsync: (value: AgentPendingAsync | null) => void;
   setBanner: (value: string) => void;
+  /** Y7-PR3：batch.submitted / batch.completed 只做看板轮询启停与生命周期提示。 */
+  setBatchHint?: (value: AgentBatchHint | null) => void;
 };
 
 export function createRunStreamController(deps: StreamDeps) {
@@ -113,6 +115,9 @@ export function createRunStreamController(deps: StreamDeps) {
         const next = applyRunStreamEvent(deps.liveStateRef.current, event);
         deps.liveStateRef.current = next;
         deps.setLiveRun({ runId, state: next, reconnectingAttempt: 0 });
+        if (event.type === "batch.submitted" || event.type === "batch.completed") {
+          if (next.batchHint) deps.setBatchHint?.(next.batchHint);
+        }
         if (event.type === "approval.requested" || event.type === "run.waiting_approval") { handleWaitingApproval(runId, next); return; }
         if (event.type === "ask_user.requested" || event.type === "run.waiting_user") { handleWaitingUser(runId, next); return; }
         if (event.type === "run.waiting_async") { handleWaitingAsync(runId, next); return; }

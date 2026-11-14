@@ -6,6 +6,8 @@ import { AgentChatBody } from "./agent-chat-body";
 import { AgentDirectorBar } from "./agent-director-bar";
 import { AgentPanelComposer } from "./agent-panel-composer";
 import { AgentQueuedMessages } from "./agent-queued-messages";
+import { BatchProductionBoard } from "./batch-production-board";
+import { useAgentBatch } from "./use-agent-batch";
 import type { AgentComposerHandle } from "./use-agent-composer-editor";
 import { attachmentToken, mentionToken, pendingUploadToken } from "./agent-composer-tokens";
 import { AgentPanelHeader, type AgentPanelStatus } from "./agent-panel-header";
@@ -19,6 +21,7 @@ export type { AgentMentionItem } from "./agent-panel-types";
 export function AgentPanel({
   messages, liveRun, preview, pendingAskUser, pendingAsync, onAskUserAnswer, busy, canUndo, onSubmit, onUseSkill, sessionSkills, onRemoveSkill, attachableNode, selectedSessionId, sessionTitle, onRenameSession, onClose, onApply, onCancel, onApproveSession, permissionMode, onDisableAutoApprove, onNewSession, onUndo, contextTitle, focusToken, mentionItems = [], presetMentions, onInputEscape, sessions, onSelectSession, onArchiveSession, onRestoreSession, models = [], currentModel, onSwitchModel, onRetryLast, onCancelRun, onRestoreMessage, prefill, projectId,
   onSelectSkill, onPermissionModeChange, planStrip, queuedMessages = [], onRemoveQueued, queuePaused = false, onResumeQueue,
+  onSubmitBatch, batchHint,
 }: AgentPanelProps) {
   // 宿主提供排队能力时，运行中仍可提交（问卷待答除外：答卷本身就是下一步输入）。
   const queueable = Boolean(onRemoveQueued) && !pendingAskUser;
@@ -38,6 +41,8 @@ export function AgentPanel({
   const lastAssistantTokens = useMemo(() => [...messages].reverse().find((message) => message.role === "assistant")?.tokenInput ?? null, [messages]);
   // 会话累计用量：单源取自已加载消息（与 /usage 接口同一批 agent_message 行），不额外发请求。
   const sessionUsage = useMemo(() => sumAgentUsage(messages), [messages]);
+  // Y7-PR3 制作看板：会话级数据源（2 秒轮询，终态即停）；SSE 只提示生命周期。
+  const batch = useAgentBatch({ sessionId: selectedSessionId, pendingAsync, hint: batchHint });
 
   useEffect(() => { if (focusToken) composerRef.current?.focus(); }, [focusToken]);
 
@@ -154,10 +159,18 @@ export function AgentPanel({
     {tab === "history" ? (
       <div className="min-h-0 flex-1 overflow-y-auto"><AgentSessionList sessions={sessions ?? []} selectedSessionId={selectedSessionId} onSelectSession={selectSession} onArchiveSession={onArchiveSession} onRestoreSession={onRestoreSession} /></div>
     ) : (
-      <AgentChatBody messages={messages} liveRun={liveRun} preview={preview} pendingAskUser={pendingAskUser} pendingAsync={pendingAsync} onAskUserAnswer={onAskUserAnswer} onSubmit={onSubmit} onUseSkill={onUseSkill} onApply={onApply} onCancel={onCancel} onApproveSession={onApproveSession} onRetryLast={onRetryLast} onCancelRun={onCancelRun} onRestoreMessage={onRestoreMessage} />
+      <AgentChatBody messages={messages} liveRun={liveRun} preview={preview} pendingAskUser={pendingAskUser} pendingAsync={pendingAsync} onAskUserAnswer={onAskUserAnswer} onSubmit={onSubmit} onUseSkill={onUseSkill} onApply={onApply} onCancel={onCancel} onApproveSession={onApproveSession} onRetryLast={onRetryLast} onCancelRun={onCancelRun} onRestoreMessage={onRestoreMessage} sessionId={selectedSessionId} onSubmitBatch={onSubmitBatch} />
     )}
     {planStrip}
     {onRemoveQueued ? <AgentQueuedMessages items={queuedMessages} paused={queuePaused} onRemove={onRemoveQueued} onResume={onResumeQueue} /> : null}
+    {tab === "chat" ? (
+      <BatchProductionBoard
+        detail={batch.detail}
+        error={batch.error}
+        onCancel={() => void batch.cancel()}
+        onRetry={(index) => void batch.retry(index)}
+      />
+    ) : null}
     <AgentPanelComposer
       queueable={queueable}
       composerRef={composerRef}

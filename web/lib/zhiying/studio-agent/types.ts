@@ -176,6 +176,10 @@ export type ApprovalDecisionResult = {
   streamUrl: string;
   /** Present when an approved request_generation created a task. */
   taskId?: string;
+  /** Y7-PR3：批批准后返回（GenerationBatchCase.Outcome.deliveryExtras）。 */
+  batchId?: string;
+  taskIds?: string[];
+  approvedIndexes?: number[];
 };
 
 /** `content` of an assistant message. Everything past `text` is optional and runtime-dependent. */
@@ -194,6 +198,84 @@ export type AgentRun = {
   errorMessage?: string | null;
   startedAt: string;
   finishedAt?: string | null;
+};
+
+/**
+ * Y7-PR3 G11：审批时逐项改模型/规格的窄字段（后端 ApprovalItemRequestDTO）。
+ * prompt / referenceAssetIds / 目标节点由 host 持有，客户端回传一律被忽略。
+ * index 是 wait.arguments.items 的数组下标，后端按它把编辑合并回原项。
+ */
+export type BatchApprovalItemEdit = {
+  index: number;
+  selected: boolean;
+  modelId: string;
+  spec: Record<string, unknown>;
+};
+
+/** 审批决议体（ApprovalDecisionRequestDTO 的前端可用子集）。 */
+export type BatchApprovalDecisionBody = {
+  decision: "approve" | "reject";
+  note?: string;
+  quoteId?: string;
+  items?: BatchApprovalItemEdit[];
+};
+
+/** POST .../approvals/{waitId}/quote 响应（GenerationBatchCase.quote）。 */
+export type BatchQuoteItem = {
+  index: number;
+  selected: boolean;
+  modelId?: string | null;
+  spec?: Record<string, unknown> | null;
+  count?: number | null;
+  estimatedCredits: number;
+};
+
+export type BatchQuote = {
+  ok: boolean;
+  waitId: string;
+  quoteId: string;
+  /** 服务端 5 分钟 TTL；过期只提示重新报价，批准时服务端仍会重算。 */
+  expiresAt: string;
+  items: BatchQuoteItem[];
+  totalCredits: number;
+  balance: number;
+  warnings: string[];
+};
+
+/** 批状态机（设计 §3.3；GenerationBatchSummary.status 同词表）。 */
+export type GenerationBatchStatus = "queued" | "running" | "succeeded" | "partial" | "failed" | "cancelled";
+
+export type GenerationBatchItemStatus =
+  | "pending" | "queued" | "submitted" | "running"
+  | "succeeded" | "failed" | "cancelled" | "not_selected";
+
+/** GET /api/v1/generation-batches/{batchId} 的逐项视图（GenerationBatchControl.view）。 */
+export type GenerationBatchItemView = {
+  index: number;
+  selected: boolean;
+  status: GenerationBatchItemStatus;
+  taskId?: string | null;
+  reused?: boolean;
+  modelId?: string | null;
+  spec?: Record<string, unknown> | null;
+  task?: {
+    taskId: string;
+    status: string;
+    assetIds: string[];
+    error?: { code: string; message: string; retryable?: boolean };
+  };
+};
+
+export type GenerationBatchDetail = {
+  batchId: string;
+  status: GenerationBatchStatus;
+  approvalWaitId: string;
+  itemCount: number;
+  selectedCount: number;
+  totalCredits: number;
+  createdAt: string;
+  updatedAt: string;
+  items: GenerationBatchItemView[];
 };
 
 export type ModelCatalogItem = {
