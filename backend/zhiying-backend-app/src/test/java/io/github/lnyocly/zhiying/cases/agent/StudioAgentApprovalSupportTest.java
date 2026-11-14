@@ -508,6 +508,11 @@ class StudioAgentApprovalSupportTest {
         }
 
         @Override
+        public int claimStaleRedrive(String id, String userId, long redriveAtEpochMs, long staleBeforeEpochMs) {
+            return 1;
+        }
+
+        @Override
         public List<AgentRunEntity> listByStatus(String status, int offset, int limit) {
             return rows.values().stream()
                     .filter(r -> status.equals(r.getStatus()))

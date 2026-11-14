@@ -38,12 +38,16 @@ class StudioAgentAsyncSupportTest {
     private final AtomicReference<String> waitStatus = new AtomicReference<>("OPEN");
     private final AtomicReference<Map<String, Object>> execInfo = new AtomicReference<>();
     private final AtomicReference<String> reconciledTo = new AtomicReference<>();
+    private final AtomicReference<Map<String, Object>> openAsyncWait = new AtomicReference<>(asyncWait);
+    private final AtomicReference<List<Map<String, Object>>> pendingApprovals =
+            new AtomicReference<>(List.of());
 
     private final AgentRuntimePort gateway = (AgentRuntimePort) Proxy.newProxyInstance(
             getClass().getClassLoader(), new Class<?>[] { AgentRuntimePort.class },
             (proxy, method, args) -> switch (method.getName()) {
                 case "findAsyncWaitByOperationId" -> "gen_42".equals(args[0]) ? asyncWait : null;
-                case "findOpenAsyncWait" -> "ses_1".equals(args[0]) ? asyncWait : null;
+                case "findOpenAsyncWait" -> "ses_1".equals(args[0]) ? openAsyncWait.get() : null;
+                case "listPendingApprovals" -> "ses_1".equals(args[0]) ? pendingApprovals.get() : List.of();
                 case "waitStatus" -> waitStatus.get();
                 case "latestExecutionInfo" -> execInfo.get();
                 case "reconcileExecution" -> { reconciledTo.set(String.valueOf(args[2])); yield null; }
@@ -173,19 +177,91 @@ class StudioAgentAsyncSupportTest {
     @Test
     void sweepRedrivesReadyExecution() {
         sessions.session = session();
-        AgentRunEntity stale = new AgentRunEntity();
-        stale.setId("run_resume");
-        stale.setSessionId("ses_1");
-        stale.setUserId("u_1");
-        stale.setStatus("queued");
-        stale.setTriggerKind("resume_async");
-        stale.setStartedAt(Instant.now().minusSeconds(600));
-        runs.rows.put(stale.getId(), stale);
+        AgentRunEntity stale = staleRun("run_resume", "resume_async");
         execInfo.set(Map.of("executionId", "exe_1", "status", "READY"));
 
         assertEquals(1, support().sweepStaleRuns());
         assertEquals(1, submitted.size());
         assertNull(reconciledTo.get());
+    }
+
+    /** Y7-PR0: an approval resume stranded queued after the decision commit is re-driven. */
+    @Test
+    void sweepReDrivesStaleResumeApproval() {
+        sessions.session = session();
+        AgentRunEntity stale = staleRun("run_approval", "resume_approval");
+        execInfo.set(Map.of("executionId", "exe_1", "status", "READY"));
+
+        assertEquals(1, support().sweepStaleRuns());
+        assertEquals(1, submitted.size(), "the stranded approval resume is submitted to the turn executor");
+
+        assertEquals(0, support().sweepStaleRuns(), "a second sweep must not re-drive the same run");
+        assertEquals(1, submitted.size(), "re-drive happens exactly once");
+    }
+
+    @Test
+    void sweepReconcilesUnknownResumeApprovalAndFailsRun() {
+        sessions.session = session();
+        AgentRunEntity stale = staleRun("run_approval", "resume_approval");
+        execInfo.set(Map.of("executionId", "exe_1", "status", "UNKNOWN"));
+
+        assertEquals(1, support().sweepStaleRuns());
+        assertEquals("FAILED", reconciledTo.get());
+        assertEquals("failed", stale.getStatus());
+        assertEquals("AGENT_LOOP_ERROR", stale.getErrorCode());
+        assertEquals(0, support().sweepStaleRuns(), "a terminal run is not processed twice");
+        assertEquals(0, submitted.size());
+    }
+
+    @Test
+    void sweepClosesTerminalResumeApprovalOnce() {
+        sessions.session = session();
+        AgentRunEntity stale = staleRun("run_approval", "resume_approval");
+        execInfo.set(Map.of("executionId", "exe_1", "status", "SUCCEEDED", "outputText", "done"));
+
+        assertEquals(1, support().sweepStaleRuns());
+        assertEquals("succeeded", stale.getStatus());
+        assertEquals(0, support().sweepStaleRuns());
+        assertEquals(0, submitted.size());
+    }
+
+    @Test
+    void sweepReparksWaitingResumeApprovalOnAsyncWait() {
+        sessions.session = session();
+        AgentRunEntity stale = staleRun("run_approval", "resume_approval");
+        execInfo.set(Map.of("executionId", "exe_1", "status", "WAITING"));
+
+        assertEquals(1, support().sweepStaleRuns());
+        assertEquals("waiting_async", stale.getStatus());
+        assertEquals(0, support().sweepStaleRuns(), "a re-parked run is no longer a stale resumable");
+    }
+
+    @Test
+    void sweepReparksWaitingResumeApprovalOnApprovalWait() {
+        sessions.session = session();
+        AgentRunEntity stale = staleRun("run_approval", "resume_approval");
+        execInfo.set(Map.of("executionId", "exe_1", "status", "WAITING"));
+        openAsyncWait.set(null);
+        pendingApprovals.set(List.of(Map.of(
+                "waitId", "w_appr", "toolName", "request_generation", "callId", "call_1")));
+
+        assertEquals(1, support().sweepStaleRuns());
+        assertEquals("waiting_approval", stale.getStatus());
+        assertTrue(stale.getResultJson().contains("\"waitId\":\"w_appr\""));
+        assertEquals(0, support().sweepStaleRuns());
+    }
+
+    private AgentRunEntity staleRun(String id, String triggerKind) {
+        AgentRunEntity stale = new AgentRunEntity();
+        stale.setId(id);
+        stale.setSessionId("ses_1");
+        stale.setUserId("u_1");
+        stale.setStatus("queued");
+        stale.setTriggerKind(triggerKind);
+        stale.setResultJson("{}");
+        stale.setStartedAt(Instant.now().minusSeconds(600));
+        runs.rows.put(stale.getId(), stale);
+        return stale;
     }
 
     private static AgentSessionEntity session() {
@@ -200,6 +276,7 @@ class StudioAgentAsyncSupportTest {
 
     private static final class FakeRuns implements AgentRunRepository {
         final Map<String, AgentRunEntity> rows = new LinkedHashMap<>();
+        final Map<String, Long> redriveAt = new LinkedHashMap<>();
 
         @Override
         public int insert(AgentRunEntity entity) {
@@ -281,6 +358,21 @@ class StudioAgentAsyncSupportTest {
                             && List.of("queued", "running").contains(r.getStatus())
                             && r.getStartedAt().isBefore(before))
                     .limit(limit).toList();
+        }
+
+        @Override
+        public int claimStaleRedrive(String id, String userId, long redriveAtEpochMs, long staleBeforeEpochMs) {
+            AgentRunEntity row = rows.get(id);
+            if (row == null || !List.of("queued", "running").contains(row.getStatus())) {
+                return 0;
+            }
+            Long last = redriveAt.get(id);
+            if (last != null && last >= staleBeforeEpochMs) {
+                return 0;
+            }
+            redriveAt.put(id, redriveAtEpochMs);
+            row.setStatus("running");
+            return 1;
         }
 
         @Override
