@@ -193,32 +193,19 @@
   "type" : "function",
   "function" : {
     "name" : "request_generation",
-    "description" : "Request an image/video generation task intent. Host validates credits and adapters; may require confirmation.",
+    "description" : "Request one image/video generation batch (1-8 items, up to 16 outputs). The host validates models, BYOK credentials, spec capabilities, references and credits; may require per-item confirmation.",
     "parameters" : {
       "type" : "object",
       "properties" : {
-        "aspectRatio" : {
-          "description" : "Optional aspect ratio e.g. 9:16",
-          "type" : "string"
-        },
-        "episodeIndex" : {
-          "description" : "Optional episode index (int>=1): pass through when this generation belongs to an episode so admin can group it; omit otherwise",
-          "type" : "integer"
-        },
-        "modality" : {
-          "description" : "image or video",
-          "type" : "string"
-        },
-        "modelId" : {
-          "description" : "Catalog model id such as agnes-video-2.5-flash or agnes-image-2.5-flash",
-          "type" : "string"
-        },
-        "prompt" : {
-          "description" : "Generation prompt",
-          "type" : "string"
+        "items" : {
+          "description" : "Array of 1-8 generation items. Each item: {modality:image|video, modelId:catalog id, prompt:string, spec:{aspectRatio?,durationSeconds?,resolution?,quality?,generateAudio?,count:1..4}, referenceAssetIds?:string[], episodeIndex?:int>=1}. At most 16 outputs per call (sum of spec.count). The server validates these limits; one item is a normal single generation.",
+          "items" : {
+            "type" : "object"
+          },
+          "type" : "array"
         }
       },
-      "required" : [ "modality", "modelId", "prompt" ]
+      "required" : [ "items" ]
     }
   }
 }, {

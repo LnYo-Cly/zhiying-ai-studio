@@ -107,7 +107,7 @@ public class GenerationBilling {
      * 与 Studio 审批同一判据：条目已常驻（全部 enabled 路由平台 ⊆ 已配置凭据）但
      * 凭据未就绪（启用集未全覆盖）时拒绝创建，避免「我的模型」静默回落平台计费。
      */
-    private void requireServingCredentialReady(String userId, String modelId) {
+    public void requireServingCredentialReady(String userId, String modelId) {
         if (userCredentials == null || modelId == null || modelId.isBlank()) {
             return;
         }
@@ -124,7 +124,7 @@ public class GenerationBilling {
     }
 
     /** 平台计费价：就绪 user 域模型计 0；目录行缺失/无 creditCost 按 1（宁多收不泄漏）。 */
-    private int platformCreditCost(String userId, String modelId) {
+    public int platformCreditCost(String userId, String modelId) {
         Map<String, Object> model = modelCatalog == null || modelId == null || modelId.isBlank()
                 ? null : modelCatalog.findById(modelId);
         if (model == null) {

@@ -51,7 +51,6 @@ import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
-
 @Service
 public class StudioAgentCaseImpl implements IStudioAgentCase {
 
@@ -104,7 +103,8 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
             AgentSendRateLimitPort sendRateLimit,
             StorageService storage,
             AssetRepository assets,
-            io.github.lnyocly.zhiying.domain.agent.adapter.port.AgentProjectMemoryExtractionPort projectMemory
+            io.github.lnyocly.zhiying.domain.agent.adapter.port.AgentProjectMemoryExtractionPort projectMemory,
+            io.github.lnyocly.zhiying.cases.generation.batch.GenerationBatchCase batchCase
     ) {
         this.currentUser = currentUser;
         this.sendAdmission = new StudioAgentSendAdmission(sendRateLimit, currentUser,
@@ -128,7 +128,7 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
                 new AgentAttachmentContext(storage, assets, modelCatalog), projectMemory);
         this.approvals = new StudioAgentApprovalSupport(messages, runs, resolutions, reactGateway,
                 generationTaskService, creditService, modelCatalog, userCredentials, skillSelection, payloads,
-                this.turnRunner, this::submitTurn);
+                this.turnRunner, this::submitTurn, batchCase);
         this.asyncOps = new StudioAgentAsyncSupport(sessions, runs, reactGateway, modelCatalog,
                 payloads, this.turnRunner, this::submitTurn);
     }
@@ -149,14 +149,12 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
     ) {
         this(currentUser, sessions, messages, runs, asks, modelCatalog, null, dialTone, reactGateway,
                 generationTaskService, creditService, subscriptionService, null, null, null, objectMapper, null,
-                null, null, null);
+                null, null, null, null);
     }
-
     @PreDestroy
     void shutdown() {
         turnExecutor.shutdownNow();
     }
-
     public List<ModelCatalogItemResponseDTO> listModels(String modality) {
         List<Map<String, Object>> rows = modelCatalog.listEnabled(modality);
         String userId = currentUser.userId();
@@ -166,9 +164,6 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
         Map<String, Set<String>> routePlatforms = modelCatalog.enabledRoutePlatformCodes();
         return rows.stream().map(row -> payloads.toModel(markByok(row, routePlatforms, configured, covered))).toList();
     }
-
-
-
     /** 用户已配置 BYOK 凭据的平台集（含停用行，常驻判据）。 */
     private Set<String> byokConfiguredPlatforms(String userId) {
         return userCredentials == null ? Set.of() : userCredentials.configuredPlatformCodes(userId);
@@ -498,6 +493,12 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
     public Map<String, Object> deliverApproval(String sessionId, String waitId,
                                                ApprovalDecisionRequestDTO request) {
         return approvals.deliverApproval(requireOwnedSession(sessionId), waitId, request);
+    }
+
+    @Override
+    public Map<String, Object> quoteApproval(String sessionId, String waitId,
+                                             io.github.lnyocly.zhiying.api.agent.dto.ApprovalQuoteRequestDTO request) {
+        return approvals.quoteApproval(requireOwnedSession(sessionId), waitId, request);
     }
 
     /**

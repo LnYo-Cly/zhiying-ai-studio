@@ -7,6 +7,11 @@ import io.github.lnyocly.zhiying.api.generation.dto.GenerationTaskResponseDTO;
 import io.github.lnyocly.zhiying.cases.billing.CreditCaseImpl;
 import io.github.lnyocly.zhiying.cases.generation.GenerationBilling;
 import io.github.lnyocly.zhiying.cases.generation.GenerationCreation;
+import io.github.lnyocly.zhiying.cases.generation.batch.GenerationBatchCase;
+import io.github.lnyocly.zhiying.cases.generation.batch.GenerationBatchPreflight;
+import io.github.lnyocly.zhiying.domain.generation.adapter.repository.GenerationBatchRepository;
+import io.github.lnyocly.zhiying.domain.generation.model.entity.GenerationBatchEntity;
+import io.github.lnyocly.zhiying.domain.generation.model.entity.GenerationBatchItemEntity;
 import io.github.lnyocly.zhiying.cases.generation.GenerationTaskCaseImpl;
 import io.github.lnyocly.zhiying.cases.generation.GenerationTerminalEffects;
 import io.github.lnyocly.zhiying.domain.agent.adapter.port.AgentRuntimePort;
@@ -58,6 +63,11 @@ class StudioAgentApprovalSupportTest {
     private final List<Runnable> submitted = new ArrayList<>();
     private static final String GEN_ARGS =
             "{\"modality\":\"video\",\"modelId\":\"video-model\",\"prompt\":\"转身镜头\",\"aspectRatio\":\"9:16\"}";
+    private static final String BATCH_ARGS =
+            "{\"items\":[{\"modality\":\"video\",\"modelId\":\"video-model\",\"prompt\":\"镜头1\","
+                    + "\"spec\":{\"aspectRatio\":\"9:16\",\"count\":1}},"
+                    + "{\"modality\":\"video\",\"modelId\":\"video-model\",\"prompt\":\"镜头2\","
+                    + "\"spec\":{\"aspectRatio\":\"9:16\",\"count\":1}}]}";
 
     private final Map<String, Object> approvalWait = Map.of(
             "waitId", "w_1", "executionId", "exe_1", "sessionId", "ses_1",
@@ -69,7 +79,13 @@ class StudioAgentApprovalSupportTest {
             "toolName", "request_generation", "callId", "call_2",
             "arguments", GEN_ARGS, "createdAtEpochMs", 1_700_000_000_000L);
 
-    private final Map<String, Map<String, Object>> waitsById = Map.of("w_1", approvalWait, "w_gen", generationWait);
+    private final Map<String, Object> batchWait = Map.of(
+            "waitId", "w_batch", "executionId", "exe_3", "sessionId", "ses_1",
+            "toolName", "request_generation", "callId", "call_3",
+            "arguments", BATCH_ARGS, "createdAtEpochMs", 1_700_000_000_000L);
+
+    private final Map<String, Map<String, Object>> waitsById =
+            Map.of("w_1", approvalWait, "w_gen", generationWait, "w_batch", batchWait);
 
     private final AgentRuntimePort gateway = (AgentRuntimePort) Proxy.newProxyInstance(
             getClass().getClassLoader(), new Class<?>[] { AgentRuntimePort.class },
@@ -294,6 +310,82 @@ class StudioAgentApprovalSupportTest {
     }
 
     /**
+     * Y7-PR1: a generation approval with items[] creates one batch + N tasks in the
+     * same decision, records batch/effective/overrides in the resolution, and a
+     * repeated POST replays instead of creating a second batch.
+     */
+    @Test
+    void batchApprovalRecordsAuditAndReplaysWithoutASecondBatch() {
+        AgentRunEntity parked = new AgentRunEntity();
+        parked.setId("run_batch_parked");
+        parked.setSessionId("ses_1");
+        parked.setUserId("u_1");
+        parked.setStatus("waiting_approval");
+        parked.setTriggerKind("user_message");
+        parked.setResultJson("{\"waitId\":\"w_batch\"}");
+        parked.setStartedAt(Instant.now().minusSeconds(60));
+        runs.rows.put(parked.getId(), parked);
+
+        RecordingAccounts accounts = new RecordingAccounts(1000);
+        RecordingLedger ledger = new RecordingLedger();
+        CreditCaseImpl credits = new CreditCaseImpl(accounts, ledger);
+        List<String> enqueued = new ArrayList<>();
+        FakeBatches batches = new FakeBatches();
+        RecordingTurnRunner turnRunner = new RecordingTurnRunner();
+        GenerationTaskCaseImpl generationTasks = realGenerationTasks(credits, ledger, enqueued);
+        GeneratorBatchCaseSupport support = new GeneratorBatchCaseSupport(generationTasks, credits, batches,
+                turnRunner, ledger, accounts, enqueued);
+
+        Map<String, Object> first = support.deliverApproval(session(), "w_batch",
+                new ApprovalDecisionRequestDTO("approve", null, null, null, null, null));
+        Map<String, Object> replay = support.deliverApproval(session(), "w_batch",
+                new ApprovalDecisionRequestDTO("approve", null, null, null, null, null));
+
+        assertEquals(Boolean.TRUE, replay.get("idempotent"));
+        assertNotNull(first.get("batchId"));
+        assertEquals(1, batches.byWait.size(), "one approval wait owns exactly one batch");
+        assertEquals(2, batches.byWait.get("w_batch").items.size());
+        AgentApprovalResolutionEntity row = resolutions.rows.get("w_batch");
+        assertNotNull(row);
+        assertEquals(first.get("batchId"), row.getBatchId());
+        assertNotNull(row.getEffectiveArgumentsJson());
+        assertEquals(2, enqueued.size(), "replay does not re-enqueue the batch");
+    }
+
+    /** Small adapter so the batch test can reuse the existing fake run/resolution wiring. */
+    private final class GeneratorBatchCaseSupport {
+        private final StudioAgentApprovalSupport support;
+
+        GeneratorBatchCaseSupport(GenerationTaskCaseImpl generationTasks, CreditCaseImpl credits,
+                                  FakeBatches batches, RecordingTurnRunner turnRunner,
+                                  RecordingLedger ledger, RecordingAccounts accounts, List<String> enqueued) {
+            GenerationBilling billing = new GenerationBilling(credits, ledger, approvalCatalog(), null);
+            GenerationBatchPreflight preflight = new GenerationBatchPreflight(
+                    new ObjectMapper().findAndRegisterModules(), approvalCatalog(), null, null, null,
+                    billing, credits);
+            GenerationBatchCase batchCase = new GenerationBatchCase(generationTasks, batches, preflight,
+                    taskQueue(enqueued), new ObjectMapper().findAndRegisterModules());
+            support = new StudioAgentApprovalSupport(fakeMessages(), runs, resolutions, gateway,
+                    generationTasks, credits, approvalCatalog(), null, null,
+                    new StudioAgentPayloadMapper(new ObjectMapper()), turnRunner, Runnable::run, batchCase);
+        }
+
+        Map<String, Object> deliverApproval(AgentSessionEntity session, String waitId,
+                                            ApprovalDecisionRequestDTO request) {
+            return support.deliverApproval(session, waitId, request);
+        }
+    }
+
+    private static io.github.lnyocly.zhiying.domain.generation.adapter.port.GenerationJobQueue taskQueue(
+            List<String> enqueued) {
+        return new io.github.lnyocly.zhiying.domain.generation.adapter.port.GenerationJobQueue() {
+            public void enqueue(String taskId) { enqueued.add(taskId); }
+            public String take(java.time.Duration timeout) { return null; }
+            public boolean claim(String taskId, java.time.Duration ttl) { return true; }
+        };
+    }
+
+    /**
      * W4c 配额归属：批准生成走集中创建路径——真实 GenerationTaskCaseImpl 在落行/入队前
      * 写恰一条 gen_freeze+taskId；审批层自身不再冻结，账本里该冻结恰出现一次。
      */
@@ -324,7 +416,8 @@ class StudioAgentApprovalSupportTest {
 
     /** 审批路径专用目录：session 模型免计费（chatCost=0），video-model 列于 enabled 且价 5。 */
     private static ModelCatalogRepository approvalCatalog() {
-        Map<String, Object> videoRow = Map.of("id", "video-model", "modality", "video", "creditCost", 5);
+        Map<String, Object> videoRow = Map.of("id", "video-model", "modality", "video",
+                "enabled", true, "creditCost", 5);
         return (ModelCatalogRepository) Proxy.newProxyInstance(
                 StudioAgentApprovalSupportTest.class.getClassLoader(),
                 new Class<?>[] { ModelCatalogRepository.class },
@@ -522,6 +615,44 @@ class StudioAgentApprovalSupportTest {
         @Override
         public long countByStatus(String status) {
             return rows.values().stream().filter(r -> status.equals(r.getStatus())).count();
+        }
+    }
+
+    private static final class FakeBatches implements GenerationBatchRepository {
+        final Map<String, Batch> byWait = new LinkedHashMap<>();
+
+        public int insertBatch(GenerationBatchEntity batch) {
+            if (byWait.containsKey(batch.getApprovalWaitId())) return 0;
+            Batch saved = new Batch();
+            saved.entity = batch;
+            byWait.put(batch.getApprovalWaitId(), saved);
+            return 1;
+        }
+
+        public GenerationBatchEntity findByApprovalWaitId(String approvalWaitId) {
+            Batch batch = byWait.get(approvalWaitId);
+            return batch == null ? null : batch.entity;
+        }
+
+        public int insertItem(GenerationBatchItemEntity item) {
+            byWait.values().stream().filter(b -> b.entity.getBatchId().equals(item.getBatchId()))
+                    .findFirst().orElseThrow().items.add(item);
+            return 1;
+        }
+
+        public List<GenerationBatchItemEntity> listItems(String batchId) {
+            return byWait.values().stream().filter(b -> b.entity.getBatchId().equals(batchId))
+                    .findFirst().map(b -> List.copyOf(b.items)).orElse(List.of());
+        }
+
+        public int updateItemTask(String batchId, int itemIndex, String taskId, String effectiveRequestJson,
+                                  String overridesJson, String status, Instant updatedAt) {
+            return 1;
+        }
+
+        private static final class Batch {
+            GenerationBatchEntity entity;
+            final List<GenerationBatchItemEntity> items = new ArrayList<>();
         }
     }
 

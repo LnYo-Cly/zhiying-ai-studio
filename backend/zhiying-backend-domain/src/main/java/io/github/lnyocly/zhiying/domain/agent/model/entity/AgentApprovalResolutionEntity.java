@@ -20,6 +20,11 @@ public class AgentApprovalResolutionEntity {
     private String toolName;
     private String callId;
     private String argumentsJson;
+    /** G11: per-item parameters the user actually approved (model/spec/count). */
+    private String effectiveArgumentsJson;
+    /** G11: compact [{index,fields,from,to}] diff; null when nothing was overridden. */
+    private String overridesJson;
+    private String batchId;
     private String verdict;
     private String note;
     private String taskId;
@@ -48,6 +53,12 @@ public class AgentApprovalResolutionEntity {
     public void setCallId(String callId) { this.callId = callId; }
     public String getArgumentsJson() { return argumentsJson; }
     public void setArgumentsJson(String argumentsJson) { this.argumentsJson = argumentsJson; }
+    public String getEffectiveArgumentsJson() { return effectiveArgumentsJson; }
+    public void setEffectiveArgumentsJson(String value) { this.effectiveArgumentsJson = value; }
+    public String getOverridesJson() { return overridesJson; }
+    public void setOverridesJson(String overridesJson) { this.overridesJson = overridesJson; }
+    public String getBatchId() { return batchId; }
+    public void setBatchId(String batchId) { this.batchId = batchId; }
     public String getVerdict() { return verdict; }
     public void setVerdict(String verdict) { this.verdict = verdict; }
     public String getNote() { return note; }

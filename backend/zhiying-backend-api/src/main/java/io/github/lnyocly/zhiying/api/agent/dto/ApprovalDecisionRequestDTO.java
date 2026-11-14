@@ -1,5 +1,6 @@
 package io.github.lnyocly.zhiying.api.agent.dto;
 
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import java.util.List;
 import java.util.Map;
@@ -20,6 +21,13 @@ public record ApprovalDecisionRequestDTO(
         Map<String, Object> workspaceSnapshot,
         Integer opsApplied,
         Integer opsSkipped,
-        List<String> skippedKinds
+        List<String> skippedKinds,
+        String quoteId,
+        @Valid List<ApprovalItemRequestDTO> items
 ) {
+    /** Backward-compatible shape for pre-batch callers/tests. */
+    public ApprovalDecisionRequestDTO(String decision, String note, Map<String, Object> workspaceSnapshot,
+                                      Integer opsApplied, Integer opsSkipped, List<String> skippedKinds) {
+        this(decision, note, workspaceSnapshot, opsApplied, opsSkipped, skippedKinds, null, null);
+    }
 }
