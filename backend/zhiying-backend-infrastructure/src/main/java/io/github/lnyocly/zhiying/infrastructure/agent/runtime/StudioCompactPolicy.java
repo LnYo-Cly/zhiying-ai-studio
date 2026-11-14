@@ -115,6 +115,8 @@ final class StudioCompactPolicy implements CompactPolicy {
 
     private Long baselineTokens;
     private Long threshold;
+    /** 本回合摘要已失败一次：之后每步都不再触发，避免重复失败提示与重复摘要调用（策略一回合一实例）。 */
+    private boolean failedThisTurn;
 
     StudioCompactPolicy(AgentRuntimePort.ChatRequest request, Settings settings, RouteResolver routes,
                         AgentCompactionPort port, IModelCatalogDao catalog, IAgentMessageDao messages,
@@ -134,7 +136,7 @@ final class StudioCompactPolicy implements CompactPolicy {
     @Override
     public boolean shouldCompact(MemorySnapshot snapshot) {
         List<Object> items = snapshot == null ? null : snapshot.getItems();
-        if (items == null || items.isEmpty()) {
+        if (failedThisTurn || items == null || items.isEmpty()) {
             return false;
         }
         if (items.size() > settings.maxItems()) {
@@ -225,6 +227,7 @@ final class StudioCompactPolicy implements CompactPolicy {
 
     /** 失败：memory 原样返回、summary 为空；runtime 的 restore 因此是无操作。 */
     private CompactResult failed(MemorySnapshot snapshot, String reason) {
+        failedThisTurn = true;
         List<Object> items = snapshot.getItems() == null ? List.of() : snapshot.getItems();
         return CompactResult.builder()
                 .memory(MemorySnapshot.from(items, snapshot.getSummary()))
