@@ -162,6 +162,13 @@ public class StudioAgentController {
         return studioAgentService.deliverApproval(sessionId, waitId, request);
     }
 
+    @PostMapping("/agent/sessions/{sessionId}/approvals/{waitId}/quote")
+    public Map<String, Object> quoteApproval(@PathVariable String sessionId,
+                                             @PathVariable String waitId,
+                                             @Valid @RequestBody ApprovalQuoteRequestDTO request) {
+        return studioAgentService.quoteApproval(sessionId, waitId, request);
+    }
+
     @PostMapping("/agent/ask-user/{askUserId}/answer")
     public SendMessageResponseDTO answerAskUser(@PathVariable String askUserId, @RequestBody AskUserAnswerRequestDTO request) {
         return studioAgentService.answerAskUser(askUserId, request == null ? new AskUserAnswerRequestDTO(null, null, null) : request);

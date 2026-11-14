@@ -24,6 +24,7 @@ import io.github.lnyocly.zhiying.domain.agent.adapter.port.SerialTaskPort;
 import io.github.lnyocly.zhiying.domain.agent.adapter.port.SkillCatalogPort;
 import io.github.lnyocly.zhiying.domain.agent.adapter.port.WorkspaceDocumentPort;
 import io.github.lnyocly.zhiying.domain.billing.adapter.port.ProviderResolver;
+import io.github.lnyocly.zhiying.domain.generation.adapter.port.GenerationIntentPreflightPort;
 
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
@@ -56,6 +57,8 @@ final class StudioAgentFactory {
     private final StudioCompactionSupport compaction;
     /** Y3-PR3 项目记忆（memory_search 工具）；null in unit tests. */
     private final StudioProjectMemorySupport projectMemory;
+    /** Y7-PR1 request_generation preflight; null in unit tests without a DB. */
+    private GenerationIntentPreflightPort generationPreflight;
 
     StudioAgentFactory(StudioLlmProperties llmProperties, ProviderResolver providerResolver,
                        ObjectMapper objectMapper, AgentSkillResolver skillResolver,
@@ -95,6 +98,11 @@ final class StudioAgentFactory {
     /** Canvas read tools' document source; wired like {@link #serialTasks} before the first agent build. */
     void workspaceDocuments(WorkspaceDocumentPort port) {
         this.workspaceDocuments = port;
+    }
+
+    /** request_generation preflight is wired like the other optional host ports. */
+    void generationPreflight(GenerationIntentPreflightPort port) {
+        this.generationPreflight = port;
     }
 
     /**
@@ -277,7 +285,7 @@ final class StudioAgentFactory {
                 )
                 .toolRegistry(new StaticToolRegistry(HostStudioToolExecutor.allToolSpecs()))
                 .toolExecutor(new HostStudioToolExecutor(objectMapper, serialTasks, workspaceDocuments, skillCatalog,
-                        projectMemory == null ? null : projectMemory.search()) {
+                        projectMemory == null ? null : projectMemory.search(), generationPreflight) {
                     @Override
                     public String execute(io.github.lnyocly.ai4j.agent.tool.AgentToolCall call) throws Exception {
                         try {

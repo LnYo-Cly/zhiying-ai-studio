@@ -39,6 +39,7 @@ import io.github.lnyocly.zhiying.domain.agent.adapter.port.AgentRuntimePort;
 import io.github.lnyocly.zhiying.domain.agent.adapter.port.SerialTaskPort;
 import io.github.lnyocly.zhiying.domain.agent.adapter.port.WorkspaceDocumentPort;
 import io.github.lnyocly.zhiying.domain.agent.adapter.repository.AgentModelPreferenceRepository;
+import io.github.lnyocly.zhiying.domain.generation.adapter.port.GenerationIntentPreflightPort;
 import io.github.lnyocly.zhiying.infrastructure.agent.dao.IAgentTraceSpanDao;
 import io.github.lnyocly.zhiying.infrastructure.agent.dao.IModelCatalogDao;
 import io.github.lnyocly.zhiying.infrastructure.agent.llm.ModelProtocol;
@@ -106,7 +107,7 @@ public class StudioReactAgentGateway implements AgentRuntimePort, HarnessExecuti
 
     public StudioReactAgentGateway(DataSource dataSource, StudioLlmProperties llmProperties,
                                    ProviderResolver providerResolver, ObjectMapper objectMapper) {
-        this(dataSource, llmProperties, providerResolver, objectMapper, null, null, null, null, null, null);
+        this(dataSource, llmProperties, providerResolver, objectMapper, null, null, null, null, null, null, null);
     }
 
     @Autowired
@@ -115,7 +116,8 @@ public class StudioReactAgentGateway implements AgentRuntimePort, HarnessExecuti
                                    Ai4jSkillCatalogAdapter skillCatalog,
                                    IAgentTraceSpanDao traceSpanDao, IModelCatalogDao modelCatalogDao,
                                    AgentModelPreferenceRepository preferences, StudioCompactionSupport compaction,
-                                   StudioProjectMemorySupport projectMemory) {
+                                   StudioProjectMemorySupport projectMemory,
+                                   GenerationIntentPreflightPort generationPreflight) {
         this.dataSource = dataSource;
         this.llmProperties = llmProperties;
         this.providerResolver = providerResolver;
@@ -128,6 +130,7 @@ public class StudioReactAgentGateway implements AgentRuntimePort, HarnessExecuti
                 this.skillResolver, modelCatalogDao, preferences,
                 () -> this.sessionStore, () -> this.traceConfig,
                 () -> this.traceExporter, () -> this.captureSink, skillCatalog, compaction, projectMemory);
+        this.factory.generationPreflight(generationPreflight);
         // 抽取 route 与会话 route 同源（BYOK / 渠道 / yml 回退），不绕过 factory 的解析。
         if (projectMemory != null) {
             projectMemory.routes(this.factory::resolveRoute);

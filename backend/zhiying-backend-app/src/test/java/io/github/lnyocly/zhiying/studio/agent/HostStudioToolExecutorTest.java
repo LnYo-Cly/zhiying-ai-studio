@@ -222,6 +222,38 @@ class HostStudioToolExecutorTest {
         assertFalse(json.path("denial").path("retryable").asBoolean());
     }
 
+    /**
+     * G11: the user changed the model, so the grant's effective args differ from the
+     * model's original call. Matching by callId must still execute exactly once and
+     * never park a second approval card.
+     */
+    @Test
+    void changedModelGrantMatchesByCallIdAndDoesNotParkAgain() throws Exception {
+        HostStudioToolExecutor executor = new HostStudioToolExecutor(new ObjectMapper());
+        Map<String, Object> original = Map.of("modality", "video", "modelId", "seedance-2.0",
+                "prompt", "转身镜头", "aspectRatio", "9:16");
+        AgentTurnContext.set(new AgentTurnContext("u1", "ws1", "ses1", Map.of(),
+                new AgentTurnContext.ApprovalGrant("request_generation", original, true,
+                        Map.of("taskId", "gen_42"), "call_9", "{\"items\":[{\"modelId\":\"video-b\"}]}")));
+        String out = executor.execute(AgentToolCall.builder()
+                .name("request_generation").callId("call_9").arguments(GEN_ARGS).build());
+        assertTrue(out.contains("submitted"));
+        assertTrue(out.contains("gen_42"));
+    }
+
+    @Test
+    void differentCallIdDoesNotReuseTheGrant() {
+        HostStudioToolExecutor executor = new HostStudioToolExecutor(new ObjectMapper());
+        Map<String, Object> original = Map.of("modality", "video", "modelId", "seedance-2.0",
+                "prompt", "转身镜头", "aspectRatio", "9:16");
+        AgentTurnContext.set(new AgentTurnContext("u1", "ws1", "ses1", Map.of(),
+                new AgentTurnContext.ApprovalGrant("request_generation", original, true,
+                        Map.of("taskId", "gen_42"), "call_9", null)));
+        assertThrows(AgentApprovalRequiredException.class,
+                () -> executor.execute(AgentToolCall.builder()
+                        .name("request_generation").callId("call_other").arguments(GEN_ARGS).build()));
+    }
+
     /** Read-only sessions block generation before it reaches the user: policy_denied, not user_denied. */
     @Test
     void readOnlyGenerationIsPolicyDenied() throws Exception {

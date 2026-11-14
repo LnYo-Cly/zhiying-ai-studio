@@ -27,6 +27,7 @@ import java.security.MessageDigest;
 import java.time.Instant;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @Service
@@ -36,7 +37,7 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
      * Fallback when an agent intent carries no model id: the single enabled video model
      * post-V60. No legacy alias vocabulary — unknown ids are rejected by validation.
      */
-    private static final String DEFAULT_AGENT_VIDEO_MODEL = "agnes-video-2.5-flash";
+    static final String DEFAULT_AGENT_VIDEO_MODEL = "agnes-video-2.5-flash";
 
     private final GenerationTaskRepository repository;
     private final ObjectMapper objectMapper;
@@ -114,6 +115,12 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
     public synchronized GenerationCreation createWithReuse(GenerationRequestDTO request, String headerKey,
                                                            String ownerUserId,
                                                            GenerationChargeOwner chargeOwner) {
+        return createWithReuseInternal(request, headerKey, ownerUserId, chargeOwner, true);
+    }
+
+    private GenerationCreation createWithReuseInternal(GenerationRequestDTO request, String headerKey,
+                                                       String ownerUserId, GenerationChargeOwner chargeOwner,
+                                                       boolean enqueue) {
         if (!featureFlags.enabled(FeatureFlagCaseImpl.GENERATION_API)) {
             audit.record(null, "generation.create", request.projectId(), "denied");
             throw problem(HttpStatus.LOCKED, "generation_api_disabled", "生成 API 已临时关闭", false);
@@ -164,8 +171,11 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
             billing.refund(task.taskId());
             throw failure;
         }
-        // 主 API 只编排：落库 + 入队，执行由独立 worker 消费。
-        jobQueue.enqueue(saved.taskId());
+        // 主 API 只编排：落库 + 入队，执行由独立 worker 消费。批审批在事务内落行，
+        // 入队由调用方在事务提交后统一执行，避免 worker 在提交前看不到行。
+        if (enqueue) {
+            jobQueue.enqueue(saved.taskId());
+        }
         audit.record(null, "generation.create", task.taskId(), "success");
         return new GenerationCreation(toResponse(saved), null);
     }
@@ -237,6 +247,29 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
                 reference
         );
         return createWithReuse(request, idem, currentUser.userId());
+    }
+
+    /**
+     * Batch item creation: the caller has already run preflight and the approval
+     * transaction owns commit/queueing. Freeze still happens here, before the row,
+     * so one failed item aborts the whole outer transaction with no task persisted.
+     */
+    public synchronized GenerationCreation createFromAgentIntentForBatch(
+            String projectId,
+            String modelId,
+            String prompt,
+            Map<String, Object> spec,
+            List<Map<String, Object>> references,
+            String intentKey,
+            boolean enqueue
+    ) {
+        if (!featureFlags.enabled(FeatureFlagCaseImpl.GENERATION_API)) {
+            throw problem(HttpStatus.LOCKED, "generation_api_disabled", "生成 API 已临时关闭", false);
+        }
+        GenerationRequestDTO request = GenerationIntentPackages.batchRequest(
+                objectMapper, projectId, modelId, prompt, spec, references, intentKey);
+        return createWithReuseInternal(request, request.idempotencyKey(), currentUser.userId(),
+                GenerationChargeOwner.TASK, enqueue);
     }
 
     /**

@@ -79,6 +79,12 @@ public final class AgentTurnContext {
      * the approved invocation only when tool name and arguments both match.
      */
     public record ApprovalGrant(String toolName, Map<String, Object> arguments,
-                                boolean approved, Map<String, Object> delivery) {
+                                boolean approved, Map<String, Object> delivery,
+                                String callId, String effectiveArgumentsJson) {
+        /** Pre-batch construction used by compatibility hosts/tests. */
+        public ApprovalGrant(String toolName, Map<String, Object> arguments,
+                             boolean approved, Map<String, Object> delivery) {
+            this(toolName, arguments, approved, delivery, null, null);
+        }
     }
 }

@@ -61,6 +61,10 @@ public interface IStudioAgentCase {
     /** Deliver the user's decision into the durable APPROVAL wait; resumes the execution. */
     Map<String, Object> deliverApproval(String sessionId, String waitId, ApprovalDecisionRequestDTO request);
 
+    /** Preflight + server-side quote for per-item generation edits; no side effects. */
+    Map<String, Object> quoteApproval(String sessionId, String waitId,
+                                      io.github.lnyocly.zhiying.api.agent.dto.ApprovalQuoteRequestDTO request);
+
     /** The session's OPEN async-operation wait ({waitId, taskId, executionId}), or null. */
     Map<String, Object> listPendingAsync(String sessionId);
 

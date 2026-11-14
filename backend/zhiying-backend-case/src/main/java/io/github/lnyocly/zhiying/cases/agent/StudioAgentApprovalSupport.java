@@ -1,12 +1,14 @@
 package io.github.lnyocly.zhiying.cases.agent;
 
 import io.github.lnyocly.zhiying.api.agent.dto.ApprovalDecisionRequestDTO;
+import io.github.lnyocly.zhiying.api.agent.dto.ApprovalQuoteRequestDTO;
 import io.github.lnyocly.zhiying.api.error.ApiProblem;
 import io.github.lnyocly.zhiying.cases.billing.ByokCatalogScope;
 import io.github.lnyocly.zhiying.cases.billing.CreditCaseImpl;
 import io.github.lnyocly.zhiying.cases.generation.GenerationCreation;
 import io.github.lnyocly.zhiying.cases.generation.GenerationTaskCaseImpl;
 import io.github.lnyocly.zhiying.cases.generation.GenerationTaskViews;
+import io.github.lnyocly.zhiying.cases.generation.batch.GenerationBatchCase;
 import io.github.lnyocly.zhiying.domain.agent.adapter.port.AgentRuntimePort;
 import io.github.lnyocly.zhiying.domain.agent.adapter.repository.AgentApprovalResolutionRepository;
 import io.github.lnyocly.zhiying.domain.agent.adapter.repository.AgentMessageRepository;
@@ -53,6 +55,8 @@ final class StudioAgentApprovalSupport {
     private final StudioAgentTurnRunner turnRunner;
     /** Post-commit turn submission owned by the case impl (executor + tx sync). */
     private final Consumer<Runnable> turnSubmitter;
+    /** Null only on the pre-batch compatibility wiring used by older tests. */
+    private final GenerationBatchCase batchApproval;
 
     StudioAgentApprovalSupport(AgentMessageRepository messages,
                                AgentRunRepository runs,
@@ -66,6 +70,24 @@ final class StudioAgentApprovalSupport {
                                StudioAgentPayloadMapper payloads,
                                StudioAgentTurnRunner turnRunner,
                                Consumer<Runnable> turnSubmitter) {
+        this(messages, runs, resolutions, reactGateway, generationTaskService, creditService, modelCatalog,
+                userCredentials, skillSelection, payloads, turnRunner, turnSubmitter, null);
+    }
+
+    StudioAgentApprovalSupport(AgentMessageRepository messages,
+                               AgentRunRepository runs,
+                               AgentApprovalResolutionRepository resolutions,
+                               AgentRuntimePort reactGateway,
+                               GenerationTaskCaseImpl generationTaskService,
+                               CreditCaseImpl creditService,
+                               ModelCatalogRepository modelCatalog,
+                               UserProviderCredentialRepository userCredentials,
+                               StudioAgentSkillSelection skillSelection,
+                               StudioAgentPayloadMapper payloads,
+                               StudioAgentTurnRunner turnRunner,
+                               Consumer<Runnable> turnSubmitter,
+                               GenerationBatchCase batchApproval) {
+        this.batchApproval = batchApproval;
         this.messages = messages;
         this.runs = runs;
         this.resolutions = resolutions;
@@ -90,6 +112,26 @@ final class StudioAgentApprovalSupport {
     Map<String, Object> approvalView(String sessionId, String waitId) {
         Map<String, Object> wait = reactGateway.findApprovalWait(sessionId, waitId);
         return wait == null ? null : withParsedArguments(wait);
+    }
+
+    Map<String, Object> quoteApproval(AgentSessionEntity session, String waitId,
+                                      ApprovalQuoteRequestDTO request) {
+        Map<String, Object> wait = reactGateway.findApprovalWait(session.getId(), waitId);
+        if (wait == null) {
+            throw new ApiProblem(HttpStatus.NOT_FOUND, "APPROVAL_NOT_FOUND",
+                    "approval wait not found or already resolved", false);
+        }
+        if (!TOOL_REQUEST_GENERATION.equals(String.valueOf(wait.get("toolName")))) {
+            throw new ApiProblem(HttpStatus.BAD_REQUEST, "APPROVAL_NOT_GENERATION",
+                    "quote is only available for request_generation approvals", false);
+        }
+        if (batchApproval == null) {
+            throw new ApiProblem(HttpStatus.SERVICE_UNAVAILABLE, "GENERATION_BATCH_UNAVAILABLE",
+                    "generation batch support is not wired", false);
+        }
+        Map<String, Object> arguments = wait.get("arguments") == null ? Map.of()
+                : payloads.readJson(String.valueOf(wait.get("arguments")));
+        return batchApproval.quote(session, waitId, arguments, request);
     }
 
     private Map<String, Object> withParsedArguments(Map<String, Object> wait) {
@@ -161,7 +203,7 @@ final class StudioAgentApprovalSupport {
         }
         String modelId = null;
         String prompt = null;
-        if (approved && TOOL_REQUEST_GENERATION.equals(toolName)) {
+        if (approved && TOOL_REQUEST_GENERATION.equals(toolName) && batchApproval == null) {
             modelId = textOrNull(arguments.get("modelId"));
             prompt = textOrNull(arguments.get("prompt"));
             if (prompt == null) {
@@ -190,24 +232,37 @@ final class StudioAgentApprovalSupport {
         }
 
         String taskId = null;
+        GenerationBatchCase.Outcome batchOutcome = null;
         if (approved && TOOL_REQUEST_GENERATION.equals(toolName)) {
-            GenerationCreation creation = generationTaskService.createFromAgentIntentWithReuse(
-                    session.getWorkspaceId(), modelId, prompt, textOrNull(arguments.get("aspectRatio")),
-                    intentKey(session.getId(), waitId, arguments.get(SerialTaskPolicy.EPISODE_INDEX_ARG)));
-            taskId = creation.task().taskId();
-            delivery.put("taskId", taskId);
-            if (creation.reused()) {
-                // 复用命中：任务在批准时已终态，没有后续 worker 会来唤醒，挂 ASYNC_OPERATION
-                // 只会让本回合永远等待。终态快照随交付下发，工具侧据此同步 completed；
-                // 复用没有 provider 花费，不产生冻结。
-                delivery.put("taskResult", GenerationTaskViews.agentResult(creation.task()));
+            if (batchApproval != null) {
+                batchOutcome = batchApproval.execute(session, waitId, arguments, request,
+                        intentKey(session.getId(), waitId, arguments.get(SerialTaskPolicy.EPISODE_INDEX_ARG)));
+                approved = batchOutcome.approved();
+                taskId = batchOutcome.firstTaskId();
+                delivery.put("approved", approved);
+                delivery.put("decision", approved ? "approve" : "reject");
+                delivery.putAll(batchOutcome.deliveryExtras());
+                if (batchOutcome.taskResult() != null) {
+                    delivery.put("taskResult", batchOutcome.taskResult());
+                }
+                if (!approved && !delivery.containsKey("note")) {
+                    delivery.put("note", "用户没有选择任何生成项");
+                }
+            } else {
+                GenerationCreation creation = generationTaskService.createFromAgentIntentWithReuse(
+                        session.getWorkspaceId(), modelId, prompt, textOrNull(arguments.get("aspectRatio")),
+                        intentKey(session.getId(), waitId, arguments.get(SerialTaskPolicy.EPISODE_INDEX_ARG)));
+                taskId = creation.task().taskId();
+                delivery.put("taskId", taskId);
+                if (creation.reused()) {
+                    delivery.put("taskResult", GenerationTaskViews.agentResult(creation.task()));
+                }
             }
-            // 真实 miss 的配额冻结由创建路径在落行/入队前完成（gen_freeze+taskId，
-            // BYOK 未就绪/额度不足在任务存在前即拒绝），本层不再做入队后冻结。
         }
 
         Map<String, Object> userContent = new HashMap<>();
-        userContent.put("text", decisionText(approved, toolName, arguments, request.note()));
+        userContent.put("text", decisionText(approved, toolName, arguments,
+                delivery.get("note") == null ? request.note() : String.valueOf(delivery.get("note"))));
         userContent.put("approval", Map.of(
                 "waitId", waitId, "decision", delivery.get("decision"), "toolName", toolName));
         insertMessage(session, "user", userContent, null, null, now);
@@ -231,12 +286,13 @@ final class StudioAgentApprovalSupport {
         // Terminal decision history: same transaction as the parked-run close and
         // the resume-run insert, so a failed write keeps the wait open and retryable.
         recordResolution(session, waitId, parked == null ? null : parked.getId(), resumeRunId,
-                wait, approved ? "approved" : "rejected", request, taskId, now);
+                wait, approved ? "approved" : "rejected", request, taskId, now, batchOutcome);
 
         List<String> runtimeSkillNames = skillSelection == null
                 ? List.of() : skillSelection.runtimeNames(readSelectedSkillIds(session));
         AgentTurnContext.ApprovalGrant grant = new AgentTurnContext.ApprovalGrant(
-                toolName, arguments, approved, delivery);
+                toolName, arguments, approved, delivery, textOrNull(wait.get("callId")),
+                batchOutcome == null ? payloads.writeJson(arguments) : batchOutcome.effectiveArgumentsJson());
         Map<String, Object> snapshot = request.workspaceSnapshot();
         turnSubmitter.accept(() -> turnRunner.runApproval(session, run, grant, snapshot,
                 chatCost, runtimeSkillNames));
@@ -248,6 +304,10 @@ final class StudioAgentApprovalSupport {
         result.put("run", payloads.toRun(run));
         result.put("streamUrl", "/api/v1/studio/agent/runs/" + run.getId() + "/events");
         if (taskId != null) result.put("taskId", taskId);
+        if (batchOutcome != null && batchOutcome.batchId() != null) {
+            result.put("batchId", batchOutcome.batchId());
+            result.put("taskIds", batchOutcome.taskIds());
+        }
         return result;
     }
 
@@ -263,7 +323,8 @@ final class StudioAgentApprovalSupport {
 
     private void recordResolution(AgentSessionEntity session, String waitId, String parkedRunId,
                                   String resumeRunId, Map<String, Object> wait, String verdict,
-                                  ApprovalDecisionRequestDTO request, String taskId, Instant now) {
+                                  ApprovalDecisionRequestDTO request, String taskId, Instant now,
+                                  GenerationBatchCase.Outcome batchOutcome) {
         AgentApprovalResolutionEntity row = baseRow(waitId, session.getId(), session.getUserId(),
                 parkedRunId, resumeRunId, wait, verdict, session.getUserId(), now);
         if (request != null) {
@@ -273,6 +334,11 @@ final class StudioAgentApprovalSupport {
             if (request.skippedKinds() != null && !request.skippedKinds().isEmpty()) {
                 row.setSkippedKindsJson(payloads.writeJson(request.skippedKinds()));
             }
+        }
+        if (batchOutcome != null) {
+            row.setBatchId(batchOutcome.batchId());
+            row.setEffectiveArgumentsJson(batchOutcome.effectiveArgumentsJson());
+            row.setOverridesJson(batchOutcome.overridesJson());
         }
         row.setTaskId(taskId);
         insertResolution(row);

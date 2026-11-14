@@ -15,7 +15,9 @@ public interface IAgentApprovalResolutionDao {
     String COLUMNS = """
             id, wait_id as waitId, session_id as sessionId, user_id as userId,
             run_id as runId, resume_run_id as resumeRunId, tool_name as toolName,
-            call_id as callId, arguments_json::text as argumentsJson, verdict, note,
+            call_id as callId, arguments_json::text as argumentsJson,
+            effective_arguments_json::text as effectiveArgumentsJson,
+            overrides_json::text as overridesJson, batch_id as batchId, verdict, note,
             task_id as taskId, ops_applied as opsApplied, ops_skipped as opsSkipped,
             skipped_kinds::text as skippedKindsJson, decided_by as decidedBy,
             wait_created_at as waitCreatedAt, resolved_at as resolvedAt
@@ -28,12 +30,14 @@ public interface IAgentApprovalResolutionDao {
     @Insert("""
             insert into agent_approval_resolution(
               wait_id, session_id, user_id, run_id, resume_run_id, tool_name, call_id,
-              arguments_json, verdict, note, task_id, ops_applied, ops_skipped,
+              arguments_json, effective_arguments_json, overrides_json, batch_id,
+              verdict, note, task_id, ops_applied, ops_skipped,
               skipped_kinds, decided_by, wait_created_at, resolved_at
             ) values (
               #{waitId}, #{sessionId}, #{userId}, #{runId}, #{resumeRunId},
-              #{toolName}, #{callId}, cast(#{argumentsJson} as jsonb), #{verdict},
-              #{note}, #{taskId}, #{opsApplied}, #{opsSkipped},
+              #{toolName}, #{callId}, cast(#{argumentsJson} as jsonb),
+              cast(#{effectiveArgumentsJson} as jsonb), cast(#{overridesJson} as jsonb), #{batchId},
+              #{verdict}, #{note}, #{taskId}, #{opsApplied}, #{opsSkipped},
               cast(#{skippedKindsJson} as jsonb), #{decidedBy}, #{waitCreatedAt}, #{resolvedAt}
             )
             on conflict (wait_id) do nothing
