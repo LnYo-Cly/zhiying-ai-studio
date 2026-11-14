@@ -42,6 +42,7 @@ class GenerationBatchCaseTest {
     private final List<String> enqueued = new ArrayList<>();
     private final ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
     private final Catalog catalog = new Catalog();
+    private final InMemoryGenerationTaskRepository taskRepo = new InMemoryGenerationTaskRepository();
     private final GenerationBatchCase batchCase = batchCase();
 
     @Test
@@ -59,6 +60,8 @@ class GenerationBatchCaseTest {
         assertEquals(2, enqueued.size());
         for (String taskId : outcome.taskIds()) {
             assertEquals(1, ledger.countByRef("gen_freeze", taskId), "one freeze per task: " + taskId);
+            // 与 master 单条路径同口径：任务按 workspaceId 落库（画布与幂等复用按它找）。
+            assertEquals("ws_1", taskRepo.findById(taskId).orElseThrow().projectId());
         }
     }
 
@@ -141,7 +144,7 @@ class GenerationBatchCaseTest {
                 new NoCredentials(), new NoAssets(), new NoAssetContent(), billing,
                 new CreditCaseImpl(accounts, ledger));
         GenerationTaskCaseImpl tasks = new GenerationTaskCaseImpl(
-                new InMemoryGenerationTaskRepository(), mapper, allOnFlags(), quietAudit(), catalog,
+                taskRepo, mapper, allOnFlags(), quietAudit(), catalog,
                 () -> USER, queue(), bus(), new NoAssetContent(), billing,
                 new GenerationTerminalEffects(null, null, mapper));
         return new GenerationBatchCase(tasks, batches, preflight, queue(), mapper);

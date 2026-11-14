@@ -117,7 +117,7 @@ public class GenerationBatchCase {
             GenerationBatchRequest.Item item = selected.get(0).effective();
             String aspectRatio = text(item.spec().get("aspectRatio"));
             GenerationCreation creation = tasks.createFromAgentIntentWithReuse(
-                    projectId(session), item.modelId(), item.prompt(), aspectRatio, intentBase);
+                    taskScope(session), item.modelId(), item.prompt(), aspectRatio, intentBase);
             Map<String, Object> extras = new LinkedHashMap<>();
             extras.put("taskId", creation.task().taskId());
             Map<String, Object> taskResult = null;
@@ -165,7 +165,7 @@ public class GenerationBatchCase {
             GenerationBatchRequest.Item effective = item.effective();
             String itemKey = merged.size() == 1 ? intentBase : intentBase + ":i" + effective.index();
             GenerationCreation creation = tasks.createFromAgentIntentForBatch(
-                    projectId(session), effective.modelId(), effective.prompt(), effective.spec(),
+                    taskScope(session), effective.modelId(), effective.prompt(), effective.spec(),
                     preflight.referencesFor(session.getUserId(), projectId(session), effective),
                     itemKey, false);
             created.put(effective.index(), new TaskCreation(creation, effective, item));
@@ -367,6 +367,11 @@ public class GenerationBatchCase {
     private static ApiProblem preflightProblem(List<String> errors) {
         return new ApiProblem(HttpStatus.UNPROCESSABLE_ENTITY, "GENERATION_PREFLIGHT_FAILED",
                 String.join("; ", errors), false);
+    }
+
+    /** generation_task.project_id 沿用 master 单条路径的 workspaceId（画布与幂等复用按它找任务）；资产引用仍按项目 id。 */
+    private static String taskScope(AgentSessionEntity session) {
+        return session.getWorkspaceId();
     }
 
     private static String projectId(AgentSessionEntity session) {
