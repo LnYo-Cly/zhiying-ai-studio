@@ -41,4 +41,15 @@ public interface ICreditReservationDao {
                      @Param("freezeRefType") String freezeRefType,
                      @Param("refId") String refId,
                      @Param("now") Instant now);
+
+    /**
+     * 对账候选：仍冻结且已过宽限期的 ref（最老优先，单轮有界）。终态判定在 case 层
+     * 按 generation_task 真实行完成，billing 侧不复制任务状态。
+     */
+    @Select("select ref_id from billing_credit_reservation " +
+            "where freeze_ref_type = #{freezeRefType} and status = 'frozen' and created_at < #{createdBefore} " +
+            "order by created_at limit #{limit}")
+    java.util.List<String> listFrozenRefs(@Param("freezeRefType") String freezeRefType,
+                                          @Param("createdBefore") Instant createdBefore,
+                                          @Param("limit") int limit);
 }

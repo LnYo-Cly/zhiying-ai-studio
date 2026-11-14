@@ -37,6 +37,11 @@ public class CreditReservationRepositoryAdapter implements CreditReservationRepo
         return dao.markRefunded(userId, freezeRefType, refId, now);
     }
 
+    @Override
+    public java.util.List<String> listFrozenRefs(String freezeRefType, Instant createdBefore, int limit) {
+        return dao.listFrozenRefs(freezeRefType, createdBefore, limit);
+    }
+
     private static Reservation toDomain(CreditReservationPO po) {
         return new Reservation(po.getReservationId(), po.getUserId(), po.getFreezeRefType(), po.getRefId(),
                 po.getAmount(), po.getStatus(), po.getCreatedAt(), po.getUpdatedAt());

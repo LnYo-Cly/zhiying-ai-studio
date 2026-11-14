@@ -100,6 +100,12 @@ zhiying:
       batch-size: ${ZY_GEN_WORKER_BATCH_SIZE:10}
       max-age-minutes: ${ZY_GEN_WORKER_MAX_AGE_MINUTES:30}
       rescan-interval-ms: ${ZY_GEN_WORKER_RESCAN_INTERVAL_MS:30000}
+    # Y7-PR0 冻结对账：终态 task 的 gen_freeze 预留超过宽限期仍未结算/退款时，
+    # rescan 每轮按 task 终态幂等重放 settle/refund（账本守卫挡重复记账）。
+    billing:
+      reconcile:
+        grace-ms: ${ZY_GEN_BILLING_RECONCILE_GRACE_MS:600000}
+        batch-size: ${ZY_GEN_BILLING_RECONCILE_BATCH_SIZE:100}
     # W4c 有界重试:仅对可安全重来的失败(poll 的传输/429/5xx、被拒的 submit 429)生效;
     # submit 结果未知不重放。次数与下次可执行时间落库,重启/rescan 不丢上界。
     retry:

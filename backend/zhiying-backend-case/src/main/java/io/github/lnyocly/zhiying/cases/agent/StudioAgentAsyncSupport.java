@@ -124,8 +124,9 @@ final class StudioAgentAsyncSupport {
      * Zombie sweep. Two stale shapes exist:
      *  - a `waiting_async` run whose wait resolved (DELIVERED without resume, or
      *    CANCELLED/absent) — resume the READY execution or close the run;
-     *  - a `resume_async` run left queued/running after a crash — re-drive READY,
-     *    reconcile UNKNOWN to FAILED, re-park WAITING, or close terminal drift.
+     *  - a durable resume run (`resume_async` or approval's `resume_approval`) left
+     *    queued/running after a crash — re-drive READY, reconcile UNKNOWN to FAILED,
+     *    re-park WAITING, or close terminal drift.
      */
     int sweepStaleRuns() {
         Instant cutoff = Instant.now().minusMillis(STALE_GRACE_MS);
@@ -133,8 +134,10 @@ final class StudioAgentAsyncSupport {
         for (AgentRunEntity run : runs.findStaleByStatus("waiting_async", cutoff, SWEEP_LIMIT)) {
             swept += sweepWaitingAsync(run);
         }
-        for (AgentRunEntity run : runs.findStaleRunnableByTrigger("resume_async", cutoff, SWEEP_LIMIT)) {
-            swept += sweepStaleResume(run);
+        for (String triggerKind : List.of("resume_async", "resume_approval")) {
+            for (AgentRunEntity run : runs.findStaleRunnableByTrigger(triggerKind, cutoff, SWEEP_LIMIT)) {
+                swept += sweepStaleResume(run);
+            }
         }
         return swept;
     }
@@ -187,6 +190,13 @@ final class StudioAgentAsyncSupport {
         Map<String, Object> info = reactGateway.latestExecutionInfo(run.getSessionId());
         String status = info == null ? null : String.valueOf(info.get("status"));
         if ("READY".equals(status)) {
+            // One re-drive per grace window: the CAS stamp keeps two sweepers (or a
+            // repeated tick) from submitting the same resumed turn twice.
+            long nowMs = Instant.now().toEpochMilli();
+            if (runs.claimStaleRedrive(run.getId(), run.getUserId(), nowMs,
+                    nowMs - STALE_GRACE_MS) == 0) {
+                return 0;
+            }
             int chatCost = modelCreditCost(session.getModelId());
             turnSubmitter.accept(() -> turnRunner.runExecutionResume(session, run, chatCost, List.of()));
             return 1;
@@ -218,14 +228,28 @@ final class StudioAgentAsyncSupport {
             // The resumed slice re-parked (e.g. a second generation request): restore
             // the run's parked state so the worker/approvals path can wake it again.
             Map<String, Object> asyncWait = reactGateway.findOpenAsyncWait(run.getSessionId());
-            if (asyncWait == null) {
-                return 0; // parked on a non-async wait — ask_user path owns it
+            if (asyncWait != null) {
+                run.setStatus("waiting_async");
+                run.setResultJson(payloads.writeJson(Map.of(
+                        "waitId", String.valueOf(asyncWait.get("waitId")),
+                        "operationId", String.valueOf(asyncWait.get("operationId")),
+                        "taskId", String.valueOf(asyncWait.get("operationId")))));
+                run.setFinishedAt(null);
+                runs.finish(run);
+                return 1;
             }
-            run.setStatus("waiting_async");
+            // Re-parked on an APPROVAL wait (the resume asked for another tool): put the
+            // run back on the approval card instead of leaving it resumable forever.
+            List<Map<String, Object>> approvals = reactGateway.listPendingApprovals(run.getSessionId());
+            if (approvals == null || approvals.isEmpty()) {
+                return 0; // parked on a non-async/approval wait — ask_user path owns it
+            }
+            Map<String, Object> approval = approvals.get(0);
+            run.setStatus("waiting_approval");
             run.setResultJson(payloads.writeJson(Map.of(
-                    "waitId", String.valueOf(asyncWait.get("waitId")),
-                    "operationId", String.valueOf(asyncWait.get("operationId")),
-                    "taskId", String.valueOf(asyncWait.get("operationId")))));
+                    "waitId", textOrEmpty(approval.get("waitId")),
+                    "toolName", textOrEmpty(approval.get("toolName")),
+                    "callId", textOrEmpty(approval.get("callId")))));
             run.setFinishedAt(null);
             runs.finish(run);
             return 1;
@@ -260,6 +284,10 @@ final class StudioAgentAsyncSupport {
         return new AgentRuntimePort.ChatRequest(session.getAi4jSessionId(), session.getUserId(),
                 session.getWorkspaceId(), session.getId(), run.getId(), null, null, null,
                 null, null, null);
+    }
+
+    private static String textOrEmpty(Object value) {
+        return value == null ? "" : String.valueOf(value);
     }
 
     private int modelCreditCost(String catalogModelId) {

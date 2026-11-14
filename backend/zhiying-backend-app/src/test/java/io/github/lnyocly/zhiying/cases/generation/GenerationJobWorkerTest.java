@@ -12,6 +12,7 @@ import io.github.lnyocly.zhiying.cases.operations.FeatureFlagCaseImpl;
 import io.github.lnyocly.zhiying.domain.agent.adapter.repository.ModelCatalogRepository;
 import io.github.lnyocly.zhiying.domain.billing.adapter.repository.CreditAccountRepository;
 import io.github.lnyocly.zhiying.domain.billing.adapter.repository.CreditLedgerRepository;
+import io.github.lnyocly.zhiying.domain.billing.adapter.repository.CreditReservationRepository;
 import io.github.lnyocly.zhiying.domain.billing.model.entity.CreditAccountEntity;
 import io.github.lnyocly.zhiying.domain.billing.model.entity.LedgerEntryEntity;
 import io.github.lnyocly.zhiying.domain.composer.adapter.port.ComposerSubmissionFinalizerPort;
@@ -74,6 +75,7 @@ class GenerationJobWorkerTest {
                 storage, null, json, bus, 5, 2, 10);
         // pollInterval=10ms/takeTimeout=1s 让测试毫秒级推进
         worker = new GenerationJobWorker(tasks, queue, executor, featureFlags(), noAgentCase(),
+                new GenerationBillingReconciler(noFrozenReservations(), tasks, billing, 600_000L, 100),
                 2, 10, 1, 10, 30);
         worker.start();
     }
@@ -244,8 +246,22 @@ class GenerationJobWorkerTest {
         };
     }
 
-    private static IStudioAgentCase noAgentCase() {
-        return (IStudioAgentCase) java.lang.reflect.Proxy.newProxyInstance(
+    /** 本组 worker 用例不造冻结预留：对账扫描空转。 */
+    private static CreditReservationRepository noFrozenReservations() {
+        return new CreditReservationRepository() {
+            public java.util.Optional<Reservation> find(String userId, String freezeRefType, String refId) {
+                return java.util.Optional.empty();
+            }
+            public int insert(Reservation reservation) { return 0; }
+            public int markSettled(String userId, String freezeRefType, String refId, Instant now) { return 0; }
+            public int markRefunded(String userId, String freezeRefType, String refId, Instant now) { return 0; }
+            public List<String> listFrozenRefs(String freezeRefType, Instant createdBefore, int limit) {
+                return List.of();
+            }
+        };
+    }
+
+    private static IStudioAgentCase noAgentCase() {        return (IStudioAgentCase) java.lang.reflect.Proxy.newProxyInstance(
                 GenerationJobWorkerTest.class.getClassLoader(),
                 new Class<?>[] { IStudioAgentCase.class },
                 (proxy, method, args) -> switch (method.getName()) {

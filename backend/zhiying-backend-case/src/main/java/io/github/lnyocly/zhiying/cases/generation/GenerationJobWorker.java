@@ -35,6 +35,7 @@ public class GenerationJobWorker implements SmartLifecycle {
     private final GenerationTaskExecutor executor;
     private final FeatureFlagCaseImpl featureFlags;
     private final IStudioAgentCase agentCase;
+    private final GenerationBillingReconciler billingReconciler;
     private final int concurrency;
     private final long pollIntervalMs;
     private final int takeTimeoutSeconds;
@@ -58,6 +59,7 @@ public class GenerationJobWorker implements SmartLifecycle {
             GenerationTaskExecutor executor,
             FeatureFlagCaseImpl featureFlags,
             IStudioAgentCase agentCase,
+            GenerationBillingReconciler billingReconciler,
             @Value("${zhiying.generation.worker.concurrency:2}") int concurrency,
             @Value("${zhiying.generation.worker.poll-interval-ms:5000}") long pollIntervalMs,
             @Value("${zhiying.generation.worker.take-timeout-seconds:5}") int takeTimeoutSeconds,
@@ -69,6 +71,7 @@ public class GenerationJobWorker implements SmartLifecycle {
         this.executor = executor;
         this.featureFlags = featureFlags;
         this.agentCase = agentCase;
+        this.billingReconciler = billingReconciler;
         this.concurrency = concurrency;
         this.pollIntervalMs = pollIntervalMs;
         this.takeTimeoutSeconds = takeTimeoutSeconds;
@@ -123,6 +126,15 @@ public class GenerationJobWorker implements SmartLifecycle {
             }
         } catch (Exception exception) {
             log.warn("generation worker: agent sweep failed: {}", exception.toString());
+        }
+        // Y7-PR0 冻结对账：终态 task 的冻结预留若行内 settle/refund 失败，这里幂等重放。
+        try {
+            int reconciled = billingReconciler.reconcile();
+            if (reconciled > 0) {
+                log.info("generation worker: billing reconcile replayed {} frozen reservation(s)", reconciled);
+            }
+        } catch (Exception exception) {
+            log.warn("generation worker: billing reconcile failed: {}", exception.toString());
         }
         // Season repair (P2): an episode that went all-terminal while the process
         // was down never got its rollup; re-apply it (idempotent).

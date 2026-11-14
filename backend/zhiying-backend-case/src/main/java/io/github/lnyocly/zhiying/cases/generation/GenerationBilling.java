@@ -80,7 +80,9 @@ public class GenerationBilling {
         try {
             credits.settle(freeze.getUserId(), Math.abs(freeze.getAmount()), "gen_settle", taskId);
         } catch (Exception exception) {
-            log.warn("generation credit settle failed taskId={} user={} err={}",
+            // Task is already terminal: rethrow would break the worker loop or turn a
+            // cancel into a 500. The scheduled reconciliation sweep owns the retry.
+            log.error("generation credit settle failed taskId={} user={} err={}",
                     taskId, freeze.getUserId(), exception.toString());
         }
     }
@@ -94,7 +96,9 @@ public class GenerationBilling {
         try {
             credits.refund(freeze.getUserId(), Math.abs(freeze.getAmount()), "gen_refund", taskId);
         } catch (Exception exception) {
-            log.warn("generation credit refund failed taskId={} user={} err={}",
+            // Task is already terminal: rethrow would break the worker loop or turn a
+            // cancel into a 500. The scheduled reconciliation sweep owns the retry.
+            log.error("generation credit refund failed taskId={} user={} err={}",
                     taskId, freeze.getUserId(), exception.toString());
         }
     }

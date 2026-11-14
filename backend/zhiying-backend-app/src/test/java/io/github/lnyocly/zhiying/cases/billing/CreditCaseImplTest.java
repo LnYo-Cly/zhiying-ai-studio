@@ -106,6 +106,15 @@ class CreditCaseImplTest {
         public int insert(Reservation reservation) { return values.putIfAbsent(key(reservation.userId(), reservation.freezeRefType(), reservation.refId()), reservation) == null ? 1 : 0; }
         public int markSettled(String userId, String freezeRefType, String refId, Instant now) { return mark(userId, freezeRefType, refId, "settled", now); }
         public int markRefunded(String userId, String freezeRefType, String refId, Instant now) { return mark(userId, freezeRefType, refId, "refunded", now); }
+        public List<String> listFrozenRefs(String freezeRefType, Instant createdBefore, int limit) {
+            return values.values().stream()
+                    .filter(v -> freezeRefType.equals(v.freezeRefType()) && "frozen".equals(v.status())
+                            && v.createdAt().isBefore(createdBefore))
+                    .sorted((a, b) -> a.createdAt().compareTo(b.createdAt()))
+                    .limit(Math.max(0, limit))
+                    .map(Reservation::refId)
+                    .toList();
+        }
         private int mark(String userId, String type, String refId, String status, Instant now) {
             String key = key(userId, type, refId); Reservation value = values.get(key);
             if (value == null || !"frozen".equals(value.status())) return 0;

@@ -320,6 +320,18 @@ public class CreditCaseImpl implements ICreditCase {
             return mark(userId, freezeRefType, refId, "refunded", now);
         }
 
+        @Override
+        public List<String> listFrozenRefs(String freezeRefType, Instant createdBefore, int limit) {
+            return values.values().stream()
+                    .filter(row -> freezeRefType.equals(row.freezeRefType())
+                            && "frozen".equals(row.status())
+                            && row.createdAt().isBefore(createdBefore))
+                    .sorted((a, b) -> a.createdAt().compareTo(b.createdAt()))
+                    .limit(Math.max(0, limit))
+                    .map(Reservation::refId)
+                    .toList();
+        }
+
         private int mark(String userId, String freezeRefType, String refId, String status, Instant now) {
             String key = key(userId, freezeRefType, refId);
             Reservation current = values.get(key);

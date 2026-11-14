@@ -33,6 +33,9 @@ public class AgentRunRepositoryAdapter implements AgentRunRepository {
     public List<AgentRunEntity> findStaleRunnableByTrigger(String triggerKind, Instant before, int limit) {
         return dao.findStaleRunnableByTrigger(triggerKind, before, limit);
     }
+    public int claimStaleRedrive(String id, String userId, long redriveAtEpochMs, long staleBeforeEpochMs) {
+        return dao.claimStaleRedrive(id, userId, redriveAtEpochMs, staleBeforeEpochMs);
+    }
     public List<AgentRunEntity> listByStatus(String status, int offset, int limit) {
         return dao.listByStatus(status, offset, limit);
     }

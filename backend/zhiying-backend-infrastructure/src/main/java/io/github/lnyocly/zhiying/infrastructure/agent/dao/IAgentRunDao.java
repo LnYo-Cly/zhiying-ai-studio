@@ -136,6 +136,26 @@ public interface IAgentRunDao {
                                                               @Param("before") java.time.Instant before,
                                                               @Param("limit") int limit);
 
+    /**
+     * CAS claim for one sweeper re-drive. The {@code redriveAt} stamp makes a duplicate
+     * sweep (or a second sweeper that already selected the row) a no-op; the staleness
+     * comparison re-arms the claim after the grace window, so a crash between claiming
+     * and running the turn is retried instead of stranding the run forever.
+     */
+    @Update("""
+            update agent_run
+            set status = 'running',
+                result_json = result_json || jsonb_build_object('redriveAt', #{redriveAtEpochMs})
+            where id = #{id} and user_id = #{userId}
+              and status in ('queued', 'running')
+              and (result_json ->> 'redriveAt' is null
+                   or (result_json ->> 'redriveAt')::bigint < #{staleBeforeEpochMs})
+            """)
+    int claimStaleRedrive(@Param("id") String id,
+                          @Param("userId") String userId,
+                          @Param("redriveAtEpochMs") long redriveAtEpochMs,
+                          @Param("staleBeforeEpochMs") long staleBeforeEpochMs);
+
     /** 跨用户待审批队列（P2 admin）：某状态全部 run，最早优先，分页。 */
     @Select("""
             select id, session_id as sessionId, user_id as userId, status, trigger_kind as triggerKind,

@@ -24,6 +24,13 @@ public interface AgentRunRepository {
     List<AgentRunEntity> findStaleByStatus(String status, Instant before, int limit);
     /** Stale resumable runs (queued/running) of one trigger kind older than the grace cutoff. */
     List<AgentRunEntity> findStaleRunnableByTrigger(String triggerKind, Instant before, int limit);
+    /**
+     * CAS claim before a sweeper re-drive: stamps {@code result_json.redriveAt} and marks
+     * the run running. A duplicate sweep inside the grace window gets 0 and must not
+     * submit another turn; once the stamp is older than {@code staleBeforeEpochMs} the
+     * claim re-arms, so a crash between claim and turn is recovered on a later sweep.
+     */
+    int claimStaleRedrive(String id, String userId, long redriveAtEpochMs, long staleBeforeEpochMs);
     /** Cross-user queue (P2 admin): all runs of one status, oldest first, paged. */
     List<AgentRunEntity> listByStatus(String status, int offset, int limit);
     /** Cross-user queue total for one status. */
