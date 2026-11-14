@@ -181,6 +181,25 @@ class StudioCompactPolicyTest {
         assertEquals("provider_error", result.getContextReport().getNotes().get(0));
     }
 
+    /** 同回合失败一次后不再触发：否则每个 ReAct 步都会重试摘要、重复下发失败提示。 */
+    @Test
+    void failureStopsFurtherCompactionWithinTheTurn() {
+        int[] calls = {0};
+        AgentCompactionPort broken = request -> {
+            calls[0]++;
+            throw new IllegalStateException("upstream 500");
+        };
+        StudioCompactPolicy policy = policy(settings(1000), catalog(1000), messages(900),
+                new RecordingSnapshots(), broken);
+        MemorySnapshot big = MemorySnapshot.from(conversation(40, 0), null);
+
+        assertTrue(policy.shouldCompact(big));
+        policy.compact(big);
+
+        assertFalse(policy.shouldCompact(big));
+        assertEquals(1, calls[0]);
+    }
+
     @Test
     void emptySummaryKeepsEveryItem() {
         CompactResult result = policy(settings(1000), catalog(1000), messages(null),
