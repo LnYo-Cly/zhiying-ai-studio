@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import * as studioAgentApi from "@/lib/zhiying/studio-agent/client";
 import type { AgentPendingAsync, AskUserAnswerInput, AskUserPending } from "@/lib/zhiying/studio-agent/client";
-import { initialRunStreamState, type RunStreamState } from "@/lib/zhiying/studio-agent/run-stream-reducer";
+import { initialRunStreamState, type AgentBatchHint, type RunStreamState } from "@/lib/zhiying/studio-agent/run-stream-reducer";
 import type { SseSubscription } from "@/lib/zhiying/studio-agent/sse-client";
 import type { AgentPermissionMode, ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
 import type { AgentMessage, AgentOperationPreview } from "@/lib/zhiying/agent-operation-model";
@@ -41,6 +41,7 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
   const [studioSessionId, setStudioSessionId] = useState<string | null>(initialSessionId);
   const [pendingAskUser, setPendingAskUser] = useState<AskUserPending | null>(null);
   const [pendingAsync, setPendingAsync] = useState<AgentPendingAsync | null>(null);
+  const [batchHint, setBatchHint] = useState<AgentBatchHint | null>(null);
   const [agentBusy, setAgentBusy] = useState(false);
   const [liveRun, setLiveRun] = useState<AgentLiveRun | null>(null);
   const [modelCatalog, setModelCatalog] = useState<ModelCatalogItem[]>([]);
@@ -52,7 +53,7 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
   const streamRef = useRef<SseSubscription | null>(null);
   const liveStateRef = useRef<RunStreamState>(initialRunStreamState);
   const { startRunStream, finishRun } = createRunStreamController({
-    streamRef, liveStateRef, setLiveRun, setAgentBusy, setAgentMessages, setAgentPreview, setPendingAskUser, setPendingAsync, setBanner,
+    streamRef, liveStateRef, setLiveRun, setAgentBusy, setAgentMessages, setAgentPreview, setPendingAskUser, setPendingAsync, setBanner, setBatchHint,
   });
 
   useEffect(() => () => streamRef.current?.close(), []);
@@ -179,8 +180,7 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
     streamRef.current = null;
     setAgentMessages([]);
     setAgentPreview(null);
-    setPendingAskUser(null);
-    setPendingAsync(null);
+    setPendingAskUser(null); setPendingAsync(null); setBatchHint(null);
     setLiveRun(null);
     setAgentBusy(false);
   }
@@ -191,7 +191,7 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
     setAgentPreview(snap.preview);
     setPendingAskUser(snap.pendingAskUser);
     setPendingAsync(snap.pendingAsync);
-    setLiveRun(null);
+    setBatchHint(null); setLiveRun(null);
     setAgentBusy(false);
     const open = snap.openRun;
     if (!open) return;
@@ -323,7 +323,7 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
 
   return {
     agentMessages, setAgentMessages, studioSessionId, setStudioSessionId, pendingAskUser, setPendingAskUser,
-    pendingAsync,
+    pendingAsync, batchHint,
     agentBusy, liveRun, modelCatalog, currentModel, agentSessions, sessionSkills, handleSwitchModel, handleAgentSubmit,
     handleUseSkill, handleSelectSkill, handleRemoveSkill, handleAskUserAnswer, handleNewSession, handleSelectSession, handleArchiveSession, handleRestoreSession,
     handleRenameSession, handleRetryLast, handleCancelRun, startRunStream, ensureStudioSession,

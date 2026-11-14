@@ -7,6 +7,9 @@ import type { AgentApproval, AgentMessagePart, AgentSseEvent } from "./types";
 
 export type RunStreamPhase = "idle" | "streaming" | "waiting_user" | "waiting_approval" | "waiting_async" | "done";
 
+/** Y7-PR3 批生命周期提示（batch.submitted / batch.completed）。 */
+export type AgentBatchHint = { kind: "submitted" | "completed"; batchId: string };
+
 export type RunStreamState = {
   phase: RunStreamPhase;
   runStatus: "queued" | "running" | "waiting_user" | "waiting_approval" | "waiting_async" | "succeeded" | "failed" | "cancelled" | "idle";
@@ -19,6 +22,11 @@ export type RunStreamState = {
   pendingAsync: AgentPendingAsync | null;
   pendingAskUser: AskUserPending | null;
   error: { code: string; message: string } | null;
+  /**
+   * Y7-PR3 批生命周期提示：batch.submitted / batch.completed 只驱动看板轮询启停与提示，
+   * 绝不作为批的最终状态（权威数据源是 GET /generation-batches/{batchId}）。
+   */
+  batchHint: AgentBatchHint | null;
   /** assistant.message 事件携带的本回合输入 Token（上下文用量环数据源）。 */
   tokenInput?: number | null;
   /** Y3-PR1：同一事件携带的输出/缓存/推理桶；null = 渠道未上报。 */
@@ -39,6 +47,7 @@ export const initialRunStreamState: RunStreamState = {
   pendingAsync: null,
   pendingAskUser: null,
   error: null,
+  batchHint: null,
 };
 
 export function applyRunStreamEvent(state: RunStreamState, event: AgentSseEvent): RunStreamState {
@@ -87,6 +96,12 @@ export function applyRunStreamEvent(state: RunStreamState, event: AgentSseEvent)
       const waitId = strOrUndefined(payload.waitId);
       return { ...state, phase: "waiting_async", runStatus: "waiting_async", parts: state.parts.map(finalizeStoppedPart),
         pendingAsync: waitId ? { waitId, taskId } : state.pendingAsync };
+    }
+    case "batch.submitted":
+    case "batch.completed": {
+      const batchId = strOrUndefined(payload.batchId);
+      if (!batchId) return state;
+      return { ...state, batchHint: { kind: event.type === "batch.completed" ? "completed" : "submitted", batchId } };
     }
     case "run.waiting_async": {
       const waitId = strOrUndefined(payload.waitId);

@@ -2,8 +2,8 @@ import type { ReactNode } from "react";
 import type { AgentMessage, AgentOperationPreview } from "@/lib/zhiying/agent-operation-model";
 import type { AgentSendAttachment } from "@/lib/zhiying/studio-agent/types";
 import type { AgentPendingAsync, AskUserAnswerInput, AskUserPending } from "@/lib/zhiying/studio-agent/client";
-import type { RunStreamState } from "@/lib/zhiying/studio-agent/run-stream-reducer";
-import type { AgentPermissionMode, ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
+import type { RunStreamState, AgentBatchHint } from "@/lib/zhiying/studio-agent/run-stream-reducer";
+import type { AgentPermissionMode, BatchApprovalDecisionBody, ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
 
 /** @ 面板候选：source 为分组键（node/asset/param/output…），description/previewUrl 缺席即不渲染。 */
 export type AgentMentionItem = {
@@ -77,6 +77,10 @@ export type AgentPanelProps = {
   onApply: () => void;
   /** 拒绝审批：可选备注会随决议投递给续跑的 Agent（settleReason 的 user_denied note）。 */
   onCancel: (note?: string) => void;
+  /** Y7-PR3 批量审批：带 quoteId + 逐项编辑的决议体（空选择即 reject）。 */
+  onSubmitBatch?: (body: BatchApprovalDecisionBody) => Promise<void>;
+  /** Y7-PR3 批生命周期提示：batch.submitted / batch.completed 驱动看板轮询启停。 */
+  batchHint?: AgentBatchHint | null;
   /** 审批卡第三动作：批准当前预览并对本会话后续预览自动应用。 */
   onApproveSession?: () => void;
   /** 会话级权限模式（头部自动执行状态条 + 关闭入口 + 盾菜单回显）。 */

@@ -4,7 +4,8 @@ import { AgentPanel, type AgentMentionItem } from "@/components/agent/agent-pane
 import type { AgentMessage, AgentOperationPreview } from "@/lib/zhiying/agent-operation-model";
 import type { AgentPendingAsync, AskUserAnswerInput, AskUserPending } from "@/lib/zhiying/studio-agent/client";
 import type { AgentLiveRun, AgentPanelPrefill, AgentQueuedMessage, AgentSessionItem } from "@/components/agent/agent-panel-types";
-import type { AgentPermissionMode, AgentSendAttachment, ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
+import type { AgentPermissionMode, AgentSendAttachment, BatchApprovalDecisionBody, ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
+import type { AgentBatchHint } from "@/lib/zhiying/studio-agent/run-stream-reducer";
 import type { EpisodePlanStep } from "@/lib/zhiying/opening-plan-prompt";
 import { EpisodePlanStrip } from "./episode-plan-strip";
 
@@ -38,6 +39,10 @@ type CanvasAgentPanelProps = {
   applyAgentPreview: () => void;
   /** 拒绝审批：把 reject 决策投递进 durable wait（不是本地丢卡）；可选备注随决议回传模型。 */
   rejectAgentPreview: (note?: string) => void;
+  /** Y7-PR3 批量审批决议投递（含服务端 quoteId 与逐项编辑）。 */
+  submitBatchApproval?: (body: BatchApprovalDecisionBody) => Promise<void>;
+  /** Y7-PR3 批生命周期 SSE 提示（看板轮询启停）。 */
+  batchHint?: AgentBatchHint | null;
   approveOpsForSession?: () => void;
   /** 会话级权限模式（只读 / 请求审批 / 自动执行）。 */
   permissionMode?: AgentPermissionMode;
@@ -68,7 +73,7 @@ type CanvasAgentPanelProps = {
 
 export function CanvasAgentPanel({
   pendingAskUser, pendingAsync, agentBusy, liveRun, handleAskUserAnswer, agentMessages, agentPreview, agentSnapshots,
-  agentTargetTitle, agentFocusToken, agentPrefill, agentMentionItems, agentPresetMentions, attachableNode, selectedSessionId, sessionTitle, onClose, onExitFollow, handleAgentSubmit, handleUseSkill, handleSelectSkill, handleRemoveSkill, sessionSkills, handleRetryLast, handleCancelRun, applyAgentPreview, rejectAgentPreview,
+  agentTargetTitle, agentFocusToken, agentPrefill, agentMentionItems, agentPresetMentions, attachableNode, selectedSessionId, sessionTitle, onClose, onExitFollow, handleAgentSubmit, handleUseSkill, handleSelectSkill, handleRemoveSkill, sessionSkills, handleRetryLast, handleCancelRun, applyAgentPreview, rejectAgentPreview, submitBatchApproval, batchHint,
   newAgentSession, undoAgentOperation, restoreAgentMessage, agentSessions,
   handleSelectSession, handleArchiveSession, handleRestoreSession, handleRenameSession, modelCatalog, currentModel, handleSwitchModel, approveOpsForSession, permissionMode, setPermissionMode, disableAutoApprove, projectId, episodePlan, queuedMessages, queuePaused, removeQueuedMessage, resumeQueue,
 }: CanvasAgentPanelProps) {
@@ -80,6 +85,7 @@ export function CanvasAgentPanel({
         contextTitle={agentTargetTitle || (agentBusy ? "思考中…" : null)} focusToken={agentFocusToken} prefill={agentPrefill}
         mentionItems={agentMentionItems} presetMentions={agentPresetMentions} attachableNode={attachableNode ?? null} selectedSessionId={selectedSessionId ?? null} sessionTitle={sessionTitle} onRenameSession={handleRenameSession} onClose={onClose} onInputEscape={onExitFollow} onSubmit={handleAgentSubmit} onUseSkill={handleUseSkill} onSelectSkill={handleSelectSkill} sessionSkills={sessionSkills} onRemoveSkill={handleRemoveSkill} onApply={applyAgentPreview}
         onCancel={rejectAgentPreview}
+        onSubmitBatch={submitBatchApproval} batchHint={batchHint}
         onApproveSession={approveOpsForSession} permissionMode={permissionMode} onPermissionModeChange={setPermissionMode} onDisableAutoApprove={disableAutoApprove}
         onNewSession={newAgentSession} onUndo={undoAgentOperation} onRestoreMessage={restoreAgentMessage} sessions={agentSessions}
         onSelectSession={handleSelectSession}

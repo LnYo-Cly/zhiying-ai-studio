@@ -6,6 +6,7 @@
 import { useEffect, useRef, type FormEvent } from "react";
 import { AlertCircle, Clapperboard, History, RotateCw } from "lucide-react";
 import type { AgentMessage, AgentOperationPreview } from "@/lib/zhiying/agent-operation-model";
+import type { BatchApprovalDecisionBody } from "@/lib/zhiying/studio-agent/types";
 import type { AgentPendingAsync, AskUserAnswerInput, AskUserOption, AskUserPending } from "@/lib/zhiying/studio-agent/client";
 import { dispatchAgentToScript } from "@/components/create/hooks/canvas-agent-to-script";
 import { Empty, EmptyContent, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
@@ -21,8 +22,8 @@ import { type AgentLiveRun } from "./agent-panel-types";
 import { AgentSkillCards } from "./agent-skill-cards";
 import { AgentScriptEntries } from "./agent-script-entries";
 
-export function AgentChatBody({ messages, liveRun, preview, pendingAskUser, pendingAsync, onAskUserAnswer, onSubmit, onUseSkill, onApply, onCancel, onApproveSession, onRetryLast, onCancelRun, onRestoreMessage }: {
-  messages: AgentMessage[]; liveRun?: AgentLiveRun | null; preview: AgentOperationPreview | null; pendingAskUser?: AskUserPending | null; pendingAsync?: AgentPendingAsync | null; onAskUserAnswer?: (answers: AskUserAnswerInput[]) => void; onSubmit: (text: string) => void; onUseSkill?: (skillId: string, name: string) => void; onApply: () => void; onCancel: (note?: string) => void; onApproveSession?: () => void; onRetryLast?: () => void; onCancelRun?: () => void; onRestoreMessage?: (message: AgentMessage) => void;
+export function AgentChatBody({ messages, liveRun, preview, pendingAskUser, pendingAsync, onAskUserAnswer, onSubmit, onUseSkill, onApply, onCancel, onApproveSession, onRetryLast, onCancelRun, onRestoreMessage, sessionId, onSubmitBatch }: {
+  messages: AgentMessage[]; liveRun?: AgentLiveRun | null; preview: AgentOperationPreview | null; pendingAskUser?: AskUserPending | null; pendingAsync?: AgentPendingAsync | null; onAskUserAnswer?: (answers: AskUserAnswerInput[]) => void; onSubmit: (text: string) => void; onUseSkill?: (skillId: string, name: string) => void; onApply: () => void; onCancel: (note?: string) => void; onApproveSession?: () => void; onRetryLast?: () => void; onCancelRun?: () => void; onRestoreMessage?: (message: AgentMessage) => void; sessionId?: string | null; onSubmitBatch?: (body: BatchApprovalDecisionBody) => Promise<void>;
 }) {
   return <Conversation className="min-h-0 flex-1"><ConversationContent className="gap-3 px-4 py-3">
     {messages.length === 0 && !liveRun ? <EmptyState onSubmit={onSubmit} onUseSkill={onUseSkill} /> : null}
@@ -31,7 +32,7 @@ export function AgentChatBody({ messages, liveRun, preview, pendingAskUser, pend
       return <MessageRow key={message.id} message={message} onRetry={isLast && message.error ? onRetryLast : undefined} onRestore={message.snapshot && onRestoreMessage ? () => onRestoreMessage(message) : undefined} />;
     })}
     {liveRun ? <LiveRunRow liveRun={liveRun} onCancelRun={onCancelRun} /> : null}
-    {preview ? <AgentPreviewTask preview={preview} onApply={onApply} onCancel={onCancel} onApproveSession={onApproveSession} /> : null}
+    {preview ? <AgentPreviewTask preview={preview} onApply={onApply} onCancel={onCancel} onApproveSession={onApproveSession} sessionId={sessionId} onSubmitBatch={onSubmitBatch} /> : null}
     {pendingAskUser ? <AskUserQuestionnaire askUser={pendingAskUser} onAnswer={onAskUserAnswer} /> : null}
     {pendingAsync ? <PendingAsyncCard pending={pendingAsync} onCancelRun={onCancelRun} /> : null}
   </ConversationContent><ConversationScrollButton /></Conversation>;

@@ -20,7 +20,7 @@ export function AgentPanelSlot(props: Record<string, any> & { selectedNodeId: Wo
     pendingAskUser, pendingAsync, agentBusy, liveRun, handleAskUserAnswer, agentMessages, agentPreview, agentSnapshots,
     agentTargetTitle, agentFocusToken, agentPrefill, agentMentionItems, agentPresetMentions,
     attachableNode, studioSessionId, agentSessions,
-    setAgentOpen, setMobileAgentOpen, setFollowNodeId, handleAgentSubmit, applyAgentPreview, rejectAgentPreview, approveOpsForSession, permissionMode, setPermissionMode, disableAutoApprove,
+    setAgentOpen, setMobileAgentOpen, setFollowNodeId, handleAgentSubmit, applyAgentPreview, rejectAgentPreview, submitBatchApproval, batchHint, approveOpsForSession, permissionMode, setPermissionMode, disableAutoApprove,
     handleNewSession, undoAgentOperation, restoreAgentMessage, handleSelectSession, handleArchiveSession, handleRestoreSession,
     handleRenameSession, handleUseSkill, handleSelectSkill, handleRemoveSkill, sessionSkills, modelCatalog, currentModel,
     handleSwitchModel, handleRetryLast, handleCancelRun, selectedNodeId, workflow, queuedMessages, queuePaused, removeQueuedMessage, resumeQueue,
@@ -34,7 +34,7 @@ export function AgentPanelSlot(props: Record<string, any> & { selectedNodeId: Wo
       sessionTitle: agentSessions.find((s: { id: string; title: string }) => s.id === studioSessionId)?.title ?? null,
       // 桌面收起右缘坞，窄屏同时收起移动 Sheet（两套开态都要关，否则面板看起来没收起）。
       onClose: () => { setAgentOpen(false); setMobileAgentOpen?.(false); },
-      onExitFollow: () => setFollowNodeId(null), handleAgentSubmit, applyAgentPreview, rejectAgentPreview, approveOpsForSession, permissionMode, setPermissionMode, disableAutoApprove,
+      onExitFollow: () => setFollowNodeId(null), handleAgentSubmit, applyAgentPreview, rejectAgentPreview, submitBatchApproval, batchHint, approveOpsForSession, permissionMode, setPermissionMode, disableAutoApprove,
       newAgentSession: handleNewSession, undoAgentOperation, restoreAgentMessage, agentSessions,
       handleSelectSession, handleArchiveSession, handleRestoreSession, handleRenameSession, handleUseSkill, handleSelectSkill, handleRemoveSkill, sessionSkills, modelCatalog, currentModel, handleSwitchModel, handleRetryLast, handleCancelRun, projectId: workflow?.projectId, queuedMessages, queuePaused, removeQueuedMessage, resumeQueue,
       episodePlan: deriveEpisodePlan(workflow?.nodes ?? []),

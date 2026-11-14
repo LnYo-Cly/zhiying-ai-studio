@@ -12,7 +12,10 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Task, TaskContent, TaskItem, TaskTrigger } from "@/components/ai-elements/task";
 import type { AgentOperationPreview } from "@/lib/zhiying/agent-operation-model";
+import { batchWaitItems } from "@/lib/zhiying/studio-agent/batch-approval";
+import type { BatchApprovalDecisionBody } from "@/lib/zhiying/studio-agent/types";
 import { readGenerationAutoAllow, writeGenerationAutoAllow } from "../canvas/generation-confirm-prefs";
+import { AgentBatchApprovalCard } from "./agent-batch-approval-card";
 
 /** 审批参数里找得到数字成本才显示；没有就显式降级，不捏造数字。 */
 function generationCost(payload?: Record<string, unknown>): number | null {
@@ -42,21 +45,29 @@ function generationParams(payload?: Record<string, unknown>): { label: string; v
   return rows.slice(0, 6);
 }
 
-export function AgentPreviewTask({ preview, onApply, onCancel, onApproveSession }: {
+export function AgentPreviewTask({ preview, onApply, onCancel, onApproveSession, sessionId, onSubmitBatch }: {
   preview: AgentOperationPreview;
   onApply: () => void;
   /** 拒绝审批；note 会随决议投递，续跑的 Agent 能看到原因（settleReason: user_denied + note）。 */
   onCancel: (note?: string) => void;
   onApproveSession?: () => void;
+  /** Y7-PR3：批量审批需要 quote 接口，因此额外拿到会话 id 与决议投递回调。 */
+  sessionId?: string | null;
+  onSubmitBatch?: (body: BatchApprovalDecisionBody) => Promise<void>;
 }) {
   const isGeneration = preview.toolName === "request_generation";
   const needConfirm = preview.operations.some((operation) => operation.confirmRequired);
   const payload = isGeneration ? preview.operations[0]?.payload : undefined;
+  // 显式 items[] 才是批（单条 = items.length 1）；旧扁平 payload 继续走下面的单条卡。
+  const batchItems = isGeneration ? batchWaitItems(payload) : null;
   const cost = generationCost(payload);
   const params = generationParams(payload);
   const [autoAllow, setAutoAllow] = useState(() => readGenerationAutoAllow());
   const [rejecting, setRejecting] = useState(false);
   const [rejectNote, setRejectNote] = useState("");
+  if (batchItems) {
+    return <AgentBatchApprovalCard preview={preview} sessionId={sessionId} onSubmit={onSubmitBatch} />;
+  }
   return (
     <Task className="rounded-2xl border border-line bg-surface-popover p-2.5" data-agent-preview>
       <div className="flex items-start justify-between gap-3">
