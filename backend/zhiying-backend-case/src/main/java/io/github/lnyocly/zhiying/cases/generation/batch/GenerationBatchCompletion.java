@@ -34,6 +34,8 @@ public class GenerationBatchCompletion {
 
     private static final Logger log = LoggerFactory.getLogger(GenerationBatchCompletion.class);
     private static final Set<String> OPEN = Set.of("queued", "running");
+    /** 批已全终态但始终找不到 async wait 时，保持打开重试的最长时间。 */
+    static final java.time.Duration ORPHAN_AFTER = java.time.Duration.ofMinutes(10);
 
     private final GenerationBatchRepository batches;
     private final GenerationTaskRepository tasks;
@@ -120,13 +122,17 @@ public class GenerationBatchCompletion {
         }
         Map<String, Object> summary = summaries.build(batch, items, snapshots);
         String status = String.valueOf(summary.get("status"));
-        if (batches.closeBatch(batchId, status, now) == 0) {
+        // 先投递再关批：wait 可能还没挂上（批准后任务极快终态、续跑回合尚未 park）。
+        // 投递落空就保持批打开，交给 rescan 重试；超过 ORPHAN_AFTER 仍无 wait（例如审批被取消）才强制关闭。
+        boolean delivered = agentCase == null || agentCase.deliverAsyncOperationResult(batchId, summary);
+        if (!delivered && batch.getCreatedAt() != null
+                && batch.getCreatedAt().isAfter(now.minus(ORPHAN_AFTER))) {
             return false;
         }
-        if (agentCase != null) {
-            agentCase.deliverAsyncOperationResult(batchId, summary);
+        if (!delivered) {
+            log.warn("generation batch: no async wait for {} after {}; closing without wake", batchId, ORPHAN_AFTER);
         }
-        return true;
+        return batches.closeBatch(batchId, status, now) > 0;
     }
 
     private GenerationBatchSummary.TaskSnapshot snapshot(GenerationTask task) {

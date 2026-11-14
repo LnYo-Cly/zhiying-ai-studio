@@ -85,6 +85,8 @@ class GenerationBatchExecutionDbTest {
                 on conflict (key) do update set enabled = true, updated_at = now()
                 """, FLAG);
         when(currentUser.userId()).thenReturn(USER);
+        // 续跑回合已 park 出 async wait：投递命中（落空语义见 GenerationBatchCompletionTest）。
+        when(agentCase.deliverAsyncOperationResult(anyString(), anyMap())).thenReturn(true);
         jdbc.update("""
                 insert into identity_user (id, email, email_normalized, display_name, status, created_at, updated_at)
                 values (?, ?, ?, ?, 'active', now(), now())

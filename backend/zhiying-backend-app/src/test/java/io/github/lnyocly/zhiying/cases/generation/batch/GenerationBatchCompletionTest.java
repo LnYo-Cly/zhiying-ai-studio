@@ -18,7 +18,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -36,6 +35,8 @@ class GenerationBatchCompletionTest {
     private final InMemoryGenerationTaskRepository tasks = new InMemoryGenerationTaskRepository();
     private final List<Map<String, Object>> delivered = new CopyOnWriteArrayList<>();
     private final AtomicInteger deliveries = new AtomicInteger();
+    /** false = 续跑回合还没 park 出 async wait，投递落空。 */
+    private volatile boolean waitParked = true;
     private final IStudioAgentCase agentCase = agentCase();
     private final GenerationBatchCompletion completion = new GenerationBatchCompletion(
             batches, tasks, new GenerationBatchSummary(new ObjectMapper(), null),
@@ -82,30 +83,8 @@ class GenerationBatchCompletionTest {
         assertEquals(1, deliveries.get());
     }
 
-    @Test
-    void twoItemsTurningTerminalConcurrentlyDeliverOnce() throws Exception {
-        seed(2);
-        GenerationTask first = task("gen_a", GenerationTaskStatus.SUCCEEDED, null);
-        GenerationTask second = task("gen_b", GenerationTaskStatus.SUCCEEDED, null);
-        tasks.save(first);
-        tasks.save(second);
-        CyclicBarrier barrier = new CyclicBarrier(2);
-
-        Thread one = new Thread(() -> {
-            await(barrier);
-            completion.onItemTerminal(first);
-        });
-        Thread two = new Thread(() -> {
-            await(barrier);
-            completion.onItemTerminal(second);
-        });
-        one.start();
-        two.start();
-        one.join();
-        two.join();
-
-        assertEquals(1, deliveries.get(), "the batch row lock admits exactly one rollup");
-    }
+    // 并发两项同时终态只投递一次：由 PG 批行锁（select … for update）保证，
+    // 真实并发见 GenerationBatchExecutionDbTest（两个独立连接 + CyclicBarrier）；内存替身没有行锁，不在此重复。
 
     @Test
     void staleSweepClosesAnAlreadyTerminalBatchOnce() {
@@ -117,6 +96,25 @@ class GenerationBatchCompletionTest {
         assertEquals(0, completion.sweepStale(10), "a closed batch is not rolled up again");
         assertEquals(1, deliveries.get());
         assertEquals("partial", delivered.get(0).get("status"));
+    }
+
+    /** 任务在 wait park 之前就全终态：投递落空时批保持打开，rescan 在 wait 出现后补投且只投一次。 */
+    @Test
+    void terminalBeforeTheWaitParksKeepsTheBatchOpenUntilDelivered() {
+        seed(1);
+        waitParked = false;
+        GenerationTask done = task("gen_a", GenerationTaskStatus.FAILED,
+                new GenerationError("generation_provider_error", "fast fail", false, null, null));
+        tasks.save(done);
+
+        assertTrue(completion.onItemTerminal(done));
+        assertEquals(0, deliveries.get());
+        assertEquals(0, completion.sweepStale(10), "still no wait: stay open");
+
+        waitParked = true;
+        assertEquals(1, completion.sweepStale(10));
+        assertEquals(0, completion.sweepStale(10));
+        assertEquals(1, deliveries.get());
     }
 
     /** §3.6 item contract: overrides as from/to, reuse flag, and asset ids from the produced object. */
@@ -251,6 +249,9 @@ class GenerationBatchCompletionTest {
                 new Class<?>[] { IStudioAgentCase.class },
                 (proxy, method, args) -> {
                     if ("deliverAsyncOperationResult".equals(method.getName())) {
+                        if (!waitParked) {
+                            return false;
+                        }
                         deliveries.incrementAndGet();
                         @SuppressWarnings("unchecked")
                         Map<String, Object> summary = (Map<String, Object>) args[1];
@@ -259,14 +260,6 @@ class GenerationBatchCompletionTest {
                     }
                     throw new UnsupportedOperationException(method.getName());
                 });
-    }
-
-    private static void await(CyclicBarrier barrier) {
-        try {
-            barrier.await();
-        } catch (Exception exception) {
-            throw new IllegalStateException(exception);
-        }
     }
 
     private static final class FakeBatches implements GenerationBatchRepository {
