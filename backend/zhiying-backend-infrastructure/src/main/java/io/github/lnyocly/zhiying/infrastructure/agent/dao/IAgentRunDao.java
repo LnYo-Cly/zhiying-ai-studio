@@ -145,7 +145,7 @@ public interface IAgentRunDao {
     @Update("""
             update agent_run
             set status = 'running',
-                result_json = result_json || jsonb_build_object('redriveAt', #{redriveAtEpochMs})
+                result_json = coalesce(result_json, '{}'::jsonb) || jsonb_build_object('redriveAt', #{redriveAtEpochMs})
             where id = #{id} and user_id = #{userId}
               and status in ('queued', 'running')
               and (result_json ->> 'redriveAt' is null

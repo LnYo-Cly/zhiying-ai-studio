@@ -48,6 +48,9 @@ public interface ICreditReservationDao {
      */
     @Select("select ref_id from billing_credit_reservation " +
             "where freeze_ref_type = #{freezeRefType} and status = 'frozen' and created_at < #{createdBefore} " +
+            // 只取 task 已终态的行：否则长时间运行的非终态冻结会占满每轮 limit，饿死后面的终态行。
+            "and exists (select 1 from generation_task t where t.task_id::text = ref_id " +
+            "and t.status in ('succeeded', 'failed', 'cancelled')) " +
             "order by created_at limit #{limit}")
     java.util.List<String> listFrozenRefs(@Param("freezeRefType") String freezeRefType,
                                           @Param("createdBefore") Instant createdBefore,
