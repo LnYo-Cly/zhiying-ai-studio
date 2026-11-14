@@ -25,7 +25,7 @@ public interface IGenerationBatchDao {
             batch_id as batchId, item_index as itemIndex,
             original_request_json::text as originalRequestJson,
             effective_request_json::text as effectiveRequestJson,
-            overrides_json::text as overridesJson, selected, status,
+            overrides_json::text as overridesJson, selected, reused, status,
             current_task_id as currentTaskId, error_json::text as errorJson,
             created_at as createdAt, updated_at as updatedAt
             """;
@@ -50,12 +50,12 @@ public interface IGenerationBatchDao {
     @Insert("""
             insert into generation_batch_item(
               batch_id, item_index, original_request_json, effective_request_json,
-              overrides_json, selected, status, current_task_id, error_json,
+              overrides_json, selected, reused, status, current_task_id, error_json,
               created_at, updated_at
             ) values (
               #{batchId}, #{itemIndex}, cast(#{originalRequestJson} as jsonb),
               cast(#{effectiveRequestJson} as jsonb), cast(#{overridesJson} as jsonb),
-              #{selected}, #{status}, #{currentTaskId}, cast(#{errorJson} as jsonb),
+              #{selected}, #{reused}, #{status}, #{currentTaskId}, cast(#{errorJson} as jsonb),
               #{createdAt}, #{updatedAt}
             )
             """)
@@ -64,6 +64,52 @@ public interface IGenerationBatchDao {
     @Select("select " + ITEM_COLUMNS + " from generation_batch_item "
             + "where batch_id = #{batchId} order by item_index")
     List<GenerationBatchItemPO> listItems(@Param("batchId") String batchId);
+
+    @Select("select " + ITEM_COLUMNS + " from generation_batch_item "
+            + "where current_task_id = #{taskId}")
+    GenerationBatchItemPO findItemByTaskId(@Param("taskId") String taskId);
+
+    @Select("select " + BATCH_COLUMNS + " from generation_batch where batch_id = #{batchId}")
+    GenerationBatchPO findById(@Param("batchId") String batchId);
+
+    /** Serializes the one-and-only batch rollup: two items terminal at once take this row lock in turn. */
+    @Select("select " + BATCH_COLUMNS + " from generation_batch where batch_id = #{batchId} for update")
+    GenerationBatchPO lockById(@Param("batchId") String batchId);
+
+    /**
+     * CAS close from an open state. Returns 0 when another terminal path already
+     * closed the batch, so the caller never delivers a second summary.
+     */
+    @Update("""
+            update generation_batch
+            set status = #{status}, updated_at = #{updatedAt}
+            where batch_id = #{batchId} and status in ('queued', 'running')
+            """)
+    int closeBatch(@Param("batchId") String batchId,
+                   @Param("status") String status,
+                   @Param("updatedAt") Instant updatedAt);
+
+    @Update("""
+            update generation_batch_item
+            set status = #{status}, error_json = cast(#{errorJson} as jsonb), updated_at = #{updatedAt}
+            where batch_id = #{batchId} and item_index = #{itemIndex}
+            """)
+    int updateItemStatus(@Param("batchId") String batchId,
+                         @Param("itemIndex") int itemIndex,
+                         @Param("status") String status,
+                         @Param("errorJson") String errorJson,
+                         @Param("updatedAt") Instant updatedAt);
+
+    @Update("""
+            update generation_batch_item
+            set current_task_id = #{taskId}, status = #{status}, reused = false, updated_at = #{updatedAt}
+            where batch_id = #{batchId} and item_index = #{itemIndex}
+            """)
+    int updateItemRetry(@Param("batchId") String batchId,
+                        @Param("itemIndex") int itemIndex,
+                        @Param("taskId") String taskId,
+                        @Param("status") String status,
+                        @Param("updatedAt") Instant updatedAt);
 
     @Update("""
             update generation_batch_item
@@ -79,4 +125,8 @@ public interface IGenerationBatchDao {
                        @Param("overridesJson") String overridesJson,
                        @Param("status") String status,
                        @Param("updatedAt") Instant updatedAt);
+
+    @Select("select " + BATCH_COLUMNS + " from generation_batch "
+            + "where status in ('queued', 'running') order by updated_at limit #{limit}")
+    List<GenerationBatchPO> listOpen(@Param("limit") int limit);
 }

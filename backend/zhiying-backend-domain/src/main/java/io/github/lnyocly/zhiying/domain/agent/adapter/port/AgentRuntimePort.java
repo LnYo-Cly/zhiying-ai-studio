@@ -237,17 +237,26 @@ public interface AgentRuntimePort {
         private final String waitId;
         private final String operationId;
         private final String toolName;
+        /** Durable wait payload; carries the pending tool output (batch vs single is read from it). */
+        private final Map<String, Object> payload;
 
         public AgentAsyncOperationException(String waitId, String operationId, String toolName) {
+            this(waitId, operationId, toolName, Map.of());
+        }
+
+        public AgentAsyncOperationException(String waitId, String operationId, String toolName,
+                                            Map<String, Object> payload) {
             super("tool call parked on an async operation");
             this.waitId = waitId;
             this.operationId = operationId;
             this.toolName = toolName;
+            this.payload = payload == null ? Map.of() : payload;
         }
 
         public String getWaitId() { return waitId; }
         public String getOperationId() { return operationId; }
         public String getToolName() { return toolName; }
+        public Map<String, Object> getPayload() { return payload; }
     }
 
     /** The durable execution is actively claimed by another worker (lease still alive). */

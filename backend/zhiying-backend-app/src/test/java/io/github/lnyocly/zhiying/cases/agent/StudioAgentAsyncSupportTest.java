@@ -32,9 +32,12 @@ class StudioAgentAsyncSupportTest {
 
     private final FakeRuns runs = new FakeRuns();
     private final FakeSessions sessions = new FakeSessions();
+    private final AgentRunEventBus bus = new AgentRunEventBus();
     private final List<Runnable> submitted = new ArrayList<>();
     private final Map<String, Object> asyncWait = Map.of(
             "waitId", "w_1", "sessionId", "ses_1", "operationId", "gen_42", "executionId", "exe_1");
+    private final Map<String, Object> batchWait = Map.of(
+            "waitId", "w_2", "sessionId", "ses_1", "operationId", "batch_9", "executionId", "exe_2");
     private final AtomicReference<String> waitStatus = new AtomicReference<>("OPEN");
     private final AtomicReference<Map<String, Object>> execInfo = new AtomicReference<>();
     private final AtomicReference<String> reconciledTo = new AtomicReference<>();
@@ -45,7 +48,8 @@ class StudioAgentAsyncSupportTest {
     private final AgentRuntimePort gateway = (AgentRuntimePort) Proxy.newProxyInstance(
             getClass().getClassLoader(), new Class<?>[] { AgentRuntimePort.class },
             (proxy, method, args) -> switch (method.getName()) {
-                case "findAsyncWaitByOperationId" -> "gen_42".equals(args[0]) ? asyncWait : null;
+                case "findAsyncWaitByOperationId" -> "gen_42".equals(args[0]) ? asyncWait
+                        : "batch_9".equals(args[0]) ? batchWait : null;
                 case "findOpenAsyncWait" -> "ses_1".equals(args[0]) ? openAsyncWait.get() : null;
                 case "listPendingApprovals" -> "ses_1".equals(args[0]) ? pendingApprovals.get() : List.of();
                 case "waitStatus" -> waitStatus.get();
@@ -58,7 +62,7 @@ class StudioAgentAsyncSupportTest {
 
     private StudioAgentAsyncSupport support() {
         return new StudioAgentAsyncSupport(sessions, runs, gateway, modelCatalog(),
-                new StudioAgentPayloadMapper(new ObjectMapper()), null, submitted::add);
+                new StudioAgentPayloadMapper(new ObjectMapper()), null, bus, submitted::add);
     }
 
     private static ModelCatalogRepository modelCatalog() {
@@ -104,6 +108,32 @@ class StudioAgentAsyncSupportTest {
                 Map.of("ok", true, "status", "succeeded")));
         assertEquals(1, submitted.size());
         assertEquals(2, runs.rows.size());
+    }
+
+    /** Y7-PR2: a batch wake resumes exactly once on the batchId and emits batch.completed. */
+    @Test
+    void batchDeliveryResumesOnceAndEmitsBatchCompleted() {
+        sessions.session = session();
+        AgentRunEntity parked = parkedRun();
+        parked.setResultJson("{\"waitId\":\"w_2\",\"operationId\":\"batch_9\",\"batchId\":\"batch_9\"}");
+        Map<String, Object> summary = Map.of(
+                "ok", true, "status", "partial", "batchId", "batch_9",
+                "summary", Map.of("requested", 2, "approved", 2, "succeeded", 1,
+                        "failed", 1, "cancelled", 0),
+                "items", List.of(
+                        Map.of("index", 0, "taskId", "gen_a", "status", "succeeded"),
+                        Map.of("index", 1, "taskId", "gen_b", "status", "failed")));
+
+        assertTrue(support().deliverAsyncOperationResult("batch_9", summary));
+        assertTrue(support().deliverAsyncOperationResult("batch_9", summary));
+        assertEquals(1, submitted.size(), "a duplicate batch delivery never resumes twice");
+        assertEquals(2, runs.rows.size());
+
+        AgentRunEntity resume = runs.rows.values().stream()
+                .filter(r -> "resume_async".equals(r.getTriggerKind())).findFirst().orElseThrow();
+        List<String> events = new ArrayList<>();
+        bus.subscribe(resume.getId(), 0, entry -> events.add(entry.type()));
+        assertEquals(List.of("batch.completed"), events);
     }
 
     @Test

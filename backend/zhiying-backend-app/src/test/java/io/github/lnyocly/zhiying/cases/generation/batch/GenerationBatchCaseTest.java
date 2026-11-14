@@ -284,9 +284,71 @@ class GenerationBatchCaseTest {
                     .findFirst().map(b -> List.copyOf(b.items)).orElse(List.of());
         }
 
+        public GenerationBatchEntity findById(String batchId) {
+            return batch(batchId) == null ? null : batch(batchId).entity;
+        }
+
+        public GenerationBatchEntity lockById(String batchId) {
+            return findById(batchId);
+        }
+
+        public GenerationBatchItemEntity findItemByTaskId(String taskId) {
+            return byWait.values().stream().flatMap(b -> b.items.stream())
+                    .filter(item -> taskId != null && taskId.equals(item.getCurrentTaskId()))
+                    .findFirst().orElse(null);
+        }
+
+        public int closeBatch(String batchId, String status, Instant updatedAt) {
+            Batch batch = batch(batchId);
+            if (batch == null || !List.of("queued", "running").contains(batch.entity.getStatus())) {
+                return 0;
+            }
+            batch.entity.setStatus(status);
+            batch.entity.setUpdatedAt(updatedAt);
+            return 1;
+        }
+
+        public int updateItemStatus(String batchId, int itemIndex, String status, String errorJson,
+                                    Instant updatedAt) {
+            GenerationBatchItemEntity item = item(batchId, itemIndex);
+            if (item == null) return 0;
+            item.setStatus(status);
+            item.setErrorJson(errorJson);
+            item.setUpdatedAt(updatedAt);
+            return 1;
+        }
+
+        public int updateItemRetry(String batchId, int itemIndex, String taskId, String status,
+                                   Instant updatedAt) {
+            GenerationBatchItemEntity item = item(batchId, itemIndex);
+            if (item == null) return 0;
+            item.setCurrentTaskId(taskId);
+            item.setStatus(status);
+            item.setReused(false);
+            item.setUpdatedAt(updatedAt);
+            return 1;
+        }
+
         public int updateItemTask(String batchId, int itemIndex, String taskId, String effectiveRequestJson,
                                   String overridesJson, String status, Instant updatedAt) {
             return 1;
+        }
+
+        public List<GenerationBatchEntity> listOpen(int limit) {
+            return byWait.values().stream().map(b -> b.entity)
+                    .filter(b -> List.of("queued", "running").contains(b.getStatus()))
+                    .limit(limit).toList();
+        }
+
+        private Batch batch(String batchId) {
+            return byWait.values().stream()
+                    .filter(b -> b.entity.getBatchId().equals(batchId)).findFirst().orElse(null);
+        }
+
+        private GenerationBatchItemEntity item(String batchId, int itemIndex) {
+            Batch batch = batch(batchId);
+            return batch == null ? null : batch.items.stream()
+                    .filter(item -> item.getItemIndex() == itemIndex).findFirst().orElse(null);
         }
     }
 

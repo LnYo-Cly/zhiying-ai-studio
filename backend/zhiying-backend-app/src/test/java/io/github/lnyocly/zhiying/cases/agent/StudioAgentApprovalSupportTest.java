@@ -645,9 +645,40 @@ class StudioAgentApprovalSupportTest {
                     .findFirst().map(b -> List.copyOf(b.items)).orElse(List.of());
         }
 
+        public GenerationBatchEntity findById(String batchId) {
+            return byWait.values().stream().map(b -> b.entity)
+                    .filter(b -> b.getBatchId().equals(batchId)).findFirst().orElse(null);
+        }
+
+        public GenerationBatchEntity lockById(String batchId) {
+            return findById(batchId);
+        }
+
+        public GenerationBatchItemEntity findItemByTaskId(String taskId) {
+            return null;
+        }
+
+        public int closeBatch(String batchId, String status, Instant updatedAt) {
+            return 0;
+        }
+
+        public int updateItemStatus(String batchId, int itemIndex, String status, String errorJson,
+                                    Instant updatedAt) {
+            return 0;
+        }
+
+        public int updateItemRetry(String batchId, int itemIndex, String taskId, String status,
+                                   Instant updatedAt) {
+            return 0;
+        }
+
         public int updateItemTask(String batchId, int itemIndex, String taskId, String effectiveRequestJson,
                                   String overridesJson, String status, Instant updatedAt) {
             return 1;
+        }
+
+        public List<GenerationBatchEntity> listOpen(int limit) {
+            return List.of();
         }
 
         private static final class Batch {

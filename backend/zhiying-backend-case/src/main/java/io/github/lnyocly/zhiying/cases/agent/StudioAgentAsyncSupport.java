@@ -34,19 +34,22 @@ final class StudioAgentAsyncSupport {
     private final ModelCatalogRepository modelCatalog;
     private final StudioAgentPayloadMapper payloads;
     private final StudioAgentTurnRunner turnRunner;
+    /** Batch lifecycle events (batch.completed) ride the continuation run's stream. */
+    private final AgentRunEventBus bus;
     /** Post-commit turn submission owned by the case impl (executor + tx sync). */
     private final Consumer<Runnable> turnSubmitter;
 
     StudioAgentAsyncSupport(AgentSessionRepository sessions, AgentRunRepository runs,
                             AgentRuntimePort reactGateway, ModelCatalogRepository modelCatalog,
                             StudioAgentPayloadMapper payloads, StudioAgentTurnRunner turnRunner,
-                            Consumer<Runnable> turnSubmitter) {
+                            AgentRunEventBus bus, Consumer<Runnable> turnSubmitter) {
         this.sessions = sessions;
         this.runs = runs;
         this.reactGateway = reactGateway;
         this.modelCatalog = modelCatalog;
         this.payloads = payloads;
         this.turnRunner = turnRunner;
+        this.bus = bus;
         this.turnSubmitter = turnSubmitter;
     }
 
@@ -88,9 +91,13 @@ final class StudioAgentAsyncSupport {
         if (parked != null && !"waiting_async".equals(parked.getStatus())) {
             return true; // second delivery of an already-closed wait — idempotent no-op
         }
+        // A batch waits on its batchId; the per-item taskIds stay in the summary payload.
+        Object batchId = taskResult.get("batchId");
         Map<String, Object> delivery = new HashMap<>(taskResult);
         delivery.put("waitId", waitId);
-        delivery.put("taskId", taskId);
+        if (batchId == null) {
+            delivery.put("taskId", taskId);
+        }
 
         String resumeRunId = payloads.id("run");
         Instant now = Instant.now();
@@ -110,11 +117,19 @@ final class StudioAgentAsyncSupport {
         run.setUserId(session.getUserId());
         run.setStatus("queued");
         run.setTriggerKind("resume_async");
-        run.setRequestJson(payloads.writeJson(Map.of("waitId", waitId, "taskId", taskId)));
+        run.setRequestJson(payloads.writeJson(batchId == null
+                ? Map.of("waitId", waitId, "taskId", taskId)
+                : Map.of("waitId", waitId, "batchId", batchId)));
         run.setResultJson("{}");
         run.setStartedAt(now);
         runs.insert(run);
 
+        if (batchId != null) {
+            bus.publish(resumeRunId, "batch.completed", Map.of(
+                    "batchId", batchId,
+                    "summary", taskResult.getOrDefault("summary", Map.of()),
+                    "items", taskResult.getOrDefault("items", List.of())));
+        }
         int chatCost = modelCreditCost(session.getModelId());
         turnSubmitter.accept(() -> turnRunner.runAsyncResume(session, run, delivery, chatCost, List.of()));
         return true;

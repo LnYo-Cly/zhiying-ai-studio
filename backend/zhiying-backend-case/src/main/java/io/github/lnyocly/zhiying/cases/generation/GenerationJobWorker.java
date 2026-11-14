@@ -47,10 +47,18 @@ public class GenerationJobWorker implements SmartLifecycle {
     private ExecutorService pool;
     /** P2 season crash-window repair; setter + lazy (the serial case reads generation rows). */
     private ISerialTaskCase serialTasks;
+    /** Y7-PR2 batch stale rollup; setter + lazy (same read-direction cycle as the serial case). */
+    private io.github.lnyocly.zhiying.cases.generation.batch.GenerationBatchCompletion batchCompletion;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     void serialTasks(@org.springframework.context.annotation.Lazy ISerialTaskCase serialTasks) {
         this.serialTasks = serialTasks;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void batchCompletion(@org.springframework.context.annotation.Lazy
+                         io.github.lnyocly.zhiying.cases.generation.batch.GenerationBatchCompletion batchCompletion) {
+        this.batchCompletion = batchCompletion;
     }
 
     public GenerationJobWorker(
@@ -135,6 +143,17 @@ public class GenerationJobWorker implements SmartLifecycle {
             }
         } catch (Exception exception) {
             log.warn("generation worker: billing reconcile failed: {}", exception.toString());
+        }
+        // Y7-PR2 批 stale 收口：task 全终态但批没收口（唤醒丢失）时按 task 终态补收口，幂等。
+        if (batchCompletion != null) {
+            try {
+                int closed = batchCompletion.sweepStale(batchSize);
+                if (closed > 0) {
+                    log.info("generation worker: batch sweep closed {} stale batch(es)", closed);
+                }
+            } catch (Exception exception) {
+                log.warn("generation worker: batch sweep failed: {}", exception.toString());
+            }
         }
         // Season repair (P2): an episode that went all-terminal while the process
         // was down never got its rollup; re-apply it (idempotent).
