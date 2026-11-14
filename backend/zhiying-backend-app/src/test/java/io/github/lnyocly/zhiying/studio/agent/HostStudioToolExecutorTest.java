@@ -36,6 +36,12 @@ class HostStudioToolExecutorTest {
             "{\"summary\":\"add shot\",\"ops\":[{\"kind\":\"add-node\",\"nodeKind\":\"shot\"}]}";
     private static final String GEN_ARGS =
             "{\"modality\":\"video\",\"modelId\":\"seedance-2.0\",\"prompt\":\"转身镜头\",\"aspectRatio\":\"9:16\"}";
+    private static final String BATCH_ARGS = """
+            {"items":[
+              {"modality":"video","modelId":"seedance-2.0","prompt":"镜头0","spec":{"aspectRatio":"9:16"}},
+              {"modality":"video","modelId":"seedance-2.0","prompt":"镜头1","spec":{"aspectRatio":"9:16"}}
+            ]}
+            """;
 
     @AfterEach
     void cleanup() {
@@ -187,6 +193,60 @@ class HostStudioToolExecutorTest {
         assertTrue(out.contains("\"status\":\"succeeded\""), out);
         assertTrue(out.contains("gen_42"), out);
         assertTrue(out.contains("sha-a"), out);
+    }
+
+    /**
+     * Y7-PR2: an approved multi-item batch parks ONE ASYNC_OPERATION wait keyed by
+     * batchId; the per-item tasks never wake the agent individually.
+     */
+    @Test
+    void approvedBatchStartReturnsPendingWithBatchId() throws Exception {
+        HostStudioToolExecutor executor = new HostStudioToolExecutor(new ObjectMapper());
+        Map<String, Object> delivery = new java.util.LinkedHashMap<>();
+        delivery.put("batchId", "batch_7");
+        delivery.put("taskIds", List.of("gen_a", "gen_b"));
+        delivery.put("approvedIndexes", List.of(0, 1));
+        delivery.put("items", List.of(
+                Map.of("index", 0, "taskId", "gen_a", "status", "queued"),
+                Map.of("index", 1, "taskId", "gen_b", "status", "queued")));
+        AgentTurnContext.set(new AgentTurnContext("u1", "ws1", "ses1", Map.of(),
+                new AgentTurnContext.ApprovalGrant("request_generation", Map.of(), true, delivery,
+                        "call_b", null)));
+        var execution = executor.start(AgentToolCall.builder()
+                .name("request_generation").callId("call_b").arguments(BATCH_ARGS).build());
+
+        assertTrue(execution.isPending(), "a live batch must park on its batchId");
+        assertEquals("batch_7", execution.getInitialResult().getOperationId());
+        String out = execution.getInitialResult().getOutput();
+        assertTrue(out.contains("\"status\":\"submitted\""), out);
+        assertTrue(out.contains("batch_7"), out);
+        assertFalse(out.contains("\"taskId\":\"batch_7\""), "batchId must not ride the taskId field");
+    }
+
+    /** All items already terminal (reuse hits): return the summary synchronously, never park. */
+    @Test
+    void approvedBatchThatIsAlreadyTerminalCompletesWithTheSummary() throws Exception {
+        HostStudioToolExecutor executor = new HostStudioToolExecutor(new ObjectMapper());
+        Map<String, Object> summary = Map.of(
+                "ok", true, "status", "succeeded", "batchId", "batch_7",
+                "summary", Map.of("requested", 2, "approved", 2, "succeeded", 2,
+                        "failed", 0, "cancelled", 0),
+                "items", List.of(
+                        Map.of("index", 0, "taskId", "gen_a", "status", "succeeded", "reused", true),
+                        Map.of("index", 1, "taskId", "gen_b", "status", "succeeded", "reused", true)));
+        Map<String, Object> delivery = new java.util.LinkedHashMap<>();
+        delivery.put("batchId", "batch_7");
+        delivery.put("batchSummary", summary);
+        AgentTurnContext.set(new AgentTurnContext("u1", "ws1", "ses1", Map.of(),
+                new AgentTurnContext.ApprovalGrant("request_generation", Map.of(), true, delivery,
+                        "call_b", null)));
+        var execution = executor.start(AgentToolCall.builder()
+                .name("request_generation").callId("call_b").arguments(BATCH_ARGS).build());
+
+        assertFalse(execution.isPending(), "no worker will wake an already-terminal batch");
+        var json = new ObjectMapper().readTree(execution.getInitialResult().getOutput());
+        assertEquals("succeeded", json.path("status").asText());
+        assertEquals(2, json.path("items").size());
     }
 
     /** Approved grant without a recorded taskId fails the call instead of parking. */

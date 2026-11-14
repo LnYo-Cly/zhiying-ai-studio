@@ -32,6 +32,18 @@ public class GenerationBatchRepositoryAdapter implements GenerationBatchReposito
     }
 
     @Override
+    public GenerationBatchEntity findById(String batchId) {
+        GenerationBatchPO row = dao.findById(batchId);
+        return row == null ? null : toEntity(row);
+    }
+
+    @Override
+    public GenerationBatchEntity lockById(String batchId) {
+        GenerationBatchPO row = dao.lockById(batchId);
+        return row == null ? null : toEntity(row);
+    }
+
+    @Override
     public int insertItem(GenerationBatchItemEntity item) {
         return dao.insertItem(toPO(item));
     }
@@ -42,10 +54,36 @@ public class GenerationBatchRepositoryAdapter implements GenerationBatchReposito
     }
 
     @Override
+    public GenerationBatchItemEntity findItemByTaskId(String taskId) {
+        GenerationBatchItemPO row = dao.findItemByTaskId(taskId);
+        return row == null ? null : toItemEntity(row);
+    }
+
+    @Override
+    public int closeBatch(String batchId, String status, Instant updatedAt) {
+        return dao.closeBatch(batchId, status, updatedAt);
+    }
+
+    @Override
+    public int updateItemStatus(String batchId, int itemIndex, String status, String errorJson, Instant updatedAt) {
+        return dao.updateItemStatus(batchId, itemIndex, status, errorJson, updatedAt);
+    }
+
+    @Override
+    public int updateItemRetry(String batchId, int itemIndex, String taskId, String status, Instant updatedAt) {
+        return dao.updateItemRetry(batchId, itemIndex, taskId, status, updatedAt);
+    }
+
+    @Override
     public int updateItemTask(String batchId, int itemIndex, String taskId, String effectiveRequestJson,
                               String overridesJson, String status, Instant updatedAt) {
         return dao.updateItemTask(batchId, itemIndex, taskId, effectiveRequestJson,
                 overridesJson, status, updatedAt);
+    }
+
+    @Override
+    public List<GenerationBatchEntity> listOpen(int limit) {
+        return dao.listOpen(limit).stream().map(GenerationBatchRepositoryAdapter::toEntity).toList();
     }
 
     private static GenerationBatchPO toPO(GenerationBatchEntity entity) {
@@ -90,6 +128,7 @@ public class GenerationBatchRepositoryAdapter implements GenerationBatchReposito
         po.setEffectiveRequestJson(entity.getEffectiveRequestJson());
         po.setOverridesJson(entity.getOverridesJson());
         po.setSelected(entity.isSelected());
+        po.setReused(entity.isReused());
         po.setStatus(entity.getStatus());
         po.setCurrentTaskId(entity.getCurrentTaskId());
         po.setErrorJson(entity.getErrorJson());
@@ -106,6 +145,7 @@ public class GenerationBatchRepositoryAdapter implements GenerationBatchReposito
         entity.setEffectiveRequestJson(po.getEffectiveRequestJson());
         entity.setOverridesJson(po.getOverridesJson());
         entity.setSelected(po.isSelected());
+        entity.setReused(po.isReused());
         entity.setStatus(po.getStatus());
         entity.setCurrentTaskId(po.getCurrentTaskId());
         entity.setErrorJson(po.getErrorJson());

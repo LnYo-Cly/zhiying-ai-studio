@@ -442,8 +442,8 @@ final class StudioHarnessSliceSupport {
                 throw approvalException(wait);
             }
             if (wait != null && wait.getType() == WaitType.ASYNC_OPERATION) {
-                throw new AgentRuntimePort.AgentAsyncOperationException(
-                        wait.getWaitId(), wait.getOperationId(), null);
+                throw new AgentRuntimePort.AgentAsyncOperationException(wait.getWaitId(), wait.getOperationId(),
+                        wait.getPayload() == null ? null : textOrNull(wait.getPayload().get("toolName")), wait.getPayload());
             }
             throw askException(wait);
         }

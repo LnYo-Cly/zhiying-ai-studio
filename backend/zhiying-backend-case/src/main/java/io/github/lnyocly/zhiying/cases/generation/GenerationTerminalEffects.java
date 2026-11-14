@@ -34,6 +34,15 @@ public class GenerationTerminalEffects {
     private final IStudioAgentCase agentCase;
     private final ObjectMapper objectMapper;
     private ISerialTaskCase serialTasks;
+    /** Y7-PR2 batch rollup; null in hand-built unit shapes (single path only). */
+    private io.github.lnyocly.zhiying.cases.generation.batch.GenerationBatchCompletion batchCompletion;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setBatchCompletion(
+            @org.springframework.context.annotation.Lazy
+            io.github.lnyocly.zhiying.cases.generation.batch.GenerationBatchCompletion batchCompletion) {
+        this.batchCompletion = batchCompletion;
+    }
 
     public GenerationTerminalEffects(@Lazy ComposerSubmissionFinalizerPort composerFinalizer,
                                      @Lazy IStudioAgentCase agentCase, ObjectMapper objectMapper) {
@@ -70,6 +79,10 @@ public class GenerationTerminalEffects {
             return;
         }
         try {
+            // Y7-PR2: a batch item never wakes on its own taskId; the batch rollup wakes once.
+            if (batchCompletion != null && batchCompletion.onItemTerminal(task)) {
+                return;
+            }
             agentCase.deliverAsyncOperationResult(task.taskId(), result);
         } catch (Exception exception) {
             log.warn("generation executor: agent wake failed for {}: {}", task.taskId(), exception.toString());

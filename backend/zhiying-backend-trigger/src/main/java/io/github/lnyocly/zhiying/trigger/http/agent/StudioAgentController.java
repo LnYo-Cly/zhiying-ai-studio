@@ -246,6 +246,16 @@ public class StudioAgentController {
                     send(emitter, run, "approval.requested", Map.of("approval", approval), null);
                     send(emitter, run, "run.waiting_approval",
                             Map.of("waitId", ((Map<?, ?>) approval).get("waitId")), null);
+                } else if (bundle.get("asyncOperation") instanceof Map<?, ?> asyncOp
+                        && asyncOp.get("batchId") != null) {
+                    send(emitter, run, "batch.submitted", Map.of(
+                            "batchId", String.valueOf(asyncOp.get("batchId")),
+                            "waitId", String.valueOf(asyncOp.get("waitId")),
+                            "items", List.of()), null);
+                    send(emitter, run, "run.waiting_async", Map.of(
+                            "waitId", String.valueOf(asyncOp.get("waitId")),
+                            "operationId", String.valueOf(asyncOp.get("batchId")),
+                            "batchId", String.valueOf(asyncOp.get("batchId"))), null);
                 } else if (bundle.get("asyncOperation") instanceof Map<?, ?> asyncOp) {
                     send(emitter, run, "generation.submitted", Map.of(
                             "waitId", String.valueOf(asyncOp.get("waitId")),

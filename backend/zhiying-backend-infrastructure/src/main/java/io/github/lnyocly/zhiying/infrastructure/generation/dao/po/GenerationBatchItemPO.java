@@ -9,6 +9,7 @@ public class GenerationBatchItemPO {
     private String effectiveRequestJson;
     private String overridesJson;
     private boolean selected;
+    private boolean reused;
     private String status;
     private String currentTaskId;
     private String errorJson;
@@ -27,6 +28,8 @@ public class GenerationBatchItemPO {
     public void setOverridesJson(String overridesJson) { this.overridesJson = overridesJson; }
     public boolean isSelected() { return selected; }
     public void setSelected(boolean selected) { this.selected = selected; }
+    public boolean isReused() { return reused; }
+    public void setReused(boolean reused) { this.reused = reused; }
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }
     public String getCurrentTaskId() { return currentTaskId; }

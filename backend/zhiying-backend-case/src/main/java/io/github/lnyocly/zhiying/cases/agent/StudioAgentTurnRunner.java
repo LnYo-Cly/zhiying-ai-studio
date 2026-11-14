@@ -229,7 +229,6 @@ class StudioAgentTurnRunner {
         }
     }
 
-
     /**
      * 截断终态（E4）：走失败路径——不扣费、run 记 failed 并带截断码；已产出的正文先作为
      * assistant.message 下发，前端因此保留半截回复再显示提示，而不是丢掉整段。
@@ -283,6 +282,7 @@ class StudioAgentTurnRunner {
      */
     private void handleAsyncWait(AgentSessionEntity session, AgentRunEntity run,
                                  AgentRuntimePort.AgentAsyncOperationException asyncEx) {
+        if (StudioAgentBatchWait.park(bus, payloads, runs, run, asyncEx)) { return; }
         run.setStatus("waiting_async");
         run.setResultJson(payloads.writeJson(Map.of(
                 "waitId", asyncEx.getWaitId() == null ? "" : asyncEx.getWaitId(),

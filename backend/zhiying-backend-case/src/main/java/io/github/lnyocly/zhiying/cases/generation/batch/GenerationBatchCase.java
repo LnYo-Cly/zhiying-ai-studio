@@ -44,15 +44,38 @@ public class GenerationBatchCase {
     private final GenerationBatchPreflight preflight;
     private final GenerationJobQueue queue;
     private final ObjectMapper objectMapper;
+    private final io.github.lnyocly.zhiying.domain.generation.adapter.repository.GenerationTaskRepository taskRows;
+    private final GenerationBatchSummary summaries;
+    /** Board API + run-cancel fan-out; null only on the pre-PR2 hand-built test wiring. */
+    private final GenerationBatchControl control;
 
+    @org.springframework.beans.factory.annotation.Autowired
     public GenerationBatchCase(GenerationTaskCaseImpl tasks, GenerationBatchRepository batches,
                                GenerationBatchPreflight preflight, GenerationJobQueue queue,
-                               ObjectMapper objectMapper) {
+                               ObjectMapper objectMapper,
+                               io.github.lnyocly.zhiying.domain.generation.adapter.repository.GenerationTaskRepository taskRows,
+                               GenerationBatchSummary summaries, GenerationBatchControl control) {
         this.tasks = tasks;
         this.batches = batches;
         this.preflight = preflight;
         this.queue = queue;
         this.objectMapper = objectMapper;
+        this.taskRows = taskRows;
+        this.summaries = summaries;
+        this.control = control;
+    }
+
+    public GenerationBatchCase(GenerationTaskCaseImpl tasks, GenerationBatchRepository batches,
+                               GenerationBatchPreflight preflight, GenerationJobQueue queue,
+                               ObjectMapper objectMapper) {
+        this(tasks, batches, preflight, queue, objectMapper, null, null, null);
+    }
+
+    /** Cancel every unfinished item of a batch (run cancel path); no-op when not wired. */
+    public void cancelBatch(String batchId) {
+        if (control != null && batchId != null) {
+            control.cancel(batchId);
+        }
     }
 
     public Map<String, Object> quote(AgentSessionEntity session, String waitId,
@@ -175,9 +198,13 @@ public class GenerationBatchCase {
             }
         }
 
+        List<Map<String, Object>> submittedItems = new ArrayList<>();
+        boolean allTerminal = true;
+        List<GenerationBatchItemEntity> rows = new ArrayList<>();
         for (MergedItem item : merged) {
             GenerationBatchRequest.Item effective = item.effective();
             TaskCreation task = created.get(effective.index());
+            boolean reused = task != null && task.creation().reused();
             GenerationBatchItemEntity row = new GenerationBatchItemEntity();
             row.setBatchId(batchId);
             row.setItemIndex(effective.index());
@@ -185,11 +212,20 @@ public class GenerationBatchCase {
             row.setEffectiveRequestJson(writeJson(effective));
             row.setOverridesJson(item.overrides().isEmpty() ? null : writeJson(item.overrides()));
             row.setSelected(item.selected());
-            row.setStatus(task == null ? "not_selected" : "queued");
+            row.setReused(reused);
+            row.setStatus(task == null ? "not_selected" : reused ? "succeeded" : "queued");
             row.setCurrentTaskId(task == null ? null : task.creation().task().taskId());
             row.setCreatedAt(now);
             row.setUpdatedAt(now);
             batches.insertItem(row);
+            rows.add(row);
+            if (task != null) {
+                submittedItems.add(Map.of("index", effective.index(),
+                        "taskId", row.getCurrentTaskId(), "status", row.getStatus()));
+                if (!reused) {
+                    allTerminal = false;
+                }
+            }
         }
 
         List<Map<String, Object>> overrides = merged.stream()
@@ -204,9 +240,29 @@ public class GenerationBatchCase {
         Map<String, Object> extras = new LinkedHashMap<>();
         extras.put("batchId", batchId);
         extras.put("taskIds", List.copyOf(taskIds));
+        extras.put("items", submittedItems);
         extras.put("approvedIndexes", selected.stream().map(item -> item.effective().index()).toList());
         if (!overrides.isEmpty()) {
             extras.put("userOverrides", overrides);
+        }
+        // No worker will ever wake an all-reused batch: close it here and hand the
+        // caller the same summary the async path delivers.
+        if (allTerminal && summaries != null && taskRows != null) {
+            Map<String, GenerationBatchSummary.TaskSnapshot> snapshots = new LinkedHashMap<>();
+            for (GenerationBatchItemEntity row : rows) {
+                if (!row.isSelected()) {
+                    continue;
+                }
+                taskRows.findById(row.getCurrentTaskId()).ifPresent(task -> snapshots.put(task.taskId(),
+                        new GenerationBatchSummary.TaskSnapshot(task.taskId(), task.status().value(),
+                                task.candidates().stream().map(candidate -> candidate.videoUri()).toList(),
+                                task.error() == null ? null : task.error().code(),
+                                task.error() == null ? null : task.error().message(),
+                                task.error() != null && task.error().retryable())));
+            }
+            Map<String, Object> batchSummary = summaries.build(batch, rows, snapshots);
+            batches.closeBatch(batchId, String.valueOf(batchSummary.get("status")), now);
+            extras.put("batchSummary", batchSummary);
         }
         Map<String, Object> taskResult = null;
         if (selected.size() == 1) {

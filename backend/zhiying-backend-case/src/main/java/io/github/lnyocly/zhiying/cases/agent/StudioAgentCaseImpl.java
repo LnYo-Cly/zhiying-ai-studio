@@ -130,7 +130,7 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
                 generationTaskService, creditService, modelCatalog, userCredentials, skillSelection, payloads,
                 this.turnRunner, this::submitTurn, batchCase);
         this.asyncOps = new StudioAgentAsyncSupport(sessions, runs, reactGateway, modelCatalog,
-                payloads, this.turnRunner, this::submitTurn);
+                payloads, this.turnRunner, this.bus, this::submitTurn);
     }
 
     public StudioAgentCaseImpl(
@@ -396,8 +396,8 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
             Map<String, Object> parked = payloads.readJson(run.getResultJson());
             Map<String, Object> asyncOperation = new HashMap<>();
             asyncOperation.put("waitId", parked.get("waitId"));
-            asyncOperation.put("taskId", parked.get("taskId") == null
-                    ? parked.get("operationId") : parked.get("taskId"));
+            asyncOperation.put("taskId", parked.get("taskId") == null ? parked.get("operationId") : parked.get("taskId"));
+            asyncOperation.put("batchId", parked.get("batchId"));
             bundle.put("asyncOperation", asyncOperation);
         }
         return bundle;
@@ -448,6 +448,7 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
                     approvalWaitView = approvals.approvalView(run.getSessionId(), approvalWaitId);
                 }
                 reactGateway.cancelOpenWait(run.getSessionId(), String.valueOf(waitId));
+                if ("waiting_async".equals(run.getStatus())) approvals.cancelBatchForRun(payloads.readJson(run.getResultJson()));
             }
         }
         Instant now = Instant.now();
@@ -596,5 +597,4 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
         session.setTitle(title);
         session.setUpdatedAt(now);
     }
-
 }

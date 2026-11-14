@@ -65,19 +65,22 @@ final class GenerationIntentToolHandler {
         if (cached instanceof Map<?, ?>) {
             return completed(call, AgentToolExecutionStatus.COMPLETED, write(cached));
         }
-        List<?> taskIds = delivery.get("taskIds") instanceof List<?> list ? list : List.of();
-        if (taskIds.size() > 1) {
-            return completed(call, AgentToolExecutionStatus.COMPLETED, write(batchSubmitted(delivery, taskIds)));
+        // All items already terminal (reuse hits): no worker will wake this batch, so
+        // return the summary synchronously instead of parking a wait nobody delivers.
+        Object batchSummary = delivery.get("batchSummary");
+        if (batchSummary instanceof Map<?, ?>) {
+            return completed(call, AgentToolExecutionStatus.COMPLETED, write(batchSummary));
+        }
+        if (delivery.get("batchId") != null) {
+            List<?> taskIds = delivery.get("taskIds") instanceof List<?> list ? list : List.of();
+            return AgentToolExecution.pending(String.valueOf(delivery.get("batchId")), null,
+                    write(batchSubmitted(delivery, taskIds)));
         }
         Object rawTaskId = delivery.get("taskId");
         String taskId = rawTaskId == null ? null : String.valueOf(rawTaskId);
         if (taskId == null || taskId.isBlank()) {
             return failed(call, "GENERATION_TASK_MISSING",
                     "approval granted but no generation task was recorded");
-        }
-        if (delivery.get("batchId") != null) {
-            Map<String, Object> out = batchSubmitted(delivery, taskIds);
-            return completed(call, AgentToolExecutionStatus.COMPLETED, write(out));
         }
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("ok", true);
@@ -102,6 +105,7 @@ final class GenerationIntentToolHandler {
         out.put("status", "submitted");
         out.put("batchId", delivery.get("batchId"));
         out.put("taskIds", taskIds);
+        out.put("items", delivery.getOrDefault("items", List.of()));
         out.put("approvedIndexes", delivery.getOrDefault("approvedIndexes", List.of()));
         if (delivery.get("userOverrides") instanceof List<?> overrides && !overrides.isEmpty()) {
             out.put("userOverrides", overrides);

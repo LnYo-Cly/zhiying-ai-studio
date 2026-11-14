@@ -321,6 +321,12 @@ final class StudioAgentApprovalSupport {
                 Instant.now());
     }
 
+    /** Run cancel on a parked batch: cancel the item tasks, not only the durable wait (§3.10). */
+    void cancelBatchForRun(Map<String, Object> parked) {
+        Object batchId = parked == null ? null : parked.get("batchId");
+        if (batchId != null && batchApproval != null) batchApproval.cancelBatch(String.valueOf(batchId));
+    }
+
     private void recordResolution(AgentSessionEntity session, String waitId, String parkedRunId,
                                   String resumeRunId, Map<String, Object> wait, String verdict,
                                   ApprovalDecisionRequestDTO request, String taskId, Instant now,
