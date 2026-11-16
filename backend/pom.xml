@@ -39,7 +39,7 @@
         <mcp-sdk.version>0.18.3</mcp-sdk.version>
         <!-- Y6-PR1 裁决 #1：只做 JOSE 验签（Apache-2.0），仅 infrastructure 模块引入。
              9.24.4 是本机离线仓库里唯一可用版本（无外网），升级需在有网环境复核传递依赖 -->
-        <nimbus-jose-jwt.version>9.24.4</nimbus-jose-jwt.version>
+        <nimbus-jose-jwt.version>9.37.4</nimbus-jose-jwt.version>
     </properties>
     <dependencyManagement>
         <dependencies>

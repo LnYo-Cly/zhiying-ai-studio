@@ -46,6 +46,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup;
 
 /**
@@ -104,6 +105,14 @@ class OidcAuthControllerTest {
         assertFalse(body.contains(CLIENT_ID), body);
     }
 
+    /** 浏览器顶层导航上的失败落回登录页，不给用户一张 JSON 错误页。 */
+    @Test
+    void authorizeUnknownProviderRedirectsToLoginError() throws Exception {
+        mvc.perform(get("/api/v1/auth/oidc/no-such-idp/authorize"))
+                .andExpect(status().isFound())
+                .andExpect(redirectedUrl("/login?oidcError=oidc_provider_not_found"));
+    }
+
     /** 用例 9：不合法 returnTo 在存储时回落 `/`。 */
     @Test
     void authorizeStoresSanitizedReturnTo() throws Exception {
@@ -141,7 +150,7 @@ class OidcAuthControllerTest {
         String state = authorize();
 
         mvc.perform(get("/api/v1/auth/oidc/" + CODE + "/callback").param("code", "auth-code").param("state", state))
-                .andExpect(status().isBadRequest());
+                .andExpect(redirectedUrl("/login?oidcError=oidc_state_invalid"));
 
         assertNull(attempts.raw(state), "state 事务记录必须已被消费");
     }
@@ -154,7 +163,7 @@ class OidcAuthControllerTest {
         mvc.perform(get("/api/v1/auth/oidc/" + CODE + "/callback")
                         .param("code", "auth-code").param("state", state)
                         .cookie(new Cookie("zhiying_oidc_state", "different-state")))
-                .andExpect(status().isBadRequest());
+                .andExpect(redirectedUrl("/login?oidcError=oidc_state_invalid"));
 
         assertNull(attempts.raw(state), "state 事务记录必须已被消费");
     }
@@ -174,7 +183,7 @@ class OidcAuthControllerTest {
         mvc.perform(get("/api/v1/auth/oidc/" + CODE + "/callback")
                         .param("code", "auth-code").param("state", state)
                         .cookie(new Cookie("zhiying_oidc_state", state)))
-                .andExpect(status().isBadRequest());
+                .andExpect(redirectedUrl("/login?oidcError=oidc_state_invalid"));
     }
 
     /** 正向：已关联身份完成 happy path，下发 zhiying_rt/zhiying_u，302 到 returnTo。 */
@@ -229,7 +238,7 @@ class OidcAuthControllerTest {
         mvc.perform(get("/api/v1/auth/oidc/" + CODE + "/callback")
                         .param("code", "auth-code").param("state", state)
                         .cookie(new Cookie("zhiying_oidc_state", state)))
-                .andExpect(status().isForbidden());
+                .andExpect(redirectedUrl("/login?oidcError=auth_forbidden"));
     }
 
     /** link 流程：只绑定，不改动当前会话，成功 302 到 /settings?linked=<code>。 */

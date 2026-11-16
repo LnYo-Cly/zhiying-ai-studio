@@ -1,5 +1,6 @@
 package io.github.lnyocly.zhiying.trigger.http.identity;
 
+import io.github.lnyocly.zhiying.api.error.ApiProblem;
 import io.github.lnyocly.zhiying.api.identity.dto.OidcAuthorizeResponseDTO;
 import io.github.lnyocly.zhiying.api.identity.dto.OidcCallbackRequestDTO;
 import io.github.lnyocly.zhiying.api.identity.dto.OidcProviderSummaryResponseDTO;
@@ -14,7 +15,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.io.IOException;
 import java.util.List;
 
 /**
@@ -46,26 +46,38 @@ public class OidcAuthController {
     @GetMapping("/{code}/authorize")
     public void authorize(@PathVariable String code,
                           @RequestParam(required = false) String returnTo,
-                          HttpServletResponse response) throws IOException {
-        OidcLoginCaseImpl.AuthorizeResult result = oidcCase.authorize(code, returnTo);
+                          HttpServletResponse response) {
+        OidcLoginCaseImpl.AuthorizeResult result;
+        try {
+            result = oidcCase.authorize(code, returnTo);
+        } catch (ApiProblem problem) {
+            redirect(response, loginError(problem));
+            return;
+        }
         cookies.setStateCookie(response, result.state());
-        response.sendRedirect(result.authorizeUrl());
+        redirect(response, result.authorizeUrl());
     }
 
     @GetMapping("/{code}/callback")
     public void callback(@PathVariable String code,
                          OidcCallbackRequestDTO params,
                          @CookieValue(name = AuthCookieWriter.OIDC_STATE_COOKIE, required = false) String stateCookie,
-                         HttpServletResponse response) throws IOException {
+                         HttpServletResponse response) {
         // 事务记录在用例里已被 GETDEL 消费；cookie 同样一次性，先清再处理（失败也不留）
         cookies.clearStateCookie(response);
-        OidcLoginCaseImpl.CallbackResult result = oidcCase.callback(code, params, stateCookie);
+        OidcLoginCaseImpl.CallbackResult result;
+        try {
+            result = oidcCase.callback(code, params, stateCookie);
+        } catch (ApiProblem problem) {
+            redirect(response, loginError(problem));
+            return;
+        }
         if (result.session() != null) {
             cookies.setRefreshCookie(response, result.session().refreshToken(),
                     result.session().refreshExpiresInSeconds());
             cookies.setUserCookie(response, result.session());
         }
-        response.sendRedirect(result.redirectTo());
+        redirect(response, result.redirectTo());
     }
 
     @PostMapping("/{code}/link")
@@ -73,5 +85,21 @@ public class OidcAuthController {
         OidcLoginCaseImpl.AuthorizeResult result = oidcCase.link(code);
         cookies.setStateCookie(response, result.state());
         return new OidcAuthorizeResponseDTO(result.authorizeUrl());
+    }
+
+    /**
+     * 浏览器顶层导航的失败一律落回登录页（§6.1 第 2 条）；错误码只取服务端常量，不含 IdP 原文。
+     */
+    private static String loginError(ApiProblem problem) {
+        return "/login?oidcError=" + problem.code();
+    }
+
+    /**
+     * 不用 sendRedirect：容器会把站内相对路径补成后端自己的 host（经 /api/backend 代理时是 127.0.0.1:8080），
+     * 浏览器就跳出站点了。相对 Location 由浏览器按代理 origin 解析。
+     */
+    private static void redirect(HttpServletResponse response, String location) {
+        response.setStatus(HttpServletResponse.SC_FOUND);
+        response.setHeader("Location", location);
     }
 }
