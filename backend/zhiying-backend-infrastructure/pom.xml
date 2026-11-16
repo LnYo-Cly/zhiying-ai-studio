@@ -21,6 +21,8 @@
     <dependency><groupId>io.github.lnyo-cly</groupId><artifactId>ai4j</artifactId></dependency>
     <dependency><groupId>io.github.lnyo-cly</groupId><artifactId>ai4j-agent</artifactId></dependency>
     <dependency><groupId>io.github.lnyo-cly</groupId><artifactId>ai4j-harness</artifactId></dependency>
+    <!-- Y6-PR1 裁决 #1：ID Token 验签（Apache-2.0）。只在本模块引入，domain/case 不感知 JOSE -->
+    <dependency><groupId>com.nimbusds</groupId><artifactId>nimbus-jose-jwt</artifactId></dependency>
     <dependency><groupId>org.projectlombok</groupId><artifactId>lombok</artifactId><optional>true</optional></dependency>
   </dependencies>
 </project>

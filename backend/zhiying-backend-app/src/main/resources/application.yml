@@ -80,6 +80,14 @@ zhiying:
       # /auth/refresh Origin 白名单（逗号分隔）；默认仅放行同源与无 Origin 请求
       allowed-origins: ${ZY_AUTH_COOKIE_ALLOWED_ORIGINS:}
     email-verification-timeout-seconds: ${ZY_AUTH_EMAIL_VERIFICATION_TIMEOUT_SECONDS:1800}
+    oidc:
+      # Y6-PR1：回调地址默认走浏览器可见 origin + /api/backend 代理（裁决 #12）；
+      # IdP 控制台里登记 ${redirect-base-url}/api/v1/auth/oidc/{code}/callback
+      redirect-base-url: ${ZY_AUTH_OIDC_REDIRECT_BASE_URL:http://localhost:3000/api/backend}
+      # exp/iat/nbf 的时钟偏差（裁决 #7）
+      clock-skew-seconds: ${ZY_AUTH_OIDC_CLOCK_SKEW_SECONDS:120}
+      # 仅回环地址在打开时允许 http issuer（本地 IdP 调试）；生产必须保持 false
+      allow-insecure-issuer: ${ZY_AUTH_OIDC_ALLOW_INSECURE_ISSUER:false}
     password-reset-url-template: "${ZY_AUTH_PASSWORD_RESET_URL_TEMPLATE:http://localhost:3000/reset-password?token=%s}"
     password-reset-timeout-seconds: ${ZY_AUTH_PASSWORD_RESET_TIMEOUT_SECONDS:1800}
     email-verification-url-template: "${ZY_AUTH_EMAIL_VERIFICATION_URL_TEMPLATE:http://localhost:3000/auth/verify-email?token=%s}"

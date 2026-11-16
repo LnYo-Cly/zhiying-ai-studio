@@ -262,15 +262,7 @@ public class AuthCaseImpl implements IAuthCase {
     }
 
     private AuthSessionResponseDTO session(UserEntity user, SessionTokenPort.TokenPair pair) {
-        return new AuthSessionResponseDTO(
-                "auth-session.v1",
-                pair.accessToken(),
-                pair.refreshToken(),
-                "Bearer",
-                pair.accessExpiresInSeconds(),
-                pair.refreshExpiresInSeconds(),
-                toUser(user)
-        );
+        return AuthSessions.of(pair, user);
     }
 
     private UserResponseDTO toUser(UserEntity user) {
