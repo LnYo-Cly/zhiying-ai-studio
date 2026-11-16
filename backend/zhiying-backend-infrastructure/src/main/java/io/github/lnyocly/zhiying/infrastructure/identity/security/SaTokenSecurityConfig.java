@@ -33,6 +33,11 @@ public class SaTokenSecurityConfig implements WebMvcConfigurer {
                         "/api/v1/auth/refresh",
                         // logout 由 zhiying_rt cookie 自证并撤销会话，幂等，不要求 Bearer
                         "/api/v1/auth/logout",
+                        // OIDC（Y6-PR1 §3.1 第 3 条）：登录页列提供方、发起授权、接 IdP 回调都必须匿名可访问；
+                        // link 故意不放行——它必须已登录才能绑定到当前账号
+                        "/api/v1/auth/oidc/providers",
+                        "/api/v1/auth/oidc/*/authorize",
+                        "/api/v1/auth/oidc/*/callback",
                         "/api/v1/portal/summary",
                         "/api/v1/portal/works",
                         "/api/v1/portal/skills",

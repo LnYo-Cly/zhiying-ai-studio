@@ -9,7 +9,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseCookie;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -17,25 +16,15 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.time.Duration;
 import java.util.List;
 
 @RestController
 @RequestMapping("/api/v1/auth")
 public class AuthController {
 
-    static final String REFRESH_COOKIE = "zhiying_rt";
-    // 用户快照 cookie：仅 userId/email/displayName/roles 的 JSON（无凭据），供服务端组件
-    // SSR 首帧直接渲染已登录外观，消除 Flash of Logged-Out Content（契约 v1 附录）。
-    static final String USER_COOKIE = "zhiying_u";
-    // Path 必须是 /：浏览器侧请求走 /api/backend/api/v1/auth/* 代理前缀，窄 Path 会导致
-    // cookie 既到不了 refresh 也到不了 RSC 门禁（契约 auth-session-cookie-v1）。
-    static final String REFRESH_COOKIE_PATH = "/";
-
     private final IAuthCase authService;
-    private final boolean cookieSecure;
     private final List<String> allowedOrigins;
-    private final com.fasterxml.jackson.databind.ObjectMapper objectMapper;
+    private final AuthCookieWriter cookies;
 
     public AuthController(
             IAuthCase authService,
@@ -44,9 +33,8 @@ public class AuthController {
             com.fasterxml.jackson.databind.ObjectMapper objectMapper
     ) {
         this.authService = authService;
-        this.cookieSecure = cookieSecure;
         this.allowedOrigins = allowedOrigins;
-        this.objectMapper = objectMapper;
+        this.cookies = new AuthCookieWriter(cookieSecure, objectMapper);
     }
 
     @PostMapping("/register")
@@ -71,16 +59,16 @@ public class AuthController {
     @PostMapping("/verify-email")
     public AuthSessionResponseDTO verifyEmail(@Valid @RequestBody VerifyEmailRequestDTO request, HttpServletResponse response) {
         AuthSessionResponseDTO session = authService.verifyEmail(request.token());
-        setRefreshCookie(response, session.refreshToken(), session.refreshExpiresInSeconds());
-        setUserCookie(response, session);
+        cookies.setRefreshCookie(response, session.refreshToken(), session.refreshExpiresInSeconds());
+        cookies.setUserCookie(response, session);
         return session;
     }
 
     @PostMapping("/login")
     public AuthSessionResponseDTO login(@Valid @RequestBody LoginRequestDTO request, HttpServletResponse response) {
         AuthSessionResponseDTO session = authService.login(request);
-        setRefreshCookie(response, session.refreshToken(), session.refreshExpiresInSeconds());
-        setUserCookie(response, session);
+        cookies.setRefreshCookie(response, session.refreshToken(), session.refreshExpiresInSeconds());
+        cookies.setUserCookie(response, session);
         return session;
     }
 
@@ -97,12 +85,12 @@ public class AuthController {
                 throw new ApiProblem(HttpStatus.UNAUTHORIZED, "auth_token_invalid", "登录态无效或已过期", false);
             }
             AuthSessionResponseDTO session = authService.refresh(refreshToken);
-            setRefreshCookie(httpResponse, session.refreshToken(), session.refreshExpiresInSeconds());
-            setUserCookie(httpResponse, session);
+            cookies.setRefreshCookie(httpResponse, session.refreshToken(), session.refreshExpiresInSeconds());
+            cookies.setUserCookie(httpResponse, session);
             return session;
         } catch (RuntimeException exception) {
-            clearRefreshCookie(httpResponse);
-            clearUserCookie(httpResponse);
+            cookies.clearRefreshCookie(httpResponse);
+            cookies.clearUserCookie(httpResponse);
             throw exception;
         }
     }
@@ -118,8 +106,8 @@ public class AuthController {
             authService.logout(resolveRefreshToken(request == null ? null : request.refreshToken(), httpRequest));
         } finally {
             // 幂等：无论撤销是否成功，本地 cookie 必须清掉
-            clearRefreshCookie(httpResponse);
-            clearUserCookie(httpResponse);
+            cookies.clearRefreshCookie(httpResponse);
+            cookies.clearUserCookie(httpResponse);
         }
     }
 
@@ -136,7 +124,7 @@ public class AuthController {
         Cookie[] cookies = request.getCookies();
         if (cookies != null) {
             for (Cookie cookie : cookies) {
-                if (REFRESH_COOKIE.equals(cookie.getName()) && !cookie.getValue().isBlank()) {
+                if (AuthCookieWriter.REFRESH_COOKIE.equals(cookie.getName()) && !cookie.getValue().isBlank()) {
                     return cookie.getValue();
                 }
             }
@@ -168,47 +156,5 @@ public class AuthController {
         int port = request.getServerPort();
         boolean defaultPort = (request.isSecure() && port == 443) || (!request.isSecure() && port == 80);
         return request.getScheme() + "://" + request.getServerName() + (defaultPort ? "" : ":" + port);
-    }
-
-    private void setRefreshCookie(HttpServletResponse response, String token, long maxAgeSeconds) {
-        response.addHeader("Set-Cookie", refreshCookie(token).maxAge(Duration.ofSeconds(maxAgeSeconds)).build().toString());
-    }
-
-    private void clearRefreshCookie(HttpServletResponse response) {
-        response.addHeader("Set-Cookie", refreshCookie("").maxAge(Duration.ZERO).build().toString());
-    }
-
-    private void setUserCookie(HttpServletResponse response, AuthSessionResponseDTO session) {
-        try {
-            String value = java.net.URLEncoder.encode(
-                    objectMapper.writeValueAsString(session.user()), java.nio.charset.StandardCharsets.UTF_8);
-            response.addHeader("Set-Cookie", ResponseCookie.from(USER_COOKIE, value)
-                    .httpOnly(true)
-                    .secure(cookieSecure)
-                    .sameSite("Lax")
-                    .path(REFRESH_COOKIE_PATH)
-                    .maxAge(Duration.ofSeconds(session.refreshExpiresInSeconds()))
-                    .build().toString());
-        } catch (Exception ignore) {
-            // 快照 cookie 仅为 SSR 首帧优化，序列化失败不阻断登录主流程
-        }
-    }
-
-    private void clearUserCookie(HttpServletResponse response) {
-        response.addHeader("Set-Cookie", ResponseCookie.from(USER_COOKIE, "")
-                .httpOnly(true)
-                .secure(cookieSecure)
-                .sameSite("Lax")
-                .path(REFRESH_COOKIE_PATH)
-                .maxAge(Duration.ZERO)
-                .build().toString());
-    }
-
-    private ResponseCookie.ResponseCookieBuilder refreshCookie(String token) {
-        return ResponseCookie.from(REFRESH_COOKIE, token)
-                .httpOnly(true)
-                .secure(cookieSecure)
-                .sameSite("Lax")
-                .path(REFRESH_COOKIE_PATH);
     }
 }

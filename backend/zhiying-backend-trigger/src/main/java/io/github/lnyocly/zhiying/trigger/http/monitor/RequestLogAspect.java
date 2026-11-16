@@ -45,8 +45,12 @@ public class RequestLogAspect {
     private static final int STACK_FRAMES = 15;
 
     // ponytail: regex mask covers the common string-secret case; non-string sensitive values are not masked
+    // OIDC 面（Y6-PR1 §6.7）：授权码、state/nonce、PKCE verifier、三种 token 与 client_secret
+    // 都是凭据，不能进请求日志（管理端创建提供方的 POST body 里就有 clientSecret）。
     private static final Pattern SENSITIVE = Pattern.compile(
-            "(\"(?:apiKey|apiKeyConfigured|password|secret|token|authorization|credential)\"\\s*:\\s*)\"[^\"]*\"",
+            "(\"(?:apiKey|apiKeyConfigured|password|secret|token|authorization|credential"
+                    + "|code|state|nonce|code_verifier|id_token|refresh_token|access_token"
+                    + "|clientSecret|client_secret)\"\\s*:\\s*)\"[^\"]*\"",
             Pattern.CASE_INSENSITIVE);
 
     private final RequestLogStore store;

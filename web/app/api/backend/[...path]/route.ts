@@ -46,6 +46,8 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
     headers,
     body: hasBody ? await request.arrayBuffer() : undefined,
     cache: "no-store",
+    // 3xx 原样交给浏览器：OIDC authorize/callback 的 302 若被服务端跟随，会把 IdP 页面或站内页面当成代理响应返回。
+    redirect: "manual",
   });
 
   // Set-Cookie 必须显式转发：undici fetch 的 set-cookie 不进 Headers 常规序列化，
