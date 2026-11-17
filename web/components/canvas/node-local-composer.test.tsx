@@ -20,8 +20,8 @@ const MODELS: ModelCatalogItem[] = [
 const IMAGE_MODELS = [{
   id: "image-model", modality: "image", providerId: "provider", protocol: "provider_native",
   displayName: "Image", supportsVision: true, supportsTools: false, enabled: true, creditCost: 1,
-  composerCapabilities: { parameterSchema: { image: { ratio: { enum: ["Auto", "16:9", "9:16", "1:1", "4:3", "3:4"] } } } },
-}] as ModelCatalogItem[];
+  composerCapabilities: { parameterSchema: { image: { ratio: { enum: ["Auto", "16:9", "9:16", "1:1", "4:3", "3:4"] } } }, supportedOperations: [], supportedReferenceSlots: [] },
+}] as unknown as ModelCatalogItem[];
 
 const imageReference: ComposerReferenceCard = {
   referenceId: "edge:edge_1", sourceNodeId: "node_source", sourceNodeKind: "image", edgeId: "edge_1",

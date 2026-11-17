@@ -226,7 +226,7 @@ export function ComposerRichInput({
     if (!editor) return;
     const target = externalPrompt ?? "";
     if (editor.getText() !== target) {
-      editor.commands.setContent(buildComposerInitialHtml(target, edgeTokensRef.current), false);
+      editor.commands.setContent(buildComposerInitialHtml(target, edgeTokensRef.current), { emitUpdate: false });
     }
     if (edgeTokensRef.current.length) syncComposerEdgeTokens(editor, edgeTokensRef.current);
   }, [editor, externalPrompt, externalSyncVersion]);

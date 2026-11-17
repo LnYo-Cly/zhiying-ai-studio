@@ -62,7 +62,7 @@ describe("inferReferenceImageRatio", () => {
   test("节点无尺寸时回退到资产库宽高", () => {
     expect(inferReferenceImageRatio({
       references: [reference("node_image")],
-      pickableNodes: [{ id: "node_image", kind: "image", content: { kind: "image", assetIds: ["asset_1"] } }],
+      pickableNodes: [{ id: "node_image", content: { kind: "image", assetIds: ["asset_1"] } }],
       assetLibrary: { referenceImages: [{ id: "asset_1", width: 1000, height: 1600 }] },
       allowedRatios: allowed,
     })).toBe("9:16");
