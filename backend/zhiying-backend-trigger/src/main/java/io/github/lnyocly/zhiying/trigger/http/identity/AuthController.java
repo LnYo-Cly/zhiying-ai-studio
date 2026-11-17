@@ -3,13 +3,16 @@ package io.github.lnyocly.zhiying.trigger.http.identity;
 import io.github.lnyocly.zhiying.api.error.ApiProblem;
 import io.github.lnyocly.zhiying.api.identity.dto.*;
 import io.github.lnyocly.zhiying.cases.identity.IAuthCase;
+import io.github.lnyocly.zhiying.cases.identity.oidc.OidcLoginMethodsCaseImpl;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -23,16 +26,19 @@ import java.util.List;
 public class AuthController {
 
     private final IAuthCase authService;
+    private final OidcLoginMethodsCaseImpl loginMethodsCase;
     private final List<String> allowedOrigins;
     private final AuthCookieWriter cookies;
 
     public AuthController(
             IAuthCase authService,
+            OidcLoginMethodsCaseImpl loginMethodsCase,
             @Value("${zhiying.auth.cookie.secure:true}") boolean cookieSecure,
             @Value("${zhiying.auth.cookie.allowed-origins:}") List<String> allowedOrigins,
             com.fasterxml.jackson.databind.ObjectMapper objectMapper
     ) {
         this.authService = authService;
+        this.loginMethodsCase = loginMethodsCase;
         this.allowedOrigins = allowedOrigins;
         this.cookies = new AuthCookieWriter(cookieSecure, objectMapper);
     }
@@ -114,6 +120,19 @@ public class AuthController {
     @GetMapping("/me")
     public UserResponseDTO me() {
         return authService.me();
+    }
+
+    /** 登录方式自助查询（设计 §7）；不在匿名白名单里，必须已登录。 */
+    @GetMapping("/login-methods")
+    public LoginMethodsResponseDTO loginMethods() {
+        return loginMethodsCase.methods();
+    }
+
+    /** 解除当前用户名下的外部身份（设计 §4.5）；成功无响应体。 */
+    @DeleteMapping("/external-accounts/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void unlinkExternalAccount(@PathVariable String id) {
+        loginMethodsCase.unlink(id);
     }
 
     /** body 优先（兼容期），否则取 zhiying_rt cookie；都没有时返回 null。 */

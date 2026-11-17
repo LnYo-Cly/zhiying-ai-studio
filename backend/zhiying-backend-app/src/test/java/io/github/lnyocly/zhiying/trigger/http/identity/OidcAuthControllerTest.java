@@ -20,6 +20,9 @@ import io.github.lnyocly.zhiying.domain.identity.model.OidcUserInfo;
 import io.github.lnyocly.zhiying.domain.identity.model.entity.ExternalAccountEntity;
 import io.github.lnyocly.zhiying.domain.identity.model.entity.OidcProviderEntity;
 import io.github.lnyocly.zhiying.domain.identity.model.entity.UserEntity;
+import io.github.lnyocly.zhiying.cases.identity.oidc.OidcAccountLinking;
+import io.github.lnyocly.zhiying.cases.billing.CreditCaseImpl;
+import io.github.lnyocly.zhiying.cases.billing.SubscriptionCaseImpl;
 import io.github.lnyocly.zhiying.cases.identity.oidc.OidcLoginCaseImpl;
 import io.github.lnyocly.zhiying.trigger.http.support.ApiExceptionHandler;
 import jakarta.servlet.http.Cookie;
@@ -86,10 +89,15 @@ class OidcAuthControllerTest {
                 "active", "user", Instant.now(), Instant.now()));
         OidcLoginCaseImpl oidcCase = new OidcLoginCaseImpl(
                 new FakeProviders(providersByCode), accounts, attempts, client, verifier, sessions,
-                users, cipher, audit, currentUser, REDIRECT_BASE, 120);
+                users, accountLinking(), cipher, audit, currentUser, REDIRECT_BASE, 120);
         mvc = standaloneSetup(new OidcAuthController(oidcCase, true, new ObjectMapper()))
                 .setControllerAdvice(new ApiExceptionHandler())
                 .build();
+    }
+
+    private OidcAccountLinking accountLinking() {
+        return new OidcAccountLinking(users, accounts, mock(CreditCaseImpl.class),
+                mock(SubscriptionCaseImpl.class), audit);
     }
 
     @Test
@@ -380,6 +388,16 @@ class OidcAuthControllerTest {
                     .findFirst().orElse(null);
         }
 
+        public List<ExternalAccountEntity> findByUserId(String userId) {
+            return rows.values().stream().filter(row -> row.getUserId().equals(userId)).toList();
+        }
+
+        public long countByUserIdAndIssuerNot(String userId, String issuer) {
+            return rows.values().stream()
+                    .filter(row -> row.getUserId().equals(userId) && !row.getIssuer().equals(issuer))
+                    .count();
+        }
+
         public long countByProviderId(String providerId) {
             return rows.values().stream().filter(row -> row.getProviderId().equals(providerId)).count();
         }
@@ -396,6 +414,10 @@ class OidcAuthControllerTest {
                 row.setLastLoginAt(lastLoginAt);
             });
             return 1;
+        }
+
+        public int deleteById(String id) {
+            return rows.values().removeIf(row -> row.getId().equals(id)) ? 1 : 0;
         }
     }
 
@@ -435,7 +457,11 @@ class OidcAuthControllerTest {
         void put(UserEntity user) { users.put(user.getId(), user); }
 
         public UserEntity findById(String id) { return users.get(id); }
-        public UserEntity findByEmailNormalized(String emailNormalized) { return null; }
+        public UserEntity findByEmailNormalized(String emailNormalized) {
+            return users.values().stream()
+                    .filter(user -> user.getEmailNormalized().equals(emailNormalized))
+                    .findFirst().orElse(null);
+        }
         public String findRoleById(String id) { return users.containsKey(id) ? users.get(id).getRole() : null; }
         public List<String> listActiveIds() { return List.of(); }
         public List<UserEntity> findAll() { return new ArrayList<>(users.values()); }

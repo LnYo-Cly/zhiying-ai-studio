@@ -27,9 +27,13 @@ import static org.springframework.test.web.servlet.setup.MockMvcBuilders.standal
 class AuthControllerCookieTest {
 
     private final FakeAuthCase authCase = new FakeAuthCase();
+    /** 本类只覆盖密码路径的 cookie 行为；登录方式接口由 OidcLoginMethodsCaseTest 覆盖。 */
+    private final io.github.lnyocly.zhiying.cases.identity.oidc.OidcLoginMethodsCaseImpl loginMethods =
+            org.mockito.Mockito.mock(io.github.lnyocly.zhiying.cases.identity.oidc.OidcLoginMethodsCaseImpl.class);
 
     private MockMvc mvc(boolean secure, List<String> allowedOrigins) {
-        return standaloneSetup(new AuthController(authCase, secure, allowedOrigins, new com.fasterxml.jackson.databind.ObjectMapper()))
+        return standaloneSetup(new AuthController(authCase, loginMethods, secure, allowedOrigins,
+                new com.fasterxml.jackson.databind.ObjectMapper()))
                 .setControllerAdvice(new ApiExceptionHandler())
                 .build();
     }

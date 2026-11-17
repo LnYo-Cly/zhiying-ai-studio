@@ -46,9 +46,9 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * OIDC 登录/绑定用例（Y6-PR1，设计 §3）。
- * <p>PR1 只做 manual 路径：已关联身份直接签发知影会话；未关联一律 {@code account_not_linked}。
- * 不建号、不按邮箱合并——`auto_provision` / `email_link_mode` 两列照建但这里不读。
+ * OIDC 登录/绑定用例（设计 §3、§4.2、§4.3）。
+ * <p>已关联身份直接签发知影会话；未关联走 {@link OidcAccountLinking} 的邮箱合并/JIT 建号策略，
+ * 策略拒绝时回 {@code account_not_linked}。回调在两条分支上都要过域名限制。
  */
 @Service
 public class OidcLoginCaseImpl {
@@ -72,6 +72,7 @@ public class OidcLoginCaseImpl {
     private final IdTokenVerifier idTokenVerifier;
     private final SessionTokenPort tokens;
     private final UserRepository users;
+    private final OidcAccountLinking accountLinking;
     private final ProviderSecretCipher secretCipher;
     private final AuditLogCaseImpl audit;
     private final CurrentUserPort currentUser;
@@ -86,6 +87,7 @@ public class OidcLoginCaseImpl {
             IdTokenVerifier idTokenVerifier,
             SessionTokenPort tokens,
             UserRepository users,
+            OidcAccountLinking accountLinking,
             ProviderSecretCipher secretCipher,
             AuditLogCaseImpl audit,
             CurrentUserPort currentUser,
@@ -99,6 +101,7 @@ public class OidcLoginCaseImpl {
         this.idTokenVerifier = idTokenVerifier;
         this.tokens = tokens;
         this.users = users;
+        this.accountLinking = accountLinking;
         this.secretCipher = secretCipher;
         this.audit = audit;
         this.currentUser = currentUser;
@@ -182,6 +185,11 @@ public class OidcLoginCaseImpl {
             throw problem(HttpStatus.BAD_REQUEST, "oidc_code_missing", "回调缺少授权码");
         }
         OidcIdTokenClaims claims = verifyIdToken(provider, attempt, params.code());
+        // 域名限制：登录与 link 两条分支、含已关联身份都要过（§4.3 末段、§8 负向 10）
+        if (!EmailDomainRules.allows(provider.getAllowedEmailDomains(), claims.email())) {
+            audit.record(attempt.linkUserId(), "auth.oidc.login", provider.getCode(), "email_domain_not_allowed");
+            return new CallbackResult(null, OidcErrors.loginRedirect(OidcErrors.EMAIL_DOMAIN_NOT_ALLOWED));
+        }
         return attempt.linkUserId() == null
                 ? login(provider, attempt, claims)
                 : linkIdentity(provider, attempt, claims);
@@ -219,8 +227,19 @@ public class OidcLoginCaseImpl {
     private CallbackResult login(OidcProviderEntity provider, OidcLoginAttempt attempt, OidcIdTokenClaims claims) {
         ExternalAccountEntity identity = externalAccounts.findByIssuerAndSubject(provider.getIssuer(), claims.subject());
         if (identity == null) {
-            audit.record(null, "auth.oidc.login", provider.getCode(), "account_not_linked");
-            return new CallbackResult(null, OidcErrors.loginRedirect(OidcErrors.ACCOUNT_NOT_LINKED));
+            UserEntity linked;
+            try {
+                linked = accountLinking.resolve(provider, claims);
+            } catch (DuplicateKeyException raced) {
+                // 并发撞 email_normalized / (issuer, subject) 唯一约束：不加重试，按未关联处理（§4.3）
+                linked = null;
+            }
+            if (linked == null) {
+                audit.record(null, "auth.oidc.login", provider.getCode(), "account_not_linked");
+                return new CallbackResult(null, OidcErrors.loginRedirect(OidcErrors.ACCOUNT_NOT_LINKED));
+            }
+            return new CallbackResult(AuthSessions.of(tokens.create(linked.getId()), linked),
+                    OidcReturnTo.sanitize(attempt.returnTo()));
         }
         UserEntity user = users.findById(identity.getUserId());
         if (user == null || !"active".equals(user.getStatus())) {

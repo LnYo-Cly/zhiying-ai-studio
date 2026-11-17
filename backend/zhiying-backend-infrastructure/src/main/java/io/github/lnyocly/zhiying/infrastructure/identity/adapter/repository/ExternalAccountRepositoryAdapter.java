@@ -6,6 +6,7 @@ import io.github.lnyocly.zhiying.infrastructure.identity.dao.IExternalAccountDao
 import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
+import java.util.List;
 
 @Repository
 public class ExternalAccountRepositoryAdapter implements ExternalAccountRepository {
@@ -27,6 +28,16 @@ public class ExternalAccountRepositoryAdapter implements ExternalAccountReposito
     }
 
     @Override
+    public List<ExternalAccountEntity> findByUserId(String userId) {
+        return dao.findByUserId(userId);
+    }
+
+    @Override
+    public long countByUserIdAndIssuerNot(String userId, String issuer) {
+        return dao.countByUserIdAndIssuerNot(userId, issuer);
+    }
+
+    @Override
     public long countByProviderId(String providerId) {
         return dao.countByProviderId(providerId);
     }
@@ -39,5 +50,10 @@ public class ExternalAccountRepositoryAdapter implements ExternalAccountReposito
     @Override
     public int updateObservation(String id, String email, boolean emailVerified, Instant lastLoginAt) {
         return dao.updateObservation(id, email, emailVerified, lastLoginAt);
+    }
+
+    @Override
+    public int deleteById(String id) {
+        return dao.deleteById(id);
     }
 }

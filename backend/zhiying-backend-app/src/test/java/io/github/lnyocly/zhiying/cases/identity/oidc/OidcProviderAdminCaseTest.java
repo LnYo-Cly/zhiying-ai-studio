@@ -12,8 +12,10 @@ import io.github.lnyocly.zhiying.domain.identity.model.OidcTokenResponse;
 import io.github.lnyocly.zhiying.domain.identity.model.OidcUserInfo;
 import io.github.lnyocly.zhiying.domain.identity.model.entity.ExternalAccountEntity;
 import io.github.lnyocly.zhiying.domain.identity.model.entity.OidcProviderEntity;
+import io.github.lnyocly.zhiying.domain.identity.model.entity.UserEntity;
 import io.github.lnyocly.zhiying.domain.identity.adapter.repository.ExternalAccountRepository;
 import io.github.lnyocly.zhiying.domain.identity.adapter.repository.OidcProviderRepository;
+import io.github.lnyocly.zhiying.domain.identity.adapter.repository.UserRepository;
 import io.github.lnyocly.zhiying.infrastructure.billing.adapter.port.ProviderSecretCipherAdapter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -41,6 +43,7 @@ class OidcProviderAdminCaseTest {
 
     private final FakeProviders providers = new FakeProviders();
     private final FakeExternalAccounts accounts = new FakeExternalAccounts();
+    private final FakeUsers users = new FakeUsers();
     private final FakeClient client = new FakeClient();
     private final AuditLogCaseImpl audit = mock(AuditLogCaseImpl.class);
     private final CurrentUserPort currentUser = mock(CurrentUserPort.class);
@@ -52,7 +55,7 @@ class OidcProviderAdminCaseTest {
     void wire() {
         when(currentUser.userId()).thenReturn("usr_admin");
         providerCase = new OidcProviderAdminCaseImpl(
-                providers, accounts, cipher, client, audit, currentUser, false);
+                providers, accounts, users, cipher, client, audit, currentUser, false);
     }
 
     @Test
@@ -121,7 +124,7 @@ class OidcProviderAdminCaseTest {
         assertEquals("oidc_issuer_invalid", rejected.code());
 
         OidcProviderAdminCaseImpl development = new OidcProviderAdminCaseImpl(
-                providers, accounts, cipher, client, audit, currentUser, true);
+                providers, accounts, users, cipher, client, audit, currentUser, true);
         OidcProviderResponseDTO loopback = development.create(new OidcProviderRequestDTO(
                 "local", "Local", "http://127.0.0.1:8080/", "client", "s", null, "RS256",
                 null, null, null, null, null, null, null));
@@ -148,9 +151,79 @@ class OidcProviderAdminCaseTest {
         assertEquals("oidc_provider_code_taken", conflict.code());
     }
 
+    /** 设计 §5.3：保存会让某个 admin/staff 完全无法登录时拒绝，且不落库。 */
+    @Test
+    void savingProviderThatLocksAdminReturns409AndDoesNotPersist() {
+        users.put(user("usr_admin", "ops@corp.test", "admin", "active"));
+
+        ApiProblem locked = assertThrows(ApiProblem.class,
+                () -> providerCase.create(request("corp", "s", "corp.test")));
+
+        assertEquals(HttpStatus.CONFLICT, locked.status());
+        assertEquals("identity_sso_lockout", locked.code());
+        assertTrue(providers.findAll().isEmpty(), "拒绝保存时不得落库");
+    }
+
+    /** 该 admin 已有启用提供方的外部身份时允许保存（§5.3）。 */
+    @Test
+    void allowsSaveWhenAdminHasIdentityOnEnabledProvider() {
+        users.put(user("usr_admin", "ops@corp.test", "admin", "active"));
+        OidcProviderResponseDTO sso = providerCase.create(request("corp-sso", "s", null));
+        accounts.insert(new ExternalAccountEntity("ext_1", sso.id(), "https://idp.example.test", "subject-1",
+                "usr_admin", "ops@corp.test", true, Instant.now(), null));
+
+        OidcProviderResponseDTO enforced = providerCase.create(request("corp", "s", "corp.test"));
+
+        assertTrue(enforced.enforceForDomains().contains("corp.test"));
+        assertEquals(2, providers.findAll().size());
+    }
+
+    /** 被锁的是其他管理员、不是当前操作者时同样拒绝（§5.3）。 */
+    @Test
+    void rejectsWhenOtherStaffWouldBeLocked() {
+        users.put(user("usr_admin", "ops@safe.test", "admin", "active"));
+        users.put(user("usr_staff", "staff@corp.test", "staff", "active"));
+
+        ApiProblem locked = assertThrows(ApiProblem.class,
+                () -> providerCase.create(request("corp", "s", "corp.test")));
+
+        assertEquals("identity_sso_lockout", locked.code());
+        assertTrue(providers.findAll().isEmpty());
+    }
+
+    private static UserEntity user(String id, String email, String role, String status) {
+        return new UserEntity(id, email, email, email, status, role, Instant.now(), Instant.now());
+    }
+
     private static OidcProviderRequestDTO request(String code, String secret) {
         return new OidcProviderRequestDTO(code, "Corp IdP", "https://idp.example.test/", "client-id", secret,
                 "openid email profile", "RS256", null, null, false, "manual", "user", false, true);
+    }
+
+    private static OidcProviderRequestDTO request(String code, String secret, String enforceForDomains) {
+        return new OidcProviderRequestDTO(code, "Corp IdP", "https://idp.example.test/", "client-id", secret,
+                "openid email profile", "RS256", null, enforceForDomains, false, "manual", "user", false, true);
+    }
+
+    /** 提供方保存路径上的锁死检查只读全量用户；这里用最直白的 Map 替身。 */
+    private static final class FakeUsers implements UserRepository {
+        private final Map<String, UserEntity> byId = new LinkedHashMap<>();
+
+        void put(UserEntity user) {
+            byId.put(user.getId(), user);
+        }
+
+        public UserEntity findById(String id) { return byId.get(id); }
+        public UserEntity findByEmailNormalized(String emailNormalized) {
+            return byId.values().stream().filter(user -> user.getEmailNormalized().equals(emailNormalized))
+                    .findFirst().orElse(null);
+        }
+        public String findRoleById(String id) { return byId.containsKey(id) ? byId.get(id).getRole() : null; }
+        public List<String> listActiveIds() { return byId.values().stream().map(UserEntity::getId).toList(); }
+        public List<UserEntity> findAll() { return new ArrayList<>(byId.values()); }
+        public int insert(UserEntity user) { byId.put(user.getId(), user); return 1; }
+        public int updateStatus(String id, String status, Instant updatedAt) { return 1; }
+        public int updateRole(String id, String role, Instant updatedAt) { return 1; }
     }
 
     private static final class FakeProviders implements OidcProviderRepository {
@@ -200,6 +273,16 @@ class OidcProviderAdminCaseTest {
                     .findFirst().orElse(null);
         }
 
+        public long countByUserIdAndIssuerNot(String userId, String issuer) {
+            return rows.stream()
+                    .filter(row -> row.getUserId().equals(userId) && !row.getIssuer().equals(issuer))
+                    .count();
+        }
+
+        public java.util.List<ExternalAccountEntity> findByUserId(String userId) {
+            return rows.stream().filter(row -> row.getUserId().equals(userId)).toList();
+        }
+
         public long countByProviderId(String providerId) {
             return rows.stream().filter(row -> row.getProviderId().equals(providerId)).count();
         }
@@ -211,6 +294,10 @@ class OidcProviderAdminCaseTest {
 
         public int updateObservation(String id, String email, boolean emailVerified, Instant lastLoginAt) {
             return 1;
+        }
+
+        public int deleteById(String id) {
+            return rows.removeIf(row -> row.getId().equals(id)) ? 1 : 0;
         }
     }
 
