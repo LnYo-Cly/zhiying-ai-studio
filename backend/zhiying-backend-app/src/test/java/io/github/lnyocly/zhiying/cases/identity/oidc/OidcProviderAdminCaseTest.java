@@ -191,6 +191,26 @@ class OidcProviderAdminCaseTest {
         assertTrue(providers.findAll().isEmpty());
     }
 
+    /**
+     * 裁决 #15：issuer 变更视为新提供方，旧 issuer 下的外部身份登录时再也匹配不上。
+     * 强制域里的 admin 只有旧 issuer 的身份时，改 issuer 等于把他锁死，必须拒绝。
+     */
+    @Test
+    void rejectsIssuerChangeThatOrphansAdminIdentityInEnforcedDomain() {
+        users.put(user("usr_admin", "ops@corp.test", "admin", "active"));
+        OidcProviderResponseDTO sso = providerCase.create(request("corp-sso", "s", null));
+        accounts.insert(new ExternalAccountEntity("ext_1", sso.id(), "https://idp.example.test", "subject-1",
+                "usr_admin", "ops@corp.test", true, Instant.now(), null));
+        providerCase.update(sso.id(), request("corp-sso", null, "corp.test"));
+
+        ApiProblem locked = assertThrows(ApiProblem.class, () -> providerCase.update(sso.id(),
+                new OidcProviderRequestDTO("corp-sso", "Corp IdP", "https://idp-new.example.test", "client-id", null,
+                        "openid email profile", "RS256", null, "corp.test", false, "manual", "user", false, true)));
+
+        assertEquals("identity_sso_lockout", locked.code());
+        assertEquals("https://idp.example.test", providers.findById(sso.id()).getIssuer(), "拒绝保存时不得落库");
+    }
+
     private static UserEntity user(String id, String email, String role, String status) {
         return new UserEntity(id, email, email, email, status, role, Instant.now(), Instant.now());
     }

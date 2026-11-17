@@ -133,7 +133,7 @@ public class OidcProviderAdminCaseImpl {
 
     /**
      * 按「保存之后的状态」算全部启用提供方的强制域并集，再检查每个 active 的 admin/staff：
-     * 域被覆盖的账号必须至少有一条外部身份，且该身份所属提供方在保存后仍启用（§5.3）。
+     * 域被覆盖的账号必须至少有一条外部身份，且该身份所属提供方在保存后仍启用、issuer 未变（§5.3）。
      */
     private void assertNoLockout(OidcProviderEntity candidate) {
         Map<String, OidcProviderEntity> afterSave = new LinkedHashMap<>();
@@ -161,7 +161,8 @@ public class OidcProviderAdminCaseImpl {
             boolean usable = false;
             for (ExternalAccountEntity identity : externalAccounts.findByUserId(user.getId())) {
                 OidcProviderEntity owner = afterSave.get(identity.getProviderId());
-                if (owner != null && owner.isEnabled()) {
+                // issuer 变更视为新提供方（裁决 #15）：旧 issuer 下的身份登录时匹配不上，不算可用
+                if (owner != null && owner.isEnabled() && owner.getIssuer().equals(identity.getIssuer())) {
                     usable = true;
                     break;
                 }
