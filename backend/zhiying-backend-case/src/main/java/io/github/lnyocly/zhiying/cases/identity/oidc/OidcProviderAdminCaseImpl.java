@@ -9,7 +9,10 @@ import io.github.lnyocly.zhiying.domain.identity.adapter.port.CurrentUserPort;
 import io.github.lnyocly.zhiying.domain.identity.adapter.port.OidcProviderClient;
 import io.github.lnyocly.zhiying.domain.identity.adapter.repository.ExternalAccountRepository;
 import io.github.lnyocly.zhiying.domain.identity.adapter.repository.OidcProviderRepository;
+import io.github.lnyocly.zhiying.domain.identity.adapter.repository.UserRepository;
+import io.github.lnyocly.zhiying.domain.identity.model.entity.ExternalAccountEntity;
 import io.github.lnyocly.zhiying.domain.identity.model.entity.OidcProviderEntity;
+import io.github.lnyocly.zhiying.domain.identity.model.entity.UserEntity;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
@@ -17,15 +20,20 @@ import org.springframework.stereotype.Service;
 
 import java.net.URI;
 import java.time.Instant;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
 /**
- * 管理端 OIDC 提供方配置（设计 §5.1）。
+ * 管理端 OIDC 提供方配置（设计 §5.1、§5.3）。
  * <p>`client_secret` 复用 {@code ProviderSecretCipher}（单 master key，裁决 #8），**永不回显**；
  * 更新时留空表示不改密钥。有外部身份关联的提供方不允许删除，只能停用（DB `on delete restrict`）。
+ * <p>保存前做锁死检查：新配置若会让某个 {@code admin}/{@code staff} 的全部登录方式都落在强制 SSO 域里，
+ * 直接拒绝而不是落库——这是提供方保存路径上唯一允许读全量用户的地方。
  */
 @Service
 public class OidcProviderAdminCaseImpl {
@@ -33,10 +41,12 @@ public class OidcProviderAdminCaseImpl {
     private static final Set<String> ALLOWED_ALGS = Set.of("RS256", "PS256", "ES256");
     private static final Set<String> ALLOWED_ROLES = Set.of("user", "staff");
     private static final Set<String> ALLOWED_LINK_MODES = Set.of("manual", "auto");
+    private static final Set<String> PRIVILEGED_ROLES = Set.of("admin", "staff");
     private static final String DEFAULT_SCOPES = "openid email profile";
 
     private final OidcProviderRepository providers;
     private final ExternalAccountRepository externalAccounts;
+    private final UserRepository users;
     private final ProviderSecretCipher secretCipher;
     private final OidcProviderClient client;
     private final AuditLogCaseImpl audit;
@@ -46,6 +56,7 @@ public class OidcProviderAdminCaseImpl {
     public OidcProviderAdminCaseImpl(
             OidcProviderRepository providers,
             ExternalAccountRepository externalAccounts,
+            UserRepository users,
             ProviderSecretCipher secretCipher,
             OidcProviderClient client,
             AuditLogCaseImpl audit,
@@ -54,6 +65,7 @@ public class OidcProviderAdminCaseImpl {
     ) {
         this.providers = providers;
         this.externalAccounts = externalAccounts;
+        this.users = users;
         this.secretCipher = secretCipher;
         this.client = client;
         this.audit = audit;
@@ -66,9 +78,10 @@ public class OidcProviderAdminCaseImpl {
     }
 
     public OidcProviderResponseDTO create(OidcProviderRequestDTO request) {
-        OidcProviderEntity provider = apply(request, new OidcProviderEntity());
+        OidcProviderEntity provider = apply(request);
         provider.setId("oidp_" + UUID.randomUUID());
         provider.setCreatedAt(Instant.now());
+        assertNoLockout(provider);
         try {
             providers.insert(provider);
         } catch (DuplicateKeyException taken) {
@@ -85,8 +98,13 @@ public class OidcProviderAdminCaseImpl {
             throw problem(HttpStatus.NOT_FOUND, "oidc_provider_not_found", "身份提供方不存在");
         }
         String previousIssuer = existing.getIssuer();
-        OidcProviderEntity provider = apply(request, existing);
+        OidcProviderEntity provider = apply(request);
         provider.setId(id);
+        provider.setCreatedAt(existing.getCreatedAt());
+        if (provider.getClientSecretCipher() == null) {
+            provider.setClientSecretCipher(existing.getClientSecretCipher());
+        }
+        assertNoLockout(provider);
         try {
             providers.update(provider);
         } catch (DuplicateKeyException taken) {
@@ -113,10 +131,54 @@ public class OidcProviderAdminCaseImpl {
         audit.record(actor(), "admin.oidc_provider.delete", existing.getCode(), "success");
     }
 
-    private OidcProviderEntity apply(OidcProviderRequestDTO request, OidcProviderEntity provider) {
+    /**
+     * 按「保存之后的状态」算全部启用提供方的强制域并集，再检查每个 active 的 admin/staff：
+     * 域被覆盖的账号必须至少有一条外部身份，且该身份所属提供方在保存后仍启用、issuer 未变（§5.3）。
+     */
+    private void assertNoLockout(OidcProviderEntity candidate) {
+        Map<String, OidcProviderEntity> afterSave = new LinkedHashMap<>();
+        for (OidcProviderEntity row : providers.findAll()) {
+            afterSave.put(row.getId(), row);
+        }
+        afterSave.put(candidate.getId(), candidate);
+        Set<String> enforced = new HashSet<>();
+        for (OidcProviderEntity row : afterSave.values()) {
+            if (row.isEnabled()) {
+                enforced.addAll(EmailDomainRules.parse(row.getEnforceForDomains()));
+            }
+        }
+        if (enforced.isEmpty()) {
+            return;
+        }
+        for (UserEntity user : users.findAll()) {
+            if (!"active".equals(user.getStatus()) || !PRIVILEGED_ROLES.contains(user.getRole())) {
+                continue;
+            }
+            String host = EmailDomainRules.host(user.getEmail());
+            if (host == null || !enforced.contains(host)) {
+                continue;
+            }
+            boolean usable = false;
+            for (ExternalAccountEntity identity : externalAccounts.findByUserId(user.getId())) {
+                OidcProviderEntity owner = afterSave.get(identity.getProviderId());
+                // issuer 变更视为新提供方（裁决 #15）：旧 issuer 下的身份登录时匹配不上，不算可用
+                if (owner != null && owner.isEnabled() && owner.getIssuer().equals(identity.getIssuer())) {
+                    usable = true;
+                    break;
+                }
+            }
+            if (!usable) {
+                throw problem(HttpStatus.CONFLICT, "identity_sso_lockout",
+                        "保存后账号 " + user.getEmail() + " 将没有任何可用登录方式，请先为其绑定可用的 SSO 身份");
+            }
+        }
+    }
+
+    private OidcProviderEntity apply(OidcProviderRequestDTO request) {
         if (request == null) {
             throw problem(HttpStatus.BAD_REQUEST, "invalid_request", "请求体不能为空");
         }
+        OidcProviderEntity provider = new OidcProviderEntity();
         provider.setCode(requireCode(request.code()));
         provider.setDisplayName(requireText(request.displayName(), "displayName"));
         provider.setIssuer(normalizeIssuer(request.issuer()));

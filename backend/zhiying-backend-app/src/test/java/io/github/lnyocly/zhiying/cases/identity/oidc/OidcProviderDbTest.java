@@ -115,6 +115,23 @@ class OidcProviderDbTest {
         assertNotNull(observed.getLastLoginAt());
     }
 
+    /**
+     * Y6-PR2 新增的三个按用户查询/删除方法在真实 PostgreSQL 上成立，而不只是测试替身上成立：
+     * 登录方式列表、合并前的「其它 issuer」计数、解绑删除。
+     */
+    @Test
+    void userScopedIdentityQueriesAndDeleteWorkOnRealPostgres() {
+        providers.insert(provider());
+        externalAccounts.insert(identity("ext_v76_u1"));
+        externalAccounts.insert(new ExternalAccountEntity("ext_v76_u2", PROVIDER, "https://other.example.test",
+                "subject-other", USER, "v76-oidc@example.test", true, Instant.now(), null));
+
+        assertEquals(2, externalAccounts.findByUserId(USER).size());
+        assertEquals(1L, externalAccounts.countByUserIdAndIssuerNot(USER, ISSUER));
+        assertEquals(1, externalAccounts.deleteById("ext_v76_u1"));
+        assertEquals(1, externalAccounts.findByUserId(USER).size());
+    }
+
     private static OidcProviderEntity provider() {
         OidcProviderEntity provider = new OidcProviderEntity();
         provider.setId(PROVIDER);

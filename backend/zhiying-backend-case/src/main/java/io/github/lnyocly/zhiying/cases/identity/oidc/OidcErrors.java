@@ -9,6 +9,8 @@ public final class OidcErrors {
     public static final String ACCOUNT_NOT_LINKED = "account_not_linked";
     public static final String IDENTITY_TAKEN = "identity_taken";
     public static final String IDP_ERROR = "idp_error";
+    /** Y6-PR2 新增的唯一一个枚举（设计 §4.3）：邮箱域不在 {@code allowed_email_domains} 里。 */
+    public static final String EMAIL_DOMAIN_NOT_ALLOWED = "oidc_email_domain_not_allowed";
 
     private OidcErrors() {
     }

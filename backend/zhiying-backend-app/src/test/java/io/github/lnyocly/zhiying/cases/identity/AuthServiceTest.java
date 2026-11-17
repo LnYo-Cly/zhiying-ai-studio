@@ -7,6 +7,7 @@ import io.github.lnyocly.zhiying.api.identity.dto.EmailVerificationSentResponseD
 import io.github.lnyocly.zhiying.api.identity.dto.LoginRequestDTO;
 import io.github.lnyocly.zhiying.api.identity.dto.RegisterRequestDTO;
 import io.github.lnyocly.zhiying.domain.identity.model.entity.EmailVerificationEntity;
+import io.github.lnyocly.zhiying.domain.identity.model.entity.PasswordResetTokenEntity;
 import io.github.lnyocly.zhiying.domain.identity.model.entity.UserCredentialEntity;
 import io.github.lnyocly.zhiying.domain.identity.model.entity.UserEntity;
 import io.github.lnyocly.zhiying.domain.identity.adapter.port.CurrentUserPort;
@@ -16,8 +17,11 @@ import io.github.lnyocly.zhiying.domain.identity.adapter.port.SessionTokenPort;
 import io.github.lnyocly.zhiying.domain.identity.adapter.repository.EmailVerificationRepository;
 import io.github.lnyocly.zhiying.domain.identity.adapter.repository.UserCredentialRepository;
 import io.github.lnyocly.zhiying.domain.identity.adapter.repository.UserRepository;
+import io.github.lnyocly.zhiying.cases.identity.oidc.SsoEnforcement;
 import io.github.lnyocly.zhiying.cases.operations.AuditLogCaseImpl;
 import io.github.lnyocly.zhiying.cases.operations.FeatureFlagCaseImpl;
+import io.github.lnyocly.zhiying.domain.identity.adapter.repository.OidcProviderRepository;
+import io.github.lnyocly.zhiying.domain.identity.model.entity.OidcProviderEntity;
 import io.github.lnyocly.zhiying.domain.operations.adapter.repository.AuditLogRepository;
 import io.github.lnyocly.zhiying.domain.operations.adapter.repository.FeatureFlagRepository;
 import io.github.lnyocly.zhiying.domain.operations.model.entity.AuditLogEntity;
@@ -28,9 +32,12 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 
@@ -53,6 +60,7 @@ class AuthServiceTest {
     private final FakeResetMailer resetMailer = new FakeResetMailer();
     private final Map<String, Boolean> flags = new HashMap<>();
     private final List<AuditLogEntity> audits = new ArrayList<>();
+    private final FakeProviders providers = new FakeProviders();
     private AuthCaseImpl service;
 
     @BeforeEach
@@ -67,6 +75,7 @@ class AuthServiceTest {
                 mailer,
                 featureFlags(),
                 audit(),
+                new SsoEnforcement(providers),
                 null,
                 null,
                 1800,
@@ -234,6 +243,123 @@ class AuthServiceTest {
         assertEquals("auth_password_reset_invalid", reuse.code());
     }
 
+    /** 设计 §4.4 第 1 条：无凭证行的用户（OIDC 建号形态）必须能凭邮箱所有权设置第一个密码。 */
+    @Test
+    void resetPasswordSetsFirstPasswordForUserWithoutCredential() {
+        UserEntity oidcUser = new UserEntity("usr_oidc", "oidc@example.com", "oidc@example.com", "Oidc",
+                "active", "user", Instant.now(), Instant.now());
+        users.insert(oidcUser);
+        resets.insert(new PasswordResetTokenEntity("rst_oidc", "usr_oidc", sha256("first-password-token"),
+                Instant.now().plusSeconds(600), null, Instant.now()));
+
+        assertTrue(service.resetPassword("first-password-token", "first-password-ok").ok());
+        assertNotNull(credentials.findByUserId("usr_oidc"));
+        service.login(new LoginRequestDTO("oidc@example.com", "first-password-ok"));
+    }
+
+    /** 有凭证行的用户行为不变：原地更新哈希，不新增行。 */
+    @Test
+    void resetPasswordStillUpdatesExistingCredential() {
+        service.register(register("creator@example.com", "A"));
+        service.verifyEmail(mailer.lastToken);
+        service.forgotPassword("creator@example.com");
+        String previousHash = credentials.findByUserId(users.findByEmailNormalized("creator@example.com").getId())
+                .getPasswordHash();
+
+        assertTrue(service.resetPassword(resetMailer.lastToken, "brand-new-password-ok").ok());
+        String currentHash = credentials.findByUserId(users.findByEmailNormalized("creator@example.com").getId())
+                .getPasswordHash();
+
+        assertNotEquals(previousHash, currentHash);
+        service.login(new LoginRequestDTO("creator@example.com", "brand-new-password-ok"));
+    }
+
+    /** 设计 §5.3：强制 SSO 域的邮箱走密码登录 → 403 auth_sso_required。 */
+    @Test
+    void loginFromEnforcedDomainReturnsAuthSsoRequired() {
+        service.register(register("creator@example.com", "A"));
+        service.verifyEmail(mailer.lastToken);
+        providers.enforce("corp", "example.com", true);
+
+        ApiProblem problem = assertThrows(ApiProblem.class,
+                () -> service.login(new LoginRequestDTO("creator@example.com", "minimum-10-chars")));
+
+        assertEquals(HttpStatus.FORBIDDEN, problem.status());
+        assertEquals("auth_sso_required", problem.code());
+    }
+
+    /** 设计 §5.3：强制 SSO 域的邮箱注册 → 403 auth_sso_required。 */
+    @Test
+    void registerFromEnforcedDomainReturnsAuthSsoRequired() {
+        providers.enforce("corp", "example.com", true);
+
+        ApiProblem problem = assertThrows(ApiProblem.class,
+                () -> service.register(register("creator@example.com", "A")));
+
+        assertEquals(HttpStatus.FORBIDDEN, problem.status());
+        assertEquals("auth_sso_required", problem.code());
+        assertNull(users.findByEmailNormalized("creator@example.com"));
+    }
+
+    /** 设计 §5.3：忘记密码命中强制域时不发信，且响应形状与未命中完全一致。 */
+    @Test
+    void forgotPasswordFromEnforcedDomainDoesNotSendMailAndShapesMatch() {
+        service.register(register("creator@example.com", "A"));
+        service.verifyEmail(mailer.lastToken);
+        providers.enforce("corp", "example.com", true);
+
+        var enforced = service.forgotPassword("creator@example.com");
+
+        assertNull(resetMailer.lastToken);
+        assertEquals("creator@example.com", enforced.email());
+        assertEquals(1800, enforced.expiresInSeconds());
+
+        providers.clear();
+        var normal = service.forgotPassword("creator@example.com");
+        assertEquals(normal.email(), enforced.email());
+        assertEquals(normal.expiresInSeconds(), enforced.expiresInSeconds());
+    }
+
+    /** 裁决 #13：强制 SSO 域内禁止「用重置邮件设密码」，且凭证保持不变。 */
+    @Test
+    void resetPasswordFromEnforcedDomainReturns403AndKeepsCredential() {
+        service.register(register("creator@example.com", "A"));
+        service.verifyEmail(mailer.lastToken);
+        service.forgotPassword("creator@example.com");
+        String token = resetMailer.lastToken;
+        String userId = users.findByEmailNormalized("creator@example.com").getId();
+        String before = credentials.findByUserId(userId).getPasswordHash();
+        providers.enforce("corp", "example.com", true);
+
+        ApiProblem problem = assertThrows(ApiProblem.class,
+                () -> service.resetPassword(token, "brand-new-password-ok"));
+
+        assertEquals(HttpStatus.FORBIDDEN, problem.status());
+        assertEquals("auth_sso_required", problem.code());
+        assertEquals(before, credentials.findByUserId(userId).getPasswordHash());
+    }
+
+    /** 实现补充：停用的提供方不能强制任何域，否则停用它就会把该域用户全部锁在门外。 */
+    @Test
+    void disabledProviderNoLongerEnforces() {
+        providers.enforce("corp", "example.com", false);
+        service.register(register("creator@example.com", "A"));
+        service.verifyEmail(mailer.lastToken);
+
+        AuthSessionResponseDTO session = service.login(new LoginRequestDTO("creator@example.com", "minimum-10-chars"));
+
+        assertNotNull(session.accessToken());
+    }
+
+    private static String sha256(String value) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(value.getBytes(StandardCharsets.UTF_8)));
+        } catch (Exception exception) {
+            throw new IllegalStateException(exception);
+        }
+    }
+
     private PasswordHasher passwordHasher() {
         BCryptPasswordEncoder delegate = new BCryptPasswordEncoder();
         return new PasswordHasher() {
@@ -265,6 +391,59 @@ class AuthServiceTest {
             public void upsert(String key, boolean enabled, String updatedBy, Instant now) { }
         };
         return new FeatureFlagCaseImpl(repo, true, true, true, true);
+    }
+
+    /** 只为 SsoEnforcement 提供提供方列表；`enforce_for_domains` 与 enabled 由用例设置。 */
+    private static final class FakeProviders implements OidcProviderRepository {
+        private final Map<String, OidcProviderEntity> byId = new HashMap<>();
+
+        void enforce(String code, String domains, boolean enabled) {
+            OidcProviderEntity provider = new OidcProviderEntity();
+            provider.setId("oidp_" + code);
+            provider.setCode(code);
+            provider.setEnforceForDomains(domains);
+            provider.setEnabled(enabled);
+            byId.put(provider.getId(), provider);
+        }
+
+        void clear() {
+            byId.clear();
+        }
+
+        public List<OidcProviderEntity> findAll() {
+            return new ArrayList<>(byId.values());
+        }
+
+        public List<OidcProviderEntity> findEnabled() {
+            return byId.values().stream().filter(OidcProviderEntity::isEnabled).toList();
+        }
+
+        public OidcProviderEntity findById(String id) {
+            return byId.get(id);
+        }
+
+        public OidcProviderEntity findByCode(String code) {
+            return byId.get("oidp_" + code);
+        }
+
+        public OidcProviderEntity findEnabledByCode(String code) {
+            OidcProviderEntity provider = findByCode(code);
+            return provider != null && provider.isEnabled() ? provider : null;
+        }
+
+        public int insert(OidcProviderEntity provider) {
+            byId.put(provider.getId(), provider);
+            return 1;
+        }
+
+        public int update(OidcProviderEntity provider) {
+            byId.put(provider.getId(), provider);
+            return 1;
+        }
+
+        public int deleteById(String id) {
+            return byId.remove(id) == null ? 0 : 1;
+        }
     }
 
     private AuditLogCaseImpl audit() {

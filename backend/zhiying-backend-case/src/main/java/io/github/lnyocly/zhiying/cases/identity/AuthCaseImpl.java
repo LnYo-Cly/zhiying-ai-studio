@@ -18,6 +18,7 @@ import io.github.lnyocly.zhiying.domain.identity.adapter.port.SessionTokenPort;
 import io.github.lnyocly.zhiying.domain.identity.adapter.repository.EmailVerificationRepository;
 import io.github.lnyocly.zhiying.domain.identity.adapter.repository.UserCredentialRepository;
 import io.github.lnyocly.zhiying.domain.identity.adapter.repository.UserRepository;
+import io.github.lnyocly.zhiying.cases.identity.oidc.SsoEnforcement;
 import io.github.lnyocly.zhiying.cases.operations.AuditLogCaseImpl;
 import io.github.lnyocly.zhiying.cases.operations.FeatureFlagCaseImpl;
 import org.springframework.beans.factory.annotation.Value;
@@ -50,6 +51,7 @@ public class AuthCaseImpl implements IAuthCase {
     private final EmailVerificationMailPort mailer;
     private final FeatureFlagCaseImpl featureFlags;
     private final AuditLogCaseImpl audit;
+    private final SsoEnforcement ssoEnforcement;
     private final CreditCaseImpl creditService;
     private final SubscriptionCaseImpl subscriptionService;
     private final long emailVerificationTimeoutSeconds;
@@ -67,6 +69,7 @@ public class AuthCaseImpl implements IAuthCase {
             EmailVerificationMailPort mailer,
             FeatureFlagCaseImpl featureFlags,
             AuditLogCaseImpl audit,
+            SsoEnforcement ssoEnforcement,
             CreditCaseImpl creditService,
             SubscriptionCaseImpl subscriptionService,
             @Value("${zhiying.auth.email-verification-timeout-seconds:1800}") long emailVerificationTimeoutSeconds,
@@ -83,6 +86,7 @@ public class AuthCaseImpl implements IAuthCase {
         this.mailer = mailer;
         this.featureFlags = featureFlags;
         this.audit = audit;
+        this.ssoEnforcement = ssoEnforcement;
         this.creditService = creditService;
         this.subscriptionService = subscriptionService;
         this.emailVerificationTimeoutSeconds = emailVerificationTimeoutSeconds;
@@ -94,6 +98,10 @@ public class AuthCaseImpl implements IAuthCase {
     /** 密码找回：无论邮箱是否注册都返回同一形状（防账号枚举）；命中才发信。 */
     @Transactional
     public io.github.lnyocly.zhiying.api.identity.dto.ForgotPasswordSentResponseDTO forgotPassword(String email) {
+        if (ssoEnforcement.requiredFor(email)) {
+            // 强制 SSO 的域：静默不发信，响应形状与未命中完全一致（§5.3、裁决 #13）
+            return new io.github.lnyocly.zhiying.api.identity.dto.ForgotPasswordSentResponseDTO(email, passwordResetTimeoutSeconds);
+        }
         String normalized = normalizeEmail(email);
         io.github.lnyocly.zhiying.domain.identity.model.entity.UserEntity user = users.findByEmailNormalized(normalized);
         if (user != null) {
@@ -122,9 +130,19 @@ public class AuthCaseImpl implements IAuthCase {
             audit.record(null, "auth.reset_password", "password-reset", "denied");
             throw problem(HttpStatus.UNAUTHORIZED, "auth_password_reset_invalid", "重置链接无效或已过期");
         }
-        int updated = credentials.updatePasswordHash(reset.getUserId(), passwordHasher.encode(newPassword), now);
-        if (updated != 1) {
+        UserEntity user = users.findById(reset.getUserId());
+        if (user == null) {
             throw problem(HttpStatus.NOT_FOUND, "auth_password_reset_user_missing", "账号不存在");
+        }
+        if (ssoEnforcement.requiredFor(user.getEmail())) {
+            // 强制 SSO 的域禁止「凭邮件重置设密码」，否则等于绕过只用 SSO（裁决 #13）
+            audit.record(user.getId(), "auth.reset_password", user.getId(), "sso_required");
+            throw problem(HttpStatus.FORBIDDEN, "auth_sso_required", "该邮箱域必须使用企业 SSO 登录");
+        }
+        // 无凭证行 = OIDC 建号用户没有密码（§4.4）：凭邮箱所有权设置第一个密码，不是 404
+        String passwordHash = passwordHasher.encode(newPassword);
+        if (credentials.updatePasswordHash(user.getId(), passwordHash, now) == 0) {
+            credentials.insert(new UserCredentialEntity(user.getId(), passwordHash, now));
         }
         resets.markUsed(reset.getId(), now);
         audit.record(reset.getUserId(), "auth.reset_password", reset.getUserId(), "success");
@@ -136,6 +154,10 @@ public class AuthCaseImpl implements IAuthCase {
         if (!featureFlags.enabled(FeatureFlagCaseImpl.REGISTRATION)) {
             audit.record(null, "auth.register", "registration", "denied");
             throw problem(HttpStatus.LOCKED, "registration_disabled", "注册已关闭");
+        }
+        if (ssoEnforcement.requiredFor(request.email())) {
+            audit.record(null, "auth.register", "registration", "sso_required");
+            throw problem(HttpStatus.FORBIDDEN, "auth_sso_required", "该邮箱域必须使用企业 SSO 登录");
         }
 
         String email = request.email().trim();
@@ -203,6 +225,11 @@ public class AuthCaseImpl implements IAuthCase {
         if (!featureFlags.enabled(FeatureFlagCaseImpl.AUTH_LOGIN)) {
             audit.record(null, "auth.login", "login", "denied");
             throw problem(HttpStatus.LOCKED, "auth_login_disabled", "登录已临时关闭");
+        }
+        // 只依据请求里的邮箱，放在查用户和比对密码之前（§5.3）
+        if (ssoEnforcement.requiredFor(request.email())) {
+            audit.record(null, "auth.login", "login", "sso_required");
+            throw problem(HttpStatus.FORBIDDEN, "auth_sso_required", "该邮箱域必须使用企业 SSO 登录");
         }
         UserEntity user = users.findByEmailNormalized(normalizeEmail(request.email()));
         UserCredentialEntity credential = user == null ? null : credentials.findByUserId(user.getId());
