@@ -10,7 +10,7 @@ import { Progress } from "@/components/ui/progress";
 import type { WorkflowDocument, WorkflowNodeId } from "@/lib/zhiying/workflow-model";
 
 import { deriveActiveTasks, formatWaitDuration } from "./canvas-active-task-model";
-import { Tip } from "./canvas-toolbar-items";
+import { Tip } from "./canvas-toolbar-chrome";
 
 export type CanvasActiveTaskPanelProps = {
   workflow: WorkflowDocument;

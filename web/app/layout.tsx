@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
 import { Geist_Mono } from "next/font/google";
+import { ThemeSync } from "@/components/theme/theme-sync";
 import { Toaster } from "@/components/ui/toast";
 import "./globals.css";
 
@@ -35,6 +36,7 @@ export default function RootLayout({
       suppressHydrationWarning
     >
       <body className="min-h-full flex flex-col">
+        <ThemeSync />
         {children}
         <Toaster />
       </body>

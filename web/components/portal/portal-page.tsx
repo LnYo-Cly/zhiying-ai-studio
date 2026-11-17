@@ -152,6 +152,8 @@ export function PortalPage({ initialUser }: { initialUser?: AuthUser | null }) {
   const handleLogout = useCallback(async () => { await logout(); setUser(null); }, []);
 
   return <div className="portal-surface font-sans text-ink">
+    {/* 首页环境背景：随内容滚动的顶部柔光 + 网格肌理，颜色由 --portal-ambient-* 主题 token 驱动。 */}
+    <div aria-hidden="true" data-portal-ambient className="portal-ambient pointer-events-none absolute inset-0 -z-10" />
     <SidebarProvider style={{ "--sidebar-width": "14rem", "--sidebar-width-icon": "4.25rem" } as CSSProperties}>
       <PortalSidebar authReady={authReady} user={user} onOpenLogin={openLogin} onOpenCreate={openCreate} onOpenProjects={openProjects} onOpenSkills={openSkills} />
       <SidebarInset className="min-w-0 flex-1 bg-transparent">
@@ -162,8 +164,8 @@ export function PortalPage({ initialUser }: { initialUser?: AuthUser | null }) {
         <PortalEntrySection state={summaryStateForUi} banners={summary?.banners ?? []} onAction={handleAction} onCreateCanvas={openCreate} />
 
         <PortalAgentSection enabled={composer.enabled && !launching} placeholder={composer.placeholder} maxLength={composer.maxLength} prompt={prompt} model={model} skills={skills} selectedSkills={selectedSkills} onPromptChange={setPrompt} onModelChange={(value) => setModel(value as typeof model)} onSubmit={() => void handleGenerate()} onSkillClick={handleSkillClick} onSkillRemove={(skill) => setSelectedSkillIds((current) => current.filter((id) => id !== skill.id))} onViewSkills={openSkills} />
-        {launchError ? <p className="-mt-8 text-center text-xs text-red-200/80" role="alert">{launchError}</p> : null}
-        {summaryStateForUi === "error" ? <p className="-mt-8 text-center text-xs text-red-200/80" role="alert">{errorMessage(summaryError)}</p> : null}
+        {launchError ? <p className="-mt-8 text-center text-xs text-accent-danger" role="alert">{launchError}</p> : null}
+        {summaryStateForUi === "error" ? <p className="-mt-8 text-center text-xs text-accent-danger" role="alert">{errorMessage(summaryError)}</p> : null}
         <ShowcaseWorkFeed state={worksState} works={works} categories={summary?.categories ?? []} filter={filter} onSearch={(categoryId, query) => void refreshWorks(categoryId, query)} onLoadMore={() => void appendWorks()} onRetry={worksRetry} onProcess={handleProcess} />
         <WorkspaceProjectShelf authenticated={authenticated} state={summaryStateForUi} projects={summary?.recentProjects ?? []} onOpenProject={handleProject} onCreateCanvas={openCreate} />
       </div>

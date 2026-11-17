@@ -8,7 +8,8 @@ import { useToolbarPrefs } from "../hooks/use-toolbar-prefs";
 
 import type { WorkflowDocument, WorkflowNode, WorkflowNodeId } from "@/lib/zhiying/workflow-model";
 import { CanvasActiveTaskPanel } from "./canvas-active-task-panel";
-import { Divider, Tip, ToolbarItems } from "./canvas-toolbar-items";
+import { Divider, Tip } from "./canvas-toolbar-chrome";
+import { ToolbarItems } from "./canvas-toolbar-items";
 import { DockMagnifyBar, DockMagnifyItem } from "./dock-magnify";
 import { ToolbarSettingsDialog } from "./toolbar-settings-dialog";
 import { SIMPLE_MODE_HIDDEN_TOOLS, useWorkspaceMode } from "./use-workspace-mode";

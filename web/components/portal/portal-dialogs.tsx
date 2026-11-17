@@ -121,11 +121,11 @@ export function LoginGateDialog({ open, onClose, onAuthenticated }: { open: bool
             {mode === "register" ? (
               <>
                 <label className="block"><span className="mb-1.5 block text-xs font-semibold text-ink-muted">确认密码</span><input value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} type="password" autoComplete="new-password" className="h-11 w-full rounded-xl border border-line-soft bg-surface-hover/40 px-3 text-sm outline-none focus:border-line-strong" placeholder="再次输入密码" /></label>
-                <label className="flex items-start gap-2.5 text-xs leading-5 text-ink/55"><input type="checkbox" checked={agree} onChange={(event) => setAgree(event.target.checked)} className="mt-0.5 size-4 accent-white" /><span>我已阅读并同意用户协议和隐私政策</span></label>
+                <label className="flex items-start gap-2.5 text-xs leading-5 text-ink/55"><input type="checkbox" checked={agree} onChange={(event) => setAgree(event.target.checked)} className="mt-0.5 size-4 accent-[var(--brand)]" /><span>我已阅读并同意用户协议和隐私政策</span></label>
               </>
             ) : null}
             {message ? <p role={state === "error" ? "alert" : "status"} className={`rounded-xl px-3 py-2 text-xs leading-5 ${state === "error" ? "bg-red-300/[0.08] text-red-700 dark:text-red-100" : "bg-surface-hover/40 text-ink/65"}`}>{state === "error" ? message : <><CheckCircle2 className="mr-1 inline size-3.5" />{message}</>}</p> : null}
-            <button type="submit" disabled={state === "loading"} className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-white text-sm font-semibold text-primary-foreground transition-[background-color,opacity,transform] duration-150 hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong active:scale-[0.96] disabled:cursor-wait disabled:opacity-60">{state === "loading" ? <LoaderCircle className="size-4 animate-spin" /> : null}{state === "loading" ? "处理中…" : mode === "login" ? "登录" : "创建账号"}</button>
+            <button type="submit" disabled={state === "loading"} className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary text-sm font-semibold text-primary-foreground transition-[background-color,opacity,transform] duration-150 hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong active:scale-[0.96] disabled:cursor-wait disabled:opacity-60">{state === "loading" ? <LoaderCircle className="size-4 animate-spin" /> : null}{state === "loading" ? "处理中…" : mode === "login" ? "登录" : "创建账号"}</button>
           </form>
           {mode === "login" && ssoProviders > 0 ? (
             <div className="mt-5">

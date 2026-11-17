@@ -17,9 +17,18 @@ import { useSelectionMediaActions } from "./use-selection-media-actions";
 import { CanvasContextMenuLayer } from "./canvas-context-menu-layer";
 import { isCanvasFloatingOverlayTarget, shouldOpenCanvasContextMenu } from "../hooks/use-canvas-interactions";
 import { isBlankCanvasEvent } from "./canvas-utils";
-import { useCanvasAppearance } from "../hooks/use-canvas-appearance";
+import { useCanvasAppearance, type CanvasSurfaceTone } from "../hooks/use-canvas-appearance";
 import { makeMenuResourceHandler } from "./canvas-menu-resource";
 import { CanvasEmptyState } from "./canvas-empty-state";
+
+/** 画布底色阶 → 主题化底色 class（定义在 app/theme-packs.css）。 */
+const CANVAS_TONE_CLASS: Record<CanvasSurfaceTone, string> = {
+  default: "",
+  soft: "canvas-tone-soft",
+  warm: "canvas-tone-warm",
+  deep: "canvas-tone-deep",
+  slate: "canvas-tone-slate",
+};
 
 /** 「工作流」视图的画布面：舞台、空态、工具栏、详情浮层与右键菜单。 */
 export function CanvasWorkflowSurface(props: Record<string, any> & { onStageBackgroundClick: (event: React.MouseEvent<HTMLElement>) => void }) {
@@ -95,7 +104,7 @@ export function CanvasWorkflowSurface(props: Record<string, any> & { onStageBack
         selectedNodeIds={selectedNodeIds}
         rootRef={canvasRootRef}
         gridRef={canvasGridRef}
-        viewportClassName={`absolute inset-0 overflow-hidden overscroll-contain bg-surface-canvas touch-none ${canvasCursorClass}${canvasModeClass ? ` ${canvasModeClass}` : ""}`}
+        viewportClassName={`absolute inset-0 overflow-hidden overscroll-contain bg-surface-canvas touch-none ${canvasCursorClass}${canvasModeClass ? ` ${canvasModeClass}` : ""}${CANVAS_TONE_CLASS[appearance.surfaceTone] ? ` ${CANVAS_TONE_CLASS[appearance.surfaceTone]}` : ""}`}
         canvasZoom={canvasZoom}
         canvasPan={canvasPan}
         canvasZoomRef={canvasZoomRef}

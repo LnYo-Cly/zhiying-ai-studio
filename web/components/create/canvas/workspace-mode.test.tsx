@@ -5,6 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test } from "vitest";
 
 import { createEmptyWorkflow } from "@/lib/zhiying/workflow-model";
+import type { CanvasAppearance } from "../hooks/use-canvas-appearance";
 import { CanvasToolbar, type CanvasToolbarProps } from "./canvas-toolbar";
 import { SIMPLE_MODE_HIDDEN_TOOLS, WORKSPACE_MODE_STORAGE_KEY, useWorkspaceMode } from "./use-workspace-mode";
 
@@ -73,7 +74,7 @@ function toolbarProps(overrides: Partial<CanvasToolbarProps> = {}): CanvasToolba
     onOpenAdd: () => {}, onToggleMoveTool: () => {}, onOpenAssets: () => {}, onOpenPanel: () => {},
     onShowTutorial: () => {}, onClosePanel: () => {}, onUndo: () => {}, onRedo: () => {},
     canUndo: false, canRedo: false, hasSelection: false, onDeleteSelected: () => {},
-    appearance: { theme: "dark", grid: "dot", resultLayout: "spread" }, onAppearanceChange: () => {},
+    appearance: { theme: "dark", resolvedTheme: "dark", skin: "graphite", grid: "dot", surfaceTone: "default", resultLayout: "spread" }, onAppearanceChange: () => {},
     onMiniMapPointerDown: () => {}, onMiniMapPointerMove: () => {}, onMiniMapPointerUp: () => {},
     workflow: createEmptyWorkflow(), tasksOpen: false, onTasksOpenChange: () => {}, onLocateNode: () => {},
     focusActive: false, canFocus: true, onToggleFocus: () => {},
@@ -98,4 +99,32 @@ test("简洁模式不渲染白名单控件与小地图细节层，切回专业�
 
   act(() => host.querySelector<HTMLButtonElement>('[aria-label="切换为专业模式"]')!.click());
   for (const id of SIMPLE_MODE_HIDDEN_TOOLS) expect(host.querySelector(`[data-dock-item="${id}"]`), id).toBeTruthy();
+});
+
+test("画布外观弹层提供明暗/皮肤/当前模式的底色/网格/批量排布", () => {
+  const patches: Partial<CanvasAppearance>[] = [];
+  const host = render(<CanvasToolbar {...toolbarProps({ onAppearanceChange: (patch) => patches.push(patch) })} />);
+
+  act(() => host.querySelector<HTMLButtonElement>('[aria-label="画布外观"]')!.click());
+  const panel = document.querySelector<HTMLElement>("[data-appearance-panel]")!;
+  expect(panel.textContent).toContain("水墨宣纸");
+  expect(panel.textContent).toContain("青瓷云观");
+  // 深色模式给的是深色底色阶（深墨/石青），不含浅色专属的暖白。
+  expect(panel.textContent).toContain("深墨");
+  expect(panel.textContent).toContain("石青");
+  expect(panel.textContent).not.toContain("柔白");
+  expect(panel.textContent).toContain("批量结果排布");
+
+  const click = (label: string) => {
+    const button = Array.from(panel.querySelectorAll("button")).find((item) => item.textContent?.includes(label));
+    expect(button, label).toBeTruthy();
+    act(() => button!.click());
+  };
+  click("水墨宣纸");
+  click("石青");
+  click("折叠堆叠");
+
+  expect(patches).toContainEqual({ skin: "ink" });
+  expect(patches).toContainEqual({ surfaceTone: "slate" });
+  expect(patches).toContainEqual({ resultLayout: "pile" });
 });

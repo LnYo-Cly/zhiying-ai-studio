@@ -10,8 +10,8 @@ export function MediaPlaceholder({ assetId, deliveryUrl, mediaKind = "image", la
     </div>;
   }
   return (
-    <div className={`relative flex h-full min-h-0 items-center justify-center overflow-hidden bg-surface-deep p-4 text-white ${className}`} aria-label={failed ? `${label}，资产加载失败` : assetId ? `${label}，资产预览不可用` : `${label}，暂无封面`}>
-      <span className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-1 text-[11px] font-medium text-white/50">
+    <div className={`relative flex h-full min-h-0 items-center justify-center overflow-hidden bg-surface-deep p-4 text-ink-muted ${className}`} aria-label={failed ? `${label}，资产加载失败` : assetId ? `${label}，资产预览不可用` : `${label}，暂无封面`}>
+      <span className="inline-flex items-center gap-2 rounded-full border border-line-soft bg-surface-panel/50 px-2.5 py-1 text-[11px] font-medium text-ink-muted">
         <ImageOff className="size-3.5" aria-hidden="true" />
         {failed ? "资产加载失败" : assetId ? "暂无预览" : "暂无封面"}
       </span>

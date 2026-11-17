@@ -189,3 +189,46 @@ test("已登录「新建画布创作」直跳 /canvas?new=1（显式新建，不
   await act(async () => { await Promise.resolve(); });
   expect(mocks.push).toHaveBeenCalledWith("/canvas?new=1");
 });
+
+test("门户顶栏挂载外观入口，环境背景层随内容滚动且不拦截指针", async () => {
+  renderPage();
+  await act(async () => { await Promise.resolve(); });
+
+  const ambient = container?.querySelector<HTMLElement>("[data-portal-ambient]");
+  expect(ambient).toBeTruthy();
+  expect(ambient?.getAttribute("aria-hidden")).toBe("true");
+  expect(ambient?.className).toContain("pointer-events-none");
+  expect(ambient?.className).toContain("absolute");
+  expect(ambient?.className).not.toContain("fixed");
+  expect(container?.querySelector(".portal-surface")?.contains(ambient!)).toBe(true);
+  // 移动头与 md 顶栏各一个入口（CSS 决定可见档位）。
+  expect(container?.querySelectorAll('button[aria-label="外观与主题"]').length).toBe(2);
+});
+
+test("浅色主题面上不再出现硬编码白字/白边", async () => {
+  mocks.usePortalData.mockReturnValue({
+    ...mocks.usePortalData(),
+    summary: { ...summary(), categories: [{ id: "c1", label: "短片", sortOrder: 1 }] },
+    works: [{ id: "w1", title: "夜色短片", workType: "short-film", authorDisplayName: "林晚", metrics: { views: 1200 }, processAvailable: true }],
+    worksState: "ready",
+  });
+  renderPage();
+  await act(async () => { await Promise.resolve(); });
+
+  const brand = container?.querySelector<HTMLElement>('a[aria-label="知影首页"]');
+  expect(brand?.className).toContain("text-ink");
+  expect(brand?.className).not.toContain("text-white");
+
+  const categoryButtons = Array.from(container?.querySelectorAll<HTMLElement>('[aria-label="作品分类"] button') ?? []);
+  expect(categoryButtons.length).toBeGreaterThan(1);
+  for (const button of categoryButtons) {
+    expect(button.className).not.toContain("text-white");
+    expect(button.className).not.toContain("bg-white");
+  }
+  expect(categoryButtons[1].className).toContain("text-ink-muted");
+
+  const card = container?.querySelector<HTMLElement>('#works [role="listitem"]');
+  expect(card?.className).not.toContain("border-white");
+  expect(card?.className).toContain("border-line-soft");
+  expect(card?.textContent).toContain("夜色短片");
+});
