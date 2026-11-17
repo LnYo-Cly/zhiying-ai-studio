@@ -5,6 +5,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Map;
@@ -23,6 +24,12 @@ public class GenerationBatchController {
 
     public GenerationBatchController(GenerationBatchControl batches) {
         this.batches = batches;
+    }
+
+    /** 页面刷新/切回会话：按会话取本人最近一批，前端据此恢复制作看板。 */
+    @GetMapping("/latest")
+    public Map<String, Object> latest(@RequestParam String sessionId) {
+        return batches.latestForSession(sessionId);
     }
 
     @GetMapping("/{batchId}")

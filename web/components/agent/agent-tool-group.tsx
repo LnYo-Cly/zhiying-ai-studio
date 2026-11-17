@@ -30,7 +30,11 @@ const toneClass: Record<GroupTone, string> = {
   muted: "text-muted-foreground",
 };
 
-export function AgentToolGroup({ tools }: { tools: AgentToolPart[] }) {
+export function AgentToolGroup({ tools, canvasNodeIds, onLocateNode }: {
+  tools: AgentToolPart[];
+  canvasNodeIds?: ReadonlySet<string>;
+  onLocateNode?: (nodeId: string) => void;
+}) {
   const status = groupStatusLabel(tools);
   return (
     <Collapsible className="group not-prose mb-2 w-full rounded-md border" data-agent-tool-group>
@@ -43,7 +47,7 @@ export function AgentToolGroup({ tools }: { tools: AgentToolPart[] }) {
         <ChevronDownIcon className="size-4 text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
       </CollapsibleTrigger>
       <CollapsibleContent className="space-y-1.5 p-2 pt-0">
-        {tools.map((tool) => <AgentToolCard key={tool.callId} part={tool} compact />)}
+        {tools.map((tool) => <AgentToolCard key={tool.callId} part={tool} compact canvasNodeIds={canvasNodeIds} onLocateNode={onLocateNode} />)}
       </CollapsibleContent>
     </Collapsible>
   );

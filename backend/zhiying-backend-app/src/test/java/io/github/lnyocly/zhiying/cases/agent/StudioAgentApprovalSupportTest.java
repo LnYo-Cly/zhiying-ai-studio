@@ -654,6 +654,17 @@ class StudioAgentApprovalSupportTest {
             return findById(batchId);
         }
 
+        public GenerationBatchEntity findLatestBySession(String sessionId, String ownerUserId) {
+            GenerationBatchEntity latest = null;
+            for (Batch entry : byWait.values()) {
+                if (java.util.Objects.equals(sessionId, entry.entity.getSessionId())
+                        && java.util.Objects.equals(ownerUserId, entry.entity.getOwnerUserId())) {
+                    latest = entry.entity;
+                }
+            }
+            return latest;
+        }
+
         public GenerationBatchItemEntity findItemByTaskId(String taskId) {
             return null;
         }

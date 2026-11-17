@@ -10,10 +10,11 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { BatchProductionBoard } from "./batch-production-board";
 import { useAgentBatch, type AgentBatchHint } from "./use-agent-batch";
 import type { GenerationBatchDetail, GenerationBatchStatus } from "@/lib/zhiying/studio-agent/types";
-import { cancelGenerationBatch, getGenerationBatch, retryGenerationBatchItem } from "@/lib/zhiying/studio-agent/client";
+import { cancelGenerationBatch, getGenerationBatch, getLatestSessionBatch, retryGenerationBatchItem } from "@/lib/zhiying/studio-agent/client";
 
 vi.mock("@/lib/zhiying/studio-agent/client", () => ({
   getGenerationBatch: vi.fn(),
+  getLatestSessionBatch: vi.fn(),
   cancelGenerationBatch: vi.fn(),
   retryGenerationBatchItem: vi.fn(),
 }));
@@ -48,6 +49,7 @@ let root: Root | null = null;
 beforeEach(() => {
   vi.useFakeTimers();
   vi.mocked(getGenerationBatch).mockReset();
+  vi.mocked(getLatestSessionBatch).mockReset();
   vi.mocked(cancelGenerationBatch).mockReset();
   vi.mocked(retryGenerationBatchItem).mockReset();
 });
@@ -60,13 +62,19 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function Harness({ hint, pendingAsyncBatch }: { hint?: AgentBatchHint | null; pendingAsyncBatch?: string | null }) {
+function Harness({ sessionId = "s1", hint, pendingAsyncBatch, resolveItemNodeId, onLocateNode }: {
+  sessionId?: string;
+  hint?: AgentBatchHint | null;
+  pendingAsyncBatch?: string | null;
+  resolveItemNodeId?: (item: GenerationBatchDetail["items"][number]) => string | null;
+  onLocateNode?: (nodeId: string) => void;
+}) {
   const batch = useAgentBatch({
-    sessionId: "s1",
+    sessionId,
     pendingAsync: pendingAsyncBatch ? { waitId: "wait_1", taskId: pendingAsyncBatch } : null,
     hint,
   });
-  return <BatchProductionBoard detail={batch.detail} error={batch.error} onCancel={() => void batch.cancel()} onRetry={(index) => void batch.retry(index)} />;
+  return <BatchProductionBoard detail={batch.detail} error={batch.error} onCancel={() => void batch.cancel()} onRetry={(index) => void batch.retry(index)} resolveItemNodeId={resolveItemNodeId} onLocateNode={onLocateNode} />;
 }
 
 function render(node: ReactElement) {
@@ -166,6 +174,68 @@ test("单任务 async wait（不是批）：看板不出现，也不进入轮询
   expect(document.querySelector("[data-batch-board]")).toBeNull();
   await flush(10_000);
   expect(getGenerationBatch).toHaveBeenCalledTimes(1);
+});
+
+// 刷新/切回会话：没有 pendingAsync、也没有 SSE hint 时，看板按会话回查最近一批。
+test("刷新恢复：latest 是终态批时直接折叠展示，不再轮询", async () => {
+  vi.mocked(getLatestSessionBatch).mockResolvedValue(detailOf("succeeded", ["succeeded", "succeeded"]));
+  render(<Harness />);
+  await flush(0);
+  expect(getLatestSessionBatch).toHaveBeenCalledWith("s1");
+  expect(document.querySelector("[data-batch-board-summary]")?.textContent).toContain("全部完成");
+  await flush(10_000);
+  expect(getGenerationBatch).not.toHaveBeenCalled();
+});
+
+test("刷新恢复：latest 仍进行中时进入既有 2 秒轮询直至收口", async () => {
+  vi.mocked(getLatestSessionBatch).mockResolvedValue(detailOf("running"));
+  vi.mocked(getGenerationBatch).mockResolvedValue(detailOf("running"));
+  render(<Harness />);
+  await flush(0);
+  expect(getGenerationBatch).toHaveBeenCalledTimes(1);
+  expect(getGenerationBatch).toHaveBeenCalledWith("batch_1");
+  await flush(2000);
+  expect(getGenerationBatch).toHaveBeenCalledTimes(2);
+
+  vi.mocked(getGenerationBatch).mockResolvedValue(detailOf("partial", ["succeeded", "failed"]));
+  await flush(2000);
+  expect(getGenerationBatch).toHaveBeenCalledTimes(3);
+  await flush(10_000);
+  expect(getGenerationBatch).toHaveBeenCalledTimes(3);
+  expect(document.querySelector("[data-batch-board-summary]")?.textContent).toContain("部分完成");
+});
+
+test("切会话：清空上一会话的批并按新会话重新回查，不串显", async () => {
+  vi.mocked(getLatestSessionBatch).mockImplementation(async (sessionId) =>
+    sessionId === "s1" ? detailOf("succeeded", ["succeeded", "succeeded"]) : null);
+  render(<Harness sessionId="s1" />);
+  await flush(0);
+  expect(document.querySelector("[data-batch-board-summary]")?.textContent).toContain("已成功 2/2");
+
+  act(() => root!.render(<Harness sessionId="s2" />));
+  await flush(0);
+  expect(getLatestSessionBatch).toHaveBeenLastCalledWith("s2");
+  expect(document.querySelector("[data-batch-board]")).toBeNull();
+});
+
+test("在画布定位：解析出节点的项渲染定位按钮并回调 nodeId", async () => {
+  vi.mocked(getGenerationBatch).mockResolvedValue(detailOf("running", ["succeeded", "running"]));
+  const onLocateNode = vi.fn();
+  render(<Harness pendingAsyncBatch="batch_1" onLocateNode={onLocateNode}
+    resolveItemNodeId={(item) => (item.index === 0 ? "node_done" : null)} />);
+  await flush(0);
+  expect(document.querySelector('[data-batch-locate="1"]')).toBeNull();
+  const locate = document.querySelector<HTMLButtonElement>('[data-batch-locate="0"]');
+  expect(locate?.textContent).toContain("在画布定位");
+  act(() => locate!.click());
+  expect(onLocateNode).toHaveBeenCalledWith("node_done");
+});
+
+test("在画布定位：宿主未提供 onLocateNode 时不渲染定位按钮", async () => {
+  vi.mocked(getGenerationBatch).mockResolvedValue(detailOf("running", ["succeeded", "running"]));
+  render(<Harness pendingAsyncBatch="batch_1" resolveItemNodeId={() => "node_done"} />);
+  await flush(0);
+  expect(document.querySelector('[data-batch-locate="0"]')).toBeNull();
 });
 
 test("batch.completed 生命周期事件：再取一次最终快照后停止轮询", async () => {

@@ -210,6 +210,21 @@ export function getGenerationBatch(batchId: string) {
   return api<GenerationBatchDetail>(`/api/v1/generation-batches/${encodeURIComponent(batchId)}`);
 }
 
+/**
+ * 刷新页面或切回会话后的看板恢复：按会话取本人最近一批。
+ * 会话没有批（或不属于本人）服务端就是 404 —— 这里折叠成 null；其它错误照常抛。
+ */
+export async function getLatestSessionBatch(sessionId: string): Promise<GenerationBatchDetail | null> {
+  try {
+    return await api<GenerationBatchDetail>(
+      `/api/v1/generation-batches/latest?sessionId=${encodeURIComponent(sessionId)}`,
+    );
+  } catch (caught) {
+    if ((caught as { status?: number }).status === 404) return null;
+    throw caught;
+  }
+}
+
 /** 取消批内未完成项并退款，已成功项保留。 */
 export function cancelGenerationBatch(batchId: string) {
   return api<GenerationBatchDetail>(`/api/v1/generation-batches/${encodeURIComponent(batchId)}/cancel`, { method: "POST" });

@@ -1,8 +1,10 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import type { WorkflowNodeId } from "@/lib/zhiying/workflow-model";
+import type { WorkflowNode, WorkflowNodeId } from "@/lib/zhiying/workflow-model";
 import { deriveEpisodePlan } from "@/lib/zhiying/opening-plan-prompt";
+import { findNodeIdByAssetIds } from "@/lib/zhiying/studio-agent/batch-locate";
+import type { GenerationBatchItemView } from "@/lib/zhiying/studio-agent/types";
 
 // Agent 面板链（agent-panel  消息渲染/工具卡片）是画布上最重的按需面板：动态
 // 边界让面板链不进 /canvas 首编译图，面板首次挂载时才加载。
@@ -24,7 +26,18 @@ export function AgentPanelSlot(props: Record<string, any> & { selectedNodeId: Wo
     handleNewSession, undoAgentOperation, restoreAgentMessage, handleSelectSession, handleArchiveSession, handleRestoreSession,
     handleRenameSession, handleUseSkill, handleSelectSkill, handleRemoveSkill, sessionSkills, modelCatalog, currentModel,
     handleSwitchModel, handleRetryLast, handleCancelRun, selectedNodeId, workflow, queuedMessages, queuePaused, removeQueuedMessage, resumeQueue,
+    locateNode, workspaceView, setWorkspaceView,
   } = props;
+  const nodes = (workflow?.nodes ?? []) as WorkflowNode[];
+  const canvasNodeIds = new Set(nodes.map((node) => node.id));
+  // 「在画布定位」：先在画布外（剧本/时间线）就先切回工作流视图，再平移选中节点。
+  const onLocateNode = locateNode
+    ? (nodeId: string) => {
+      if (workspaceView && workspaceView !== "workflow") setWorkspaceView?.("workflow");
+      locateNode(nodeId);
+    }
+    : undefined;
+  const resolveItemNodeId = (item: GenerationBatchItemView) => findNodeIdByAssetIds(nodes, item.task?.assetIds ?? []);
   return (
     <CanvasAgentPanel {...{
       pendingAskUser, pendingAsync, agentBusy, liveRun, handleAskUserAnswer, agentMessages, agentPreview, agentSnapshots,
@@ -37,6 +50,7 @@ export function AgentPanelSlot(props: Record<string, any> & { selectedNodeId: Wo
       onExitFollow: () => setFollowNodeId(null), handleAgentSubmit, applyAgentPreview, rejectAgentPreview, submitBatchApproval, batchHint, approveOpsForSession, permissionMode, setPermissionMode, disableAutoApprove,
       newAgentSession: handleNewSession, undoAgentOperation, restoreAgentMessage, agentSessions,
       handleSelectSession, handleArchiveSession, handleRestoreSession, handleRenameSession, handleUseSkill, handleSelectSkill, handleRemoveSkill, sessionSkills, modelCatalog, currentModel, handleSwitchModel, handleRetryLast, handleCancelRun, projectId: workflow?.projectId, queuedMessages, queuePaused, removeQueuedMessage, resumeQueue,
+      onLocateNode, canvasNodeIds, resolveItemNodeId,
       episodePlan: deriveEpisodePlan(workflow?.nodes ?? []),
     }} />
   );
