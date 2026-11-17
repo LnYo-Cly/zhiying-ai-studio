@@ -1,0 +1,214 @@
+/* ═══════════════════════════════════════════════════════════════════════
+   主题包（skin）与门户环境背景 token。
+
+   本文件在 globals.css 顶部 @import，规则插入位置早于 :root / .dark，
+   因此皮肤选择器一律带 `html` 提升特异性（html[data-skin=…] > .dark），
+   不依赖源码顺序。graphite 是默认皮肤：不定义任何覆盖，沿用既有色阶。
+
+   皮肤（原创命名与配色，不复制外部产品主题）：
+   - ink     水墨宣纸：浅色宣纸暖白 + 墨阶 + 朱砂/黛青；深色松烟墨 + 宣白 + 竹青
+   - celadon 青瓷云观：浅色天青瓷白 + 深黛 + 秘色青；深色深岚 + 云白 + 冰青
+   ═══════════════════════════════════════════════════════════════════════ */
+
+/* —— 水墨宣纸 · 浅色 —— */
+html[data-skin="ink"] {
+  --sf-app: #f4efe4;
+  --sf-canvas: #f0eadc;
+  --sf-deep: #e7dfcf;
+  --sf-panel: #fbf7ee;
+  --sf-card: #fcf9f2;
+  --sf-popover: #fdfaf4;
+  --sf-input: #efe8d9;
+  --sf-node: #fdfaf3;
+  --sf-toolbar: #fbf7ee;
+  --sf-hover: #e5dcc8;
+  --ln-soft: #e2d9c6;
+  --ln: #d3c7ae;
+  --ln-strong: #bcae92;
+  --ik: #1e1a15;
+  --ik-bright: #0f0d0a;
+  --ik-soft: #3c352b;
+  --ik-muted: #6a6053;
+  --ik-floor: #756a5b;
+  --brand: #9c3b2e;
+  --brand-foreground: #fdf7ef;
+  --canvas-emphasis: var(--ik-bright);
+  --canvas-emphasis-foreground: var(--brand-foreground);
+  --background: var(--sf-app);
+  --foreground: var(--ik);
+  --card: var(--sf-card);
+  --card-foreground: var(--ik);
+  --popover: var(--sf-popover);
+  --popover-foreground: var(--ik);
+  --primary: var(--brand);
+  --primary-foreground: var(--brand-foreground);
+  --secondary: var(--sf-panel);
+  --secondary-foreground: var(--ik);
+  --muted: var(--sf-panel);
+  --muted-foreground: var(--ik-muted);
+  --accent: var(--sf-hover);
+  --accent-foreground: var(--ik);
+  --border: var(--ln-soft);
+  --input: var(--ln);
+  --ring: var(--brand);
+  --portal-ambient-glow: rgb(176 138 84 / 16%);
+  --portal-ambient-grid: rgb(94 76 52 / 6%);
+}
+
+/* —— 水墨宣纸 · 深色 —— */
+html.dark[data-skin="ink"] {
+  color-scheme: dark;
+  --sf-app: #191b18;
+  --sf-canvas: #171916;
+  --sf-deep: #121411;
+  --sf-panel: #20231f;
+  --sf-card: #262a25;
+  --sf-popover: #2a2e29;
+  --sf-input: #22251f;
+  --sf-node: #2a2e29;
+  --sf-toolbar: #262a25;
+  --sf-hover: #343930;
+  --ln-soft: #343930;
+  --ln: #454a40;
+  --ln-strong: #585e52;
+  --ik: #ece7db;
+  --ik-bright: #fbf7ee;
+  --ik-soft: #d6d0c2;
+  --ik-muted: #a9a294;
+  --ik-floor: #9c9588;
+  --brand: #8fbf9a;
+  --brand-foreground: #13251a;
+  --canvas-emphasis: #e9e4d8;
+  --canvas-emphasis-foreground: var(--sf-app);
+  --background: var(--sf-app);
+  --foreground: var(--ik);
+  --border: rgb(255 255 255 / 8%);
+  --input: rgb(255 255 255 / 12%);
+  --ring: var(--brand);
+  --portal-ambient-glow: rgb(143 191 154 / 9%);
+  --portal-ambient-grid: rgb(255 255 255 / 3.5%);
+}
+
+/* —— 青瓷云观 · 浅色 —— */
+html[data-skin="celadon"] {
+  --sf-app: #eef4f3;
+  --sf-canvas: #e9f1f0;
+  --sf-deep: #e0eae9;
+  --sf-panel: #f7fbfa;
+  --sf-card: #fbfdfd;
+  --sf-popover: #fcfefd;
+  --sf-input: #eaf1f0;
+  --sf-node: #fbfdfd;
+  --sf-toolbar: #f7fbfa;
+  --sf-hover: #dfeae8;
+  --ln-soft: #dce7e5;
+  --ln: #cbd9d6;
+  --ln-strong: #b4c6c2;
+  --ik: #14201f;
+  --ik-bright: #0a1413;
+  --ik-soft: #33423f;
+  --ik-muted: #556966;
+  --ik-floor: #5f7370;
+  --brand: #1f6f6a;
+  --brand-foreground: #f2fbfa;
+  --canvas-emphasis: var(--ik-bright);
+  --canvas-emphasis-foreground: var(--brand-foreground);
+  --background: var(--sf-app);
+  --foreground: var(--ik);
+  --card: var(--sf-card);
+  --card-foreground: var(--ik);
+  --popover: var(--sf-popover);
+  --popover-foreground: var(--ik);
+  --primary: var(--brand);
+  --primary-foreground: var(--brand-foreground);
+  --secondary: var(--sf-panel);
+  --secondary-foreground: var(--ik);
+  --muted: var(--sf-panel);
+  --muted-foreground: var(--ik-muted);
+  --accent: var(--sf-hover);
+  --accent-foreground: var(--ik);
+  --border: var(--ln-soft);
+  --input: var(--ln);
+  --ring: var(--brand);
+  --portal-ambient-glow: rgb(31 111 106 / 12%);
+  --portal-ambient-grid: rgb(50 96 92 / 6%);
+}
+
+/* —— 青瓷云观 · 深色 —— */
+html.dark[data-skin="celadon"] {
+  color-scheme: dark;
+  --sf-app: #11181a;
+  --sf-canvas: #101618;
+  --sf-deep: #0c1112;
+  --sf-panel: #172022;
+  --sf-card: #1c272a;
+  --sf-popover: #202d30;
+  --sf-input: #192325;
+  --sf-node: #202d30;
+  --sf-toolbar: #1c272a;
+  --sf-hover: #2a3a3d;
+  --ln-soft: #263437;
+  --ln: #35484b;
+  --ln-strong: #465c60;
+  --ik: #e5eeed;
+  --ik-bright: #f6fbfa;
+  --ik-soft: #c9d8d6;
+  --ik-muted: #9db0ae;
+  --ik-floor: #90a4a2;
+  --brand: #7fd6d0;
+  --brand-foreground: #08221f;
+  --canvas-emphasis: #eef6f5;
+  --canvas-emphasis-foreground: var(--sf-app);
+  --background: var(--sf-app);
+  --foreground: var(--ik);
+  --border: rgb(255 255 255 / 8%);
+  --input: rgb(255 255 255 / 12%);
+  --ring: var(--brand);
+  --portal-ambient-glow: rgb(127 214 208 / 10%);
+  --portal-ambient-grid: rgb(255 255 255 / 3.5%);
+}
+
+/* —— 冷峻石墨（默认皮肤）· 环境背景 —— */
+:root {
+  --portal-ambient-glow: color-mix(in srgb, var(--ik) 5%, transparent);
+  --portal-ambient-grid: color-mix(in srgb, var(--ik) 5%, transparent);
+}
+
+.dark {
+  --portal-ambient-glow: rgb(34 200 240 / 7%);
+  --portal-ambient-grid: rgb(255 255 255 / 4%);
+}
+
+/* 首页环境背景：absolute（随页面内容滚动，不是 position: fixed），
+   顶部柔和光晕 + 细腻网格肌理；纯静态，无动画，prefers-reduced-motion 下本来就不动。 */
+.portal-surface {
+  position: relative;
+  isolation: isolate;
+}
+
+.portal-ambient {
+  background-image:
+    radial-gradient(120% 62% at 50% -8%, var(--portal-ambient-glow) 0%, transparent 62%),
+    linear-gradient(to right, var(--portal-ambient-grid) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--portal-ambient-grid) 1px, transparent 1px);
+  background-size: 100% 100%, 48px 48px, 48px 48px;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 40%, transparent 92%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 40%, transparent 92%);
+}
+
+/* 画布底色阶（画布外观弹层）：unlayered 规则优先于 Tailwind utilities 层的 bg-surface-canvas。 */
+.canvas-tone-soft {
+  background-color: color-mix(in oklab, var(--sf-canvas) 94%, white);
+}
+
+.canvas-tone-warm {
+  background-color: color-mix(in oklab, var(--sf-canvas) 88%, #c8a06a);
+}
+
+.canvas-tone-deep {
+  background-color: color-mix(in oklab, var(--sf-canvas) 62%, black);
+}
+
+.canvas-tone-slate {
+  background-color: color-mix(in oklab, var(--sf-canvas) 80%, #2b3a44);
+}

@@ -62,7 +62,7 @@ export function WorkspaceProjectShelf({ authenticated, state, projects, onOpenPr
               </li>
             ))}
           </ul>
-          {error ? <p className="mt-3 text-xs text-red-200/80" role="alert">加载更多项目失败</p> : null}
+          {error ? <p className="mt-3 text-xs text-accent-danger" role="alert">加载更多项目失败</p> : null}
           {showMore ? (
             <div className="mt-5 flex justify-center">
               <Button type="button" variant="outline" disabled={loading} onClick={() => void loadMore()}>

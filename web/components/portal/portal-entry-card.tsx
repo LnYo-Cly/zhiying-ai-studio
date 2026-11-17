@@ -36,13 +36,13 @@ export function PortalEntryCard({ banner, onAction, priority = false }: { banner
       onMouseLeave={stopPreview}
       onFocus={startPreview}
       onBlur={stopPreview}
-      className="group relative flex min-h-0 min-w-0 flex-col gap-2 rounded-[16px] px-1 pb-2 pt-1 text-left transition-colors duration-150 hover:bg-white/[0.08] focus-visible:bg-white/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong motion-reduce:transition-none"
+      className="group relative flex min-h-0 min-w-0 flex-col gap-2 rounded-[16px] px-1 pb-2 pt-1 text-left transition-colors duration-150 hover:bg-surface-hover focus-visible:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong motion-reduce:transition-none"
     >
       <span className="relative aspect-video min-h-0 w-full overflow-hidden rounded-2xl bg-surface-deep">
         {posterUrl ? <img src={posterUrl} alt="" loading={priority ? "eager" : "lazy"} decoding="async" fetchPriority={priority ? "high" : "auto"} onError={() => setPosterSourceIndex((index) => index + 1)} className="size-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.025] group-focus-visible:scale-[1.025]" /> : (
-          <span className="flex size-full flex-col items-center justify-center gap-1.5 bg-gradient-to-br from-surface-card to-surface-deep text-white/35" aria-label={`${banner.title}，封面暂不可用`}>
+          <span className="flex size-full flex-col items-center justify-center gap-1.5 bg-gradient-to-br from-surface-card to-surface-deep text-ink-muted" aria-label={`${banner.title}，封面暂不可用`}>
             <ImageOff className="size-5" aria-hidden="true" />
-            <span className="text-[10px] text-white/25">封面暂不可用</span>
+            <span className="text-[10px] text-ink-floor">封面暂不可用</span>
           </span>
         )}
         {videoUrl ? (
@@ -63,13 +63,13 @@ export function PortalEntryCard({ banner, onAction, priority = false }: { banner
       </span>
       <span className="flex h-[45px] min-w-0 items-center justify-between px-2 pb-0.5">
         <span className="flex min-w-0 flex-1 items-start gap-1.5">
-          <Clapperboard className="mt-0.5 size-4 shrink-0 text-white/75" aria-hidden="true" />
+          <Clapperboard className="mt-0.5 size-4 shrink-0 text-ink-muted" aria-hidden="true" />
           <span className="flex min-w-0 flex-1 flex-col gap-[3px]">
-            <span className="truncate text-[12px] font-medium leading-[18px] text-white sm:text-[14px] sm:leading-[18px]">{banner.title}</span>
-            {banner.description ? <span className="line-clamp-1 text-[11px] leading-[16px] text-white/45 sm:text-[12px]">{banner.description}</span> : null}
+            <span className="truncate text-[12px] font-medium leading-[18px] text-ink sm:text-[14px] sm:leading-[18px]">{banner.title}</span>
+            {banner.description ? <span className="line-clamp-1 text-[11px] leading-[16px] text-ink-muted sm:text-[12px]">{banner.description}</span> : null}
           </span>
         </span>
-        <span className="pointer-events-none ml-2 flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white/[0.08] text-white opacity-0 transition-opacity duration-300 ease-in-out group-hover:opacity-100 group-focus-visible:opacity-100">
+        <span className="pointer-events-none ml-2 flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-full bg-surface-hover text-ink opacity-0 transition-opacity duration-300 ease-in-out group-hover:opacity-100 group-focus-visible:opacity-100">
           <ArrowUpRight className="size-4" />
         </span>
       </span>

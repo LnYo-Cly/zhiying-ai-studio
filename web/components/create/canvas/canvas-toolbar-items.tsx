@@ -14,32 +14,21 @@ import {
   Map as MapIcon,
   Maximize2,
   Minus,
-  Moon,
   Palette,
   Plus,
-  Sun,
   ZoomIn,
   ZoomOut,
   type LucideIcon,
 } from "lucide-react";
-import { Fragment, type ReactElement, type ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 
 import type { ToolbarToolId } from "../hooks/use-toolbar-prefs";
 import type { CanvasToolbarProps } from "./canvas-toolbar";
+import { CanvasAppearancePopover } from "./canvas-appearance-popover";
+import { Divider, Tip } from "./canvas-toolbar-chrome";
 import { DockMagnifyItem } from "./dock-magnify";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { CANVAS_ZOOM_PRESETS } from "./canvas-types";
-
-/** 工具组分隔：dock 内的轻竖线（LibTV 工具栏分组惯例）。 */
-export function Divider() {
-  return <span aria-hidden="true" className="mx-0.5 block h-5 w-px shrink-0 bg-line" />;
-}
-
-// 工具栏悬浮提示：Tooltip 走 body portal，吃不到画布暗色作用域，需显式暗色配色。
-export function Tip({ label, children }: { label: string; children: ReactElement }) {
-  return <Tooltip><TooltipTrigger render={children} /><TooltipContent side="top" className="border border-line-strong bg-surface-hover text-ink-bright">{label}</TooltipContent></Tooltip>;
-}
 
 /** 工具所属分组：渲染时按组边界插 Divider，空组自动跳过。 */
 const TOOL_GROUPS: Record<ToolbarToolId, number> = {
@@ -112,23 +101,7 @@ const TOOL_RENDER: Record<ToolbarToolId, (p: CanvasToolbarProps) => ReactNode> =
     </Popover>
   ),
   appearance: (p) => (
-    <DockMagnifyItem id="appearance"><Popover>
-      <Tip label="画布外观"><PopoverTrigger render={<button type="button" className="grid size-full place-items-center rounded-lg text-ink-muted transition hover:bg-surface-hover" aria-label="画布外观" aria-haspopup="dialog"><Palette className="size-4" /></button>} /></Tip>
-      <PopoverContent side="top" align="center" className="w-[200px] rounded-[12px] p-2 text-ink-soft" data-appearance-panel>
-        <div className="px-1 pb-1.5 text-[11px] font-semibold text-ink-muted">主题模式</div>
-        <div className="flex rounded-md border border-line-soft bg-surface-node p-0.5" role="group" aria-label="主题模式">
-          {([{ id: "dark", label: "深色", Icon: Moon }, { id: "light", label: "浅色", Icon: Sun }] as const).map((item) => (
-            <button key={item.id} type="button" aria-pressed={p.appearance.theme === item.id} onClick={() => p.onAppearanceChange({ theme: item.id })} className={`flex flex-1 items-center justify-center gap-1 rounded px-2 py-1 text-[11px] font-medium transition-colors duration-150 ${p.appearance.theme === item.id ? "bg-surface-hover text-ink" : "text-ink-floor hover:text-ink-muted"}`}><item.Icon className="size-3" />{item.label}</button>
-          ))}
-        </div>
-        <div className="px-1 pb-1.5 pt-2.5 text-[11px] font-semibold text-ink-muted">网格样式</div>
-        <div className="flex rounded-md border border-line-soft bg-surface-node p-0.5" role="group" aria-label="网格样式">
-          {([{ id: "dot", label: "点阵" }, { id: "line", label: "网格线" }, { id: "none", label: "空白" }] as const).map((item) => (
-            <button key={item.id} type="button" aria-pressed={p.appearance.grid === item.id} onClick={() => p.onAppearanceChange({ grid: item.id })} className={`flex-1 rounded px-2 py-1 text-[11px] font-medium transition-colors duration-150 ${p.appearance.grid === item.id ? "bg-surface-hover text-ink" : "text-ink-floor hover:text-ink-muted"}`}>{item.label}</button>
-          ))}
-        </div>
-      </PopoverContent>
-    </Popover></DockMagnifyItem>
+    <DockMagnifyItem id="appearance"><CanvasAppearancePopover appearance={p.appearance} onChange={p.onAppearanceChange} /></DockMagnifyItem>
   ),
   assets: (p) => (
     <DockMagnifyItem id="assets"><Tip label="素材库"><button type="button" className="grid size-full place-items-center rounded-lg text-ink-muted transition hover:bg-surface-hover" onClick={p.onOpenAssets} aria-label="素材库"><FolderArchive className="size-4" /></button></Tip></DockMagnifyItem>
