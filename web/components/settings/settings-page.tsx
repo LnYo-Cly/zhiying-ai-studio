@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/app/admin/_components/confirm-dialog";
 import { BillingSection } from "@/components/settings/billing-section";
 import { CredentialEditDialog } from "@/components/settings/credential-edit-dialog";
+import { LoginMethodsSection } from "@/components/settings/login-methods-section";
 import {
   deleteProviderCredential,
   listProviderCredentials,
@@ -23,7 +24,7 @@ type PageState =
   | { status: "error"; message: string }
   | { status: "ok"; rows: UserProviderCredentialRow[] };
 
-export function SettingsPage() {
+export function SettingsPage({ linked = false }: { linked?: boolean }) {
   const ent = useEntitlements();
   // entitlements-v1：byok_enabled=false 时管理面整体关闭——未解析（加载中/失败）不封锁。
   const byokDenied = ent.resolved && !ent.enabled(ENTITLEMENT_BYOK);
@@ -98,6 +99,8 @@ export function SettingsPage() {
 
       <main className="mx-auto w-full max-w-3xl px-4 py-8">
         <BillingSection />
+
+        <LoginMethodsSection linked={linked} />
 
         <section aria-labelledby="byok-heading">
           <div className="flex items-center gap-2">

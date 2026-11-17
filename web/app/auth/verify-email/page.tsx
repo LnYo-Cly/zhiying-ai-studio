@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { VerifyEmailPage } from "@/components/auth/verify-email-page";
+import { sanitizeReturnTo } from "@/lib/auth/return-to";
 
 export const metadata: Metadata = {
   title: "邮箱验证 · 知影",
@@ -16,11 +17,4 @@ export default async function EmailVerifyRoute({
   const token = Array.isArray(params.token) ? params.token[0] : params.token;
   const rawReturnTo = Array.isArray(params.returnTo) ? params.returnTo[0] : params.returnTo;
   return <VerifyEmailPage token={token} returnTo={sanitizeReturnTo(rawReturnTo)} />;
-}
-
-function sanitizeReturnTo(value?: string) {
-  if (!value || !value.startsWith("/") || value.startsWith("//") || value.includes("\\") || /[\u0000-\u001f]/.test(value)) {
-    return "/";
-  }
-  return value;
 }

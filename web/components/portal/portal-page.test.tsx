@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: mocks.push }) }));
 vi.mock("@/lib/auth/auth-client", () => ({
+  api: vi.fn().mockResolvedValue([]),
   ensureSession: mocks.ensureSession,
   logout: vi.fn(),
   getAccessToken: vi.fn(() => ""),

@@ -10,15 +10,20 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";
 import { validateAuthForm } from "@/lib/auth/auth-form-validation";
+import { oidcErrorMessage } from "@/lib/auth/oidc-errors";
+import { sanitizeReturnTo } from "@/lib/auth/return-to";
 import { LEGAL_DOCS, type LegalDocKey } from "@/lib/zhiying/legal-content";
 import { AlreadySignedInPanel } from "./already-signed-in-panel";
 import { PasswordInput } from "./auth-password-input";
+import { SsoLoginOptions } from "./sso-login-options";
 
 export type AuthMode = "login" | "register" | "forgot" | "reset";
 
 type AuthPageProps = {
   mode: AuthMode;
   returnTo?: string;
+  /** 后端 OIDC 失败回跳的错误码；只按本地固定表渲染。 */
+  oidcError?: string;
   /** reset 模式：邮件链接里的重置 token。 */
   resetToken?: string;
 };
@@ -54,8 +59,9 @@ const modeCopy: Record<AuthMode, { eyebrow: string; title: string; description: 
   },
 };
 
-export function AuthPage({ mode, returnTo, resetToken }: AuthPageProps) {
+export function AuthPage({ mode, returnTo, oidcError, resetToken }: AuthPageProps) {
   const safeReturnTo = sanitizeReturnTo(returnTo);
+  const oidcNotice = mode === "login" ? oidcErrorMessage(oidcError) : "";
   const router = useRouter();
   const copy = modeCopy[mode];
   const [email, setEmail] = useState("");
@@ -212,6 +218,8 @@ export function AuthPage({ mode, returnTo, resetToken }: AuthPageProps) {
               <p className="mt-2 max-w-[380px] text-sm leading-6 text-auth-ink-soft">{copy.description}</p>
             </div>
 
+            {oidcNotice ? <div className="mt-4"><Notice tone="error">{oidcNotice}</Notice></div> : null}
+
             {currentUser && mode === "login" && formState !== "success" ? (
               <AlreadySignedInPanel email={currentUser.email} onContinue={() => router.replace(safeReturnTo)} onSwitch={handleLogout} />
             ) : null}
@@ -268,6 +276,8 @@ export function AuthPage({ mode, returnTo, resetToken }: AuthPageProps) {
               </form>
             )}
 
+            {mode === "login" && !currentUser && formState !== "success" ? <SsoLoginOptions returnTo={safeReturnTo} /> : null}
+
             {!(currentUser && mode === "login" && formState !== "success") ? (
               <>
                 <div className="mt-5 flex items-center gap-3 text-xs text-auth-ink-soft before:h-px before:flex-1 before:bg-auth-line-soft after:h-px after:flex-1 after:bg-auth-line-soft">或者</div>
@@ -313,19 +323,6 @@ function StoryFrame({ label, tone, wide = false }: { label: string; tone: string
 function SuccessState({ mode, message, successHref, onReset }: { mode: AuthMode; message: string; successHref: string; onReset: () => void }) {
   const title = mode === "register" ? "请查收验证邮件" : mode === "forgot" ? "请查收重置邮件" : mode === "reset" ? "密码已重置" : "登录成功";
   return <div className="mt-8 rounded-[12px] border border-auth-line bg-auth-card-warm p-5"><div className="flex items-center gap-3"><span className="grid size-9 place-items-center rounded-full bg-auth-paper-deep text-auth-ink-muted"><Check className="size-5" /></span><div><h3 className="text-sm font-black text-auth-ink">{title}</h3><p className="mt-1 text-xs text-auth-ink-muted">{message}</p></div></div><div className="mt-5 flex flex-col gap-2 sm:flex-row"><Link href={successHref} className="inline-flex h-10 flex-1 items-center justify-center rounded-[9px] bg-[var(--brand)] px-4 text-sm font-black text-[var(--brand-foreground)] transition hover:opacity-90">{mode === "login" ? "进入首页" : "去登录"}</Link><button type="button" onClick={onReset} className="h-10 rounded-[9px] border border-auth-line px-4 text-sm font-bold text-auth-ink-muted transition hover:bg-surface-hover">返回修改</button></div></div>;
-}
-
-function sanitizeReturnTo(value?: string) {
-  if (!value || !value.startsWith("/") || value.startsWith("//") || value.includes("\\") || hasControlChar(value)) return DEFAULT_RETURN_TO;
-  return value;
-}
-
-// 拒绝 returnTo 中的控制字符，防止开放重定向利用不可见字符隐藏目标。
-function hasControlChar(value: string) {
-  for (let i = 0; i < value.length; i++) {
-    if (value.charCodeAt(i) < 32) return true;
-  }
-  return false;
 }
 
 function buildAuthHref(path: string, returnTo: string) {
