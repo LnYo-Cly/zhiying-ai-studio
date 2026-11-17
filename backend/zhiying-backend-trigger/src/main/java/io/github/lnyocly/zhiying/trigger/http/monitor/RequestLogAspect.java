@@ -39,6 +39,8 @@ public class RequestLogAspect {
     private static final Logger log = LoggerFactory.getLogger(RequestLogAspect.class);
 
     private static final Set<String> MUTATING = Set.of("POST", "PUT", "PATCH", "DELETE");
+    /** 匿名 PV beacon：高流量且零诊断价值，短路后既不刷屏也不把登录用户 ID 写进日志。 */
+    private static final String PAGE_VIEW_PATH = "/api/v1/public/telemetry/page-view";
     private static final long SLOW_MS = 1000;
     private static final int MAX_TEXT = 2000;
     private static final int MAX_STACK = 1500;
@@ -71,6 +73,9 @@ public class RequestLogAspect {
         HttpServletRequest request = sra.getRequest();
         String method = request.getMethod();
         String path = request.getRequestURI();
+        if (PAGE_VIEW_PATH.equals(path)) {
+            return joinPoint.proceed();
+        }
         String requestId = (String) request.getAttribute(RequestIdFilter.REQUEST_ID_ATTRIBUTE);
         String handler = joinPoint.getSignature().getDeclaringType().getSimpleName()
                 + "." + joinPoint.getSignature().getName();

@@ -9,7 +9,7 @@ public interface CreditLedgerRepository {
     List<LedgerEntryEntity> listByUser(String userId, int limit);
     int countByRef(String refType, String refId);
     LedgerEntryEntity findByRef(String type, String refType, String refId);
-    /** ref_id -> 已扣积分（正数；deduct 行 amount 为负）。缺失的 ref 不在 map 中。 */
+    /** ref_id -> 净已扣积分（正数；deduct 为负、refund 为正，全额退款后为 0）。缺失的 ref 不在 map 中。 */
     default Map<String, Long> sumDeductedByRefs(String refType, List<String> refIds) {
         throw new UnsupportedOperationException("sumDeductedByRefs");
     }

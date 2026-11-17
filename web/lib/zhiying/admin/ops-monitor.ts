@@ -205,6 +205,10 @@ export type GenerationTaskRow = {
   origin?: string | null;
   intentKey?: string | null;
   ownerUserId?: string | null;
+  /** Y9-G14 列表摘要：参考包提示词（≤240 字符），无则为 null。 */
+  promptSummary?: string | null;
+  /** Y9-G14 原始参考媒体 URI / asset:<id>；最多 8 条，data: 内联只留占位。 */
+  referenceUris?: string[] | null;
 };
 
 export type GenerationTaskPage = {

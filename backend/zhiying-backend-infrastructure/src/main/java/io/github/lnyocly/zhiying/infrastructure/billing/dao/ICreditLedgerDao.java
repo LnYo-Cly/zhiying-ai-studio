@@ -28,12 +28,20 @@ public interface ICreditLedgerDao {
             "from billing_credit_ledger where type = #{type} and ref_type = #{refType} and ref_id = #{refId}")
     LedgerPO findByRef(@Param("type") String type, @Param("refType") String refType, @Param("refId") String refId);
 
-    /** deduct 行按 ref_id 汇总为已扣积分（正数）。空集合由调用方短路，绝不生成 in ()。 */
+    /**
+     * deduct 行减去对应 refund 行后的净已扣积分（正数）。退款行由
+     * {@code CreditCaseImpl.refundDeduct} 写在 {@code <refType>_refund} 下；
+     * 全额退款净额为 0，部分退款只扣减实际退还金额。
+     * 空集合由调用方短路，绝不生成 in ()。
+     */
     @Select("""
             <script>
-            select ref_id as "refId", coalesce(sum(-amount), 0) as "amount"
+            select ref_id as "refId", greatest(coalesce(sum(-amount), 0), 0) as "amount"
             from billing_credit_ledger
-            where type = 'deduct' and ref_type = #{refType}
+            where (
+                    (type = 'deduct' and ref_type = #{refType})
+                 or (type = 'refund' and ref_type in (#{refType}, concat(#{refType}, '_refund')))
+                  )
               and ref_id in
               <foreach collection="refIds" item="refId" open="(" separator="," close=")">#{refId}</foreach>
             group by ref_id

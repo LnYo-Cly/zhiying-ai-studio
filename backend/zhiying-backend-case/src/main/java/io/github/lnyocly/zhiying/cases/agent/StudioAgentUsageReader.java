@@ -22,8 +22,10 @@ import java.util.Set;
  * <p>Credit口径 (verified against the writer): {@code StudioAgentTurnRunner} calls
  * {@code creditService.deduct(userId, chatCost, "agent_turn", run.getId())}, so
  * {@code ref_type='agent_turn'} and {@code ref_id=run id}; the ledger row type is
- * {@code deduct} with a negative amount. Truncated/failed turns never deduct, so
- * they simply have no entry.
+ * {@code deduct} with a negative amount. Refunds are written by
+ * {@code CreditCaseImpl.refundDeduct} under {@code agent_turn_refund} with a positive
+ * amount, and {@code sumDeductedByRefs} nets them out. Truncated/failed turns never
+ * deduct, so they simply have no entry.
  */
 final class StudioAgentUsageReader {
 

@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DataTable } from "../_components/data-table";
 import { AdminPageHeader } from "../_components/page-header";
+import { AnonymousVisitCard } from "./anonymous-visit-card";
 import { ProviderCallLogsSection } from "./provider-call-logs";
 import {
   getLlmUsageAggregates,
@@ -330,6 +331,8 @@ export default function AdminUsagePage() {
 
       {/* provider_call_log：多渠道调度每次调用一行（含 ASR 等同步链路落地后的记录） */}
       <ProviderCallLogsSection />
+
+      <AnonymousVisitCard />
     </div>
   );
 }

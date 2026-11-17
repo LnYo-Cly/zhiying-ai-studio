@@ -193,6 +193,47 @@ public class CreditCaseImpl implements ICreditCase {
         return true;
     }
 
+    /**
+     * Refund a previously deducted turn (agent_turn): credits the account back and
+     * writes a single {@code refund} row under {@code <refType>_refund}. The usage
+     * reader nets deduct and refund rows, so a full refund reads as zero charged.
+     */
+    @Transactional
+    public void refundDeduct(String userId, int amount, String refType, String refId, String note) {
+        if (amount <= 0) return;
+        LedgerEntryEntity deduct = ledger.findByRef("deduct", refType, refId);
+        if (deduct == null || !userId.equals(deduct.getUserId())) {
+            throw new ApiProblem(HttpStatus.CONFLICT, "CREDIT_DEDUCT_NOT_FOUND",
+                    "找不到对应的扣费记录，无法退款。", false);
+        }
+        if (amount > Math.abs(deduct.getAmount())) {
+            throw new ApiProblem(HttpStatus.CONFLICT, "CREDIT_REFUND_EXCEEDS_DEDUCT",
+                    "退款金额不能超过原扣费金额。", false);
+        }
+        String refundRefType = refType + "_refund";
+        LedgerEntryEntity existing = ledger.findByRef("refund", refundRefType, refId);
+        if (existing != null) {
+            requireRefundAmount(existing, amount);
+            return;
+        }
+        accounts.findByIdForUpdate(userId);
+        existing = ledger.findByRef("refund", refundRefType, refId);
+        if (existing != null) {
+            requireRefundAmount(existing, amount);
+            return;
+        }
+        ensureAccount(userId);
+        accounts.grant(userId, amount, Instant.now());
+        appendLedger(userId, "refund", amount, refundRefType, refId, note);
+    }
+
+    private static void requireRefundAmount(LedgerEntryEntity refund, int amount) {
+        if (refund.getAmount() != amount) {
+            throw new ApiProblem(HttpStatus.CONFLICT, "CREDIT_REFUND_MISMATCH",
+                    "退款金额与已有退款记录不一致。", false);
+        }
+    }
+
     @Transactional
     public void grant(String userId, int amount, String note) {
         if (amount <= 0) return;

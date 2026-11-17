@@ -18,6 +18,7 @@ import {
 } from "@/lib/zhiying/admin/ops-monitor";
 import { DataTable } from "../_components/data-table";
 import { AdminPageHeader } from "../_components/page-header";
+import { TaskExpandedDetail } from "./task-expanded-detail";
 
 const STATUS_VARIANT: Record<string, "outline" | "secondary" | "destructive" | "default"> = {
   queued: "outline",
@@ -151,6 +152,21 @@ export default function AdminGenerationTasksPage() {
       },
       { accessorKey: "model", header: "模型" },
       {
+        id: "promptSummary",
+        header: "提示词",
+        cell: ({ row }) =>
+          row.original.promptSummary ? (
+            <span
+              className="block max-w-[220px] truncate text-xs text-muted-foreground"
+              title={row.original.promptSummary}
+            >
+              {row.original.promptSummary}
+            </span>
+          ) : (
+            "—"
+          ),
+      },
+      {
         accessorKey: "status",
         header: "状态",
         cell: ({ row }) => (
@@ -236,6 +252,7 @@ export default function AdminGenerationTasksPage() {
           pageCount={Math.max(1, Math.ceil(total / PAGE_SIZE))}
           total={total}
           onPageChange={(next) => setPage(next)}
+          renderExpanded={(row) => <TaskExpandedDetail task={row} />}
           toolbarLeft={
             <div className="flex flex-wrap items-center gap-2">
               <Tabs value={view} onValueChange={(value) => resetPage(() => setView(value as typeof view))}>
