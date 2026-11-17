@@ -7,8 +7,13 @@ export const metadata: Metadata = {
   description: "登录知影创作工作台。",
 };
 
-export default async function LoginPage({ searchParams }: { searchParams: Promise<{ returnTo?: string | string[] }> }) {
+export default async function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ returnTo?: string | string[]; oidcError?: string | string[] }>;
+}) {
   const params = await searchParams;
   const returnTo = Array.isArray(params.returnTo) ? params.returnTo[0] : params.returnTo;
-  return <AuthPage mode="login" returnTo={returnTo} />;
+  const oidcError = Array.isArray(params.oidcError) ? params.oidcError[0] : params.oidcError;
+  return <AuthPage mode="login" returnTo={returnTo} oidcError={oidcError} />;
 }

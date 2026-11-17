@@ -8,6 +8,7 @@ import {
   FileCheck2,
   FileSearch,
   Gauge,
+  KeyRound,
   LayoutDashboard,
   LayoutGrid,
   LibraryBig,
@@ -56,6 +57,7 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
     items: [
       { href: "/admin/users", label: "用户", icon: Users, key: "u" },
       { href: "/admin/permissions", label: "权限", icon: Shield, key: "e" },
+      { href: "/admin/sso", label: "企业 SSO", icon: KeyRound, key: "f" },
     ],
   },
   {

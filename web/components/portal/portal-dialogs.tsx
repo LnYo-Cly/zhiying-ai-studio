@@ -3,6 +3,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { CheckCircle2, Eye, EyeOff, LoaderCircle, Mail, Send, X } from "lucide-react";
 import { api, loginWithEmail, registerWithEmail, type AuthUser } from "@/lib/auth/auth-client";
+import { listOidcProviders, loginPageSsoHref } from "@/lib/auth/oidc-client";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";
@@ -61,7 +62,24 @@ export function LoginGateDialog({ open, onClose, onAuthenticated }: { open: bool
   const [showPassword, setShowPassword] = useState(false);
   const [state, setState] = useState<"idle" | "loading" | "error">("idle");
   const [message, setMessage] = useState("");
+  const [ssoProviders, setSsoProviders] = useState(0);
+  const [returnTo, setReturnTo] = useState("/");
   const PasswordIcon = showPassword ? EyeOff : Eye;
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    setReturnTo(`${window.location.pathname}${window.location.search}`);
+    listOidcProviders()
+      .then((providers) => {
+        if (!cancelled) setSsoProviders(providers.length);
+      })
+      .catch(() => {
+        if (!cancelled) setSsoProviders(0);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open]);
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     const validationError = validateAuthForm({ mode, email, password, confirmPassword, agree });
@@ -109,6 +127,12 @@ export function LoginGateDialog({ open, onClose, onAuthenticated }: { open: bool
             {message ? <p role={state === "error" ? "alert" : "status"} className={`rounded-xl px-3 py-2 text-xs leading-5 ${state === "error" ? "bg-red-300/[0.08] text-red-700 dark:text-red-100" : "bg-surface-hover/40 text-ink/65"}`}>{state === "error" ? message : <><CheckCircle2 className="mr-1 inline size-3.5" />{message}</>}</p> : null}
             <button type="submit" disabled={state === "loading"} className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-white text-sm font-semibold text-primary-foreground transition-[background-color,opacity,transform] duration-150 hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong active:scale-[0.96] disabled:cursor-wait disabled:opacity-60">{state === "loading" ? <LoaderCircle className="size-4 animate-spin" /> : null}{state === "loading" ? "处理中…" : mode === "login" ? "登录" : "创建账号"}</button>
           </form>
+          {mode === "login" && ssoProviders > 0 ? (
+            <div className="mt-5">
+              <div className="flex items-center gap-3 text-xs text-ink/45 before:h-px before:flex-1 before:bg-line-soft after:h-px after:flex-1 after:bg-line-soft">或</div>
+              <a data-portal-sso-login href={loginPageSsoHref(returnTo)} className="mt-3 flex h-11 w-full items-center justify-center rounded-xl border border-line-soft bg-surface-hover/40 text-sm font-semibold text-ink transition-colors hover:border-line-strong hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong">使用企业 SSO 登录</a>
+            </div>
+          ) : null}
         </div>
       </DialogContent>
     </Dialog>
