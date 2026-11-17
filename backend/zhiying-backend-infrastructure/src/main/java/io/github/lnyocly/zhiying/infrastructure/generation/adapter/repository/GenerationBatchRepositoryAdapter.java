@@ -38,6 +38,12 @@ public class GenerationBatchRepositoryAdapter implements GenerationBatchReposito
     }
 
     @Override
+    public GenerationBatchEntity findLatestBySession(String sessionId, String ownerUserId) {
+        GenerationBatchPO row = dao.findLatestBySession(sessionId, ownerUserId);
+        return row == null ? null : toEntity(row);
+    }
+
+    @Override
     public GenerationBatchEntity lockById(String batchId) {
         GenerationBatchPO row = dao.lockById(batchId);
         return row == null ? null : toEntity(row);

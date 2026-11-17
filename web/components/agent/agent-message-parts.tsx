@@ -44,13 +44,18 @@ function groupPartRuns(parts: AgentMessagePart[]): PartRun[] {
   return runs;
 }
 
-export function AgentMessageParts({ parts }: { parts: AgentMessagePart[] }) {
+export function AgentMessageParts({ parts, canvasNodeIds, onLocateNode }: {
+  parts: AgentMessagePart[];
+  /** 当前画布节点 id（工具结果定位用）；缺省时不渲染「在画布定位」。 */
+  canvasNodeIds?: ReadonlySet<string>;
+  onLocateNode?: (nodeId: string) => void;
+}) {
   // 稳定 key：流式归并时数组下标会漂移，优先用协议内 id（partId/callId/taskId/sourceId/fileId）。
   return <>{groupPartRuns(parts).map((run) => {
     if (run.kind === "tools") {
       return run.tools.length > 1
-        ? <AgentToolGroup key={run.key} tools={run.tools} />
-        : <AgentToolCard key={run.key} part={run.tools[0]} />;
+        ? <AgentToolGroup key={run.key} tools={run.tools} canvasNodeIds={canvasNodeIds} onLocateNode={onLocateNode} />
+        : <AgentToolCard key={run.key} part={run.tools[0]} canvasNodeIds={canvasNodeIds} onLocateNode={onLocateNode} />;
     }
     if (run.kind === "tasks") return <AgentPlanCard key={run.key} tasks={run.tasks} />;
     return <AgentMessagePartView key={run.key} part={run.part} streaming={run.part.type === "text" || run.part.type === "reasoning" ? run.part.state === "streaming" : false} />;

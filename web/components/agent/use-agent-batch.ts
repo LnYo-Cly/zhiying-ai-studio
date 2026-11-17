@@ -6,7 +6,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import {
-  cancelGenerationBatch, getGenerationBatch, retryGenerationBatchItem,
+  cancelGenerationBatch, getGenerationBatch, getLatestSessionBatch, retryGenerationBatchItem,
   type AgentPendingAsync,
 } from "@/lib/zhiying/studio-agent/client";
 import { isBatchOpen } from "@/lib/zhiying/studio-agent/batch-approval";
@@ -39,6 +39,29 @@ export function useAgentBatch({ sessionId, pendingAsync, hint }: {
     setBatchId(candidate);
     setDetail(null);
     setError(null);
+  }, [sessionId, candidate]);
+
+  // 没有显式候选（SSE hint / durable async wait）时按会话回查最近一批：
+  // 刷新页面、切走再切回会话，都只能靠这条路径把看板接回来。
+  useEffect(() => {
+    if (!sessionId || candidate) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const latest = await getLatestSessionBatch(sessionId);
+        if (cancelled || !latest) return;
+        // 已收口的批直接展示折叠摘要，不再进轮询；进行中的交回 batchId 走既有 2 秒轮询。
+        if (isBatchOpen(latest.status)) {
+          setBatchId(latest.batchId);
+          return;
+        }
+        setDetail(latest);
+        setError(null);
+      } catch (caught) {
+        if (!cancelled) setError(errorMessage(caught));
+      }
+    })();
+    return () => { cancelled = true; };
   }, [sessionId, candidate]);
 
   useEffect(() => {

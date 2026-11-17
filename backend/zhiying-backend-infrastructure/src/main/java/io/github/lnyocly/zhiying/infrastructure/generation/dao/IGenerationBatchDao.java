@@ -72,6 +72,13 @@ public interface IGenerationBatchDao {
     @Select("select " + BATCH_COLUMNS + " from generation_batch where batch_id = #{batchId}")
     GenerationBatchPO findById(@Param("batchId") String batchId);
 
+    /** 会话刷新恢复：该会话最新一批（同一 owner 限定，不向非属主暴露存在性）。 */
+    @Select("select " + BATCH_COLUMNS + " from generation_batch "
+            + "where session_id = #{sessionId} and owner_user_id = #{ownerUserId} "
+            + "order by created_at desc, batch_id desc limit 1")
+    GenerationBatchPO findLatestBySession(@Param("sessionId") String sessionId,
+                                          @Param("ownerUserId") String ownerUserId);
+
     /** Serializes the one-and-only batch rollup: two items terminal at once take this row lock in turn. */
     @Select("select " + BATCH_COLUMNS + " from generation_batch where batch_id = #{batchId} for update")
     GenerationBatchPO lockById(@Param("batchId") String batchId);

@@ -282,6 +282,17 @@ class GenerationBatchCompletionTest {
             return batches.get(batchId);
         }
 
+        public synchronized GenerationBatchEntity findLatestBySession(String sessionId, String ownerUserId) {
+            GenerationBatchEntity latest = null;
+            for (GenerationBatchEntity entry : batches.values()) {
+                if (java.util.Objects.equals(sessionId, entry.getSessionId())
+                        && java.util.Objects.equals(ownerUserId, entry.getOwnerUserId())) {
+                    latest = entry;
+                }
+            }
+            return latest;
+        }
+
         public synchronized GenerationBatchEntity lockById(String batchId) {
             return batches.get(batchId);
         }

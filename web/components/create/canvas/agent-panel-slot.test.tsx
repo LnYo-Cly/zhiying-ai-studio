@@ -14,6 +14,7 @@ vi.mock("@/lib/auth/auth-client", () => ({
 }));
 
 import { AgentPanelSlot } from "./agent-panel-slot";
+import { addWorkflowNode, createEmptyWorkflow } from "@/lib/zhiying/workflow-model";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -81,4 +82,52 @@ test("AgentPanelSlot 顶部关闭：同时收起桌面坞与移动 Sheet", { tim
   act(() => close!.click());
   expect(setAgentOpen).toHaveBeenCalledWith(false);
   expect(setMobileAgentOpen).toHaveBeenCalledWith(false);
+});
+
+test("在画布定位：非 workflow 视图先切回 workflow，再平移选中节点", { timeout: 30000 }, async () => {
+  const created = addWorkflowNode(createEmptyWorkflow(), "video", { x: 0, y: 0 });
+  const nodeId = created.nodeId!;
+  const locateNode = vi.fn();
+  const setWorkspaceView = vi.fn();
+  const messages = [{
+    id: "msg_tool", role: "assistant" as const, text: "",
+    parts: [{ type: "tool" as const, toolName: "request_generation", callId: "call_1", state: "finished" as const, ok: true, result: { ok: true, createdNodeIds: [nodeId] } }],
+  }];
+
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  await act(async () => {
+    root!.render(
+      <AgentPanelSlot
+        pendingAskUser={null} pendingAsync={null} agentBusy={false} liveRun={null}
+        handleAskUserAnswer={() => {}} agentMessages={messages} agentPreview={null} agentSnapshots={[]}
+        agentTargetTitle={null} agentFocusToken={0} agentMentionItems={[]} agentSessions={[]}
+        setAgentOpen={() => {}} setMobileAgentOpen={() => {}} setFollowNodeId={() => {}}
+        handleAgentSubmit={() => {}} applyAgentPreview={() => {}} rejectAgentPreview={() => {}}
+        handleNewSession={() => {}} undoAgentOperation={() => {}} handleSelectSession={() => {}}
+        modelCatalog={[]} currentModel="" handleSwitchModel={() => {}}
+        selectedNodeId={null} workflow={{ ...created.workflow, projectId: "prj_test" }}
+        workspaceView="editing" locateNode={locateNode} setWorkspaceView={setWorkspaceView}
+      />,
+    );
+  });
+
+  let trigger: HTMLButtonElement | null = null;
+  await waitForRendered(() => {
+    trigger = Array.from(host!.querySelectorAll<HTMLButtonElement>("button"))
+      .find((button) => button.textContent?.includes("request_generation")) ?? null;
+    expect(trigger).toBeTruthy();
+  });
+  act(() => trigger!.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })));
+
+  let locate: HTMLButtonElement | null = null;
+  await waitForRendered(() => {
+    locate = host!.querySelector<HTMLButtonElement>(`[data-tool-locate-node="${nodeId}"]`);
+    expect(locate).toBeTruthy();
+  });
+
+  act(() => locate!.click());
+  expect(setWorkspaceView).toHaveBeenCalledWith("workflow");
+  expect(locateNode).toHaveBeenCalledWith(nodeId);
 });

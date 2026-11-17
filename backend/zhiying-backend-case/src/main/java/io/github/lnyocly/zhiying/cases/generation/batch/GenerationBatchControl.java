@@ -77,6 +77,20 @@ public class GenerationBatchControl {
     }
 
     /**
+     * 看板刷新/切回会话的恢复入口：按会话回查本人最近一批。没有会话、没有批都走
+     * 同一个 404（与 {@link #detail} 同口径，不向非属主暴露存在性）。
+     */
+    public Map<String, Object> latestForSession(String sessionId) {
+        GenerationBatchEntity batch = sessionId == null || sessionId.isBlank()
+                ? null : batches.findLatestBySession(sessionId, currentUser.userId());
+        if (batch == null) {
+            throw new ApiProblem(HttpStatus.NOT_FOUND, "GENERATION_BATCH_NOT_FOUND",
+                    "generation batch not found", false);
+        }
+        return view(batch);
+    }
+
+    /**
      * Cancel every unfinished item through the existing single cancel path: a
      * succeeded item settles (no clawback), an unfinished one refunds on its actual
      * terminal state. Each cancel rolls the batch up through the same completion.

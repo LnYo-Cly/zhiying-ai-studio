@@ -5,7 +5,7 @@
 
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { AgentToolCard, toolPartState, type AgentToolPart } from "./agent-tool-card";
 
@@ -25,11 +25,11 @@ function part(overrides: Partial<AgentToolPart>): AgentToolPart {
   return { type: "tool", toolName: "workspace_propose_ops", callId: "c1", state: "finished", ...overrides } as AgentToolPart;
 }
 
-function render(value: AgentToolPart): HTMLDivElement {
+function render(value: AgentToolPart, props: { canvasNodeIds?: ReadonlySet<string>; onLocateNode?: (nodeId: string) => void } = {}): HTMLDivElement {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  act(() => root?.render(<AgentToolCard part={value} />));
+  act(() => root?.render(<AgentToolCard part={value} {...props} />));
   return host;
 }
 
@@ -86,4 +86,41 @@ test("只读拦截：显示「已拒绝」+ 只读说明，不显示「失败」
   expand(container);
   expect(container.textContent).toContain("只读会话不允许该操作");
   expect(container.textContent).not.toContain("失败");
+});
+
+test("在画布定位：成功结果含当前画布节点时出现定位按钮并回调", () => {
+  const onLocateNode = vi.fn();
+  const container = render(
+    part({ ok: true, result: { ok: true, createdNodeIds: ["node_a", "node_b"] } }),
+    { canvasNodeIds: new Set(["node_b"]), onLocateNode },
+  );
+  expand(container);
+  const locate = container.querySelector<HTMLButtonElement>('[data-tool-locate-node="node_b"]');
+  expect(locate).toBeTruthy();
+  act(() => locate!.click());
+  expect(onLocateNode).toHaveBeenCalledWith("node_b");
+});
+
+test("在画布定位：失败/拒绝/进行中或节点不在当前画布时不出现定位按钮", () => {
+  const onLocateNode = vi.fn();
+  const canvasNodeIds = new Set(["node_a"]);
+
+  const failed = render(part({ ok: false, result: { nodeId: "node_a" } }), { canvasNodeIds, onLocateNode });
+  expand(failed);
+  expect(failed.querySelector("[data-tool-locate-node]")).toBeNull();
+
+  act(() => root!.unmount());
+  const denied = render(part({ ok: true, result: { ...userDenied, nodeId: "node_a" } }), { canvasNodeIds, onLocateNode });
+  expand(denied);
+  expect(denied.querySelector("[data-tool-locate-node]")).toBeNull();
+
+  act(() => root!.unmount());
+  const running = render(part({ state: "running" }), { canvasNodeIds, onLocateNode });
+  expand(running);
+  expect(running.querySelector("[data-tool-locate-node]")).toBeNull();
+
+  act(() => root!.unmount());
+  const offCanvas = render(part({ ok: true, result: { nodeId: "node_gone" } }), { canvasNodeIds, onLocateNode });
+  expand(offCanvas);
+  expect(offCanvas.querySelector("[data-tool-locate-node]")).toBeNull();
 });
