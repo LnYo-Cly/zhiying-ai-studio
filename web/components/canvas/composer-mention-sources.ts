@@ -38,7 +38,7 @@ export function buildParamMentionItems(source: ComposerParamSource): ComposerMen
   if (modality === "image") {
     for (const ratio of IMAGE_RATIOS) items.push(paramItem("ratio", ratio, `画幅·${ratio}`));
     for (const res of ["1k", "2k", "4k"] as const) items.push(paramItem("resolution", res, `清晰度·${res.toUpperCase()}`));
-    for (const count of [1, 2, 4] as const) items.push(paramItem("count", String(count), `张数·${count}`));
+    for (const count of [1, 2, 3, 4] as const) items.push(paramItem("count", String(count), `张数·${count}`));
   }
   if (modality === "video") {
     for (const ratio of VIDEO_RATIOS) items.push(paramItem("ratio", ratio, `画幅·${ratio}`));
@@ -107,7 +107,7 @@ export function applyComposerParamRef(param: ComposerParamRef, sinks: {
       return;
     case "count": {
       const count = Number(param.value);
-      if (count === 1 || count === 2 || count === 4) {
+      if (count === 1 || count === 2 || count === 3 || count === 4) {
         if (sinks.setImageSettings && sinks.imageSettings) sinks.setImageSettings({ ...sinks.imageSettings, count });
         if (sinks.setVideoSettings && sinks.videoSettings) sinks.setVideoSettings({ ...sinks.videoSettings, count });
       }

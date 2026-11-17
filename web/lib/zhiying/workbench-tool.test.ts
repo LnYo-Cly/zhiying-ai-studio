@@ -58,6 +58,27 @@ describe("readWorkbenchToolPayload", () => {
     expect(readWorkbenchToolPayload({ ...style, kind: "workbench_tool", promptPayload: { promptTemplate: "x", inputContract: contract } }))
       .toMatchObject({ promptTemplate: "x", inputContract: contract });
   });
+
+  test("defaultSettings 只透传合法子字段", () => {
+    const style: CreativeCatalogItem = { id: "cat_wb", kind: "workbench_tool", name: "工具", authorId: "official", authorName: "知影官方", commercial: true, tags: [], sortRank: 1, usageCount: 0, status: "active", favorited: false };
+    const payload = readWorkbenchToolPayload({
+      ...style,
+      promptPayload: {
+        promptTemplate: "x",
+        inputContract: contract,
+        defaultSettings: { ratio: "4:3", resolution: "2k", count: 3, bogus: "ignored" },
+      },
+    });
+    expect(payload?.defaultSettings).toEqual({ ratio: "4:3", resolution: "2k", count: 3 });
+    expect(readWorkbenchToolPayload({
+      ...style,
+      promptPayload: {
+        promptTemplate: "x",
+        inputContract: contract,
+        defaultSettings: { ratio: 42, resolution: "8k", count: 9 },
+      },
+    })?.defaultSettings).toBeUndefined();
+  });
 });
 
 test("countWorkbenchMedia 按 sourceNodeKind 计数，忽略文本引用", () => {

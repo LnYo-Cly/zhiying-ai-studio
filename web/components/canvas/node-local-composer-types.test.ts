@@ -154,7 +154,7 @@ test("Composer 打开按 content 回填图片参数（重开面板不再显示�
     ...nodeOf("image"),
     content: { kind: "image" as const, ratio: "4:3", resolution: "2k" as const, count: 4 as const, referenceStrength: 70 },
   };
-  expect(seedImageSettings(node)).toEqual({ ratio: "4:3", resolution: "2k", count: 4, referenceStrength: 70 });
+  expect(seedImageSettings(node)).toEqual({ ratio: "4:3", resolution: "2k", count: 4, referenceStrength: 70, ratioSource: "user" });
 });
 
 test("Composer 打开按 content 回填视频参数，非法清晰度回落默认", () => {
@@ -174,4 +174,35 @@ test("图片参数弹层选项按模型 parameterSchema.image 出，未声明回
   const agnes = { composerCapabilities: { parameterSchema: { image: { ratio: { enum: ["Auto", "21:9"] }, resolution: { enum: ["1k", "3k", "4k"] } } } } } as unknown as ModelCatalogItem;
   expect(imageOptions(agnes)).toEqual({ ratios: ["Auto", "21:9"], resolutions: ["1k", "4k"] });
   expect(imageOptions(undefined)).toEqual({ ratios: IMAGE_RATIOS, resolutions: IMAGE_RESOLUTIONS });
+});
+
+test("单批多张支持 count = 3：回填、落 content 与草稿参数一致", () => {
+  const imageNode = {
+    ...nodeOf("image"),
+    content: { kind: "image" as const, ratio: "4:3", resolution: "2k" as const, count: 3, referenceStrength: 70 },
+  };
+  expect(seedImageSettings(imageNode)).toMatchObject({ count: 3 });
+  const videoNode = {
+    ...nodeOf("video"),
+    content: { kind: "video" as const, settings: { ratio: "4:3", quality: "720p" as const, durationSeconds: 9, generateAudio: false, count: 3 } },
+  };
+  expect(seedVideoSettings(videoNode)).toMatchObject({ count: 3 });
+
+  const content = mergeComposerSettingsIntoContent(undefined, "image", {
+    imageSettings: { ratio: "4:3", resolution: "2k", count: 3, ratioSource: "user" },
+  });
+  expect(content).toMatchObject({ kind: "image", ratio: "4:3", resolution: "2k", count: 3, ratioSource: "user" });
+
+  const draft = buildComposerDraft(draftArgs({
+    imageSettings: { ratio: "4:3", resolution: "2k", count: 3, ratioSource: "user" },
+  }));
+  expect(draft.parameters.image).toMatchObject({ ratio: "4:3", resolution: "2k", count: 3 });
+  expect((draft.parameters.image as Record<string, unknown>).ratioSource).toBeUndefined();
+});
+
+test("旧节点已有显式比例且无 ratioSource 时按用户锁定处理；Auto 保持自动跟随", () => {
+  const manual = { ...nodeOf("image"), content: { kind: "image" as const, ratio: "9:16", count: 1 as const } };
+  expect(seedImageSettings(manual).ratioSource).toBe("user");
+  const auto = { ...nodeOf("image"), content: { kind: "image" as const, ratio: "Auto", count: 1 as const } };
+  expect(seedImageSettings(auto).ratioSource).toBeUndefined();
 });

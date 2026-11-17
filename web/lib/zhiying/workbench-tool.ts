@@ -16,10 +16,17 @@ export type WorkbenchInputContract = {
   slots: WorkbenchInputSlot[];
 };
 
+export type WorkbenchToolSettings = {
+  ratio?: string;
+  resolution?: "1k" | "2k" | "4k";
+  count?: 1 | 2 | 3 | 4;
+};
+
 export type WorkbenchToolPayload = {
   promptTemplate: string;
   inputContract: WorkbenchInputContract;
   resultExample?: { description?: string };
+  defaultSettings?: WorkbenchToolSettings;
 };
 
 export type WorkbenchMediaCounts = Record<WorkbenchMediaType, number>;
@@ -27,10 +34,22 @@ export type WorkbenchMediaCounts = Record<WorkbenchMediaType, number>;
 /** 目录项 → 工具契约；非 workbench_tool 或形状缺失时返回 null（不阻断旧三种 kind）。 */
 export function readWorkbenchToolPayload(item: CreativeCatalogItem | null | undefined): WorkbenchToolPayload | null {
   if (!item || item.kind !== "workbench_tool") return null;
-  const payload = item.promptPayload as unknown as WorkbenchToolPayload | undefined;
+  const payload = item.promptPayload as unknown as (WorkbenchToolPayload & { defaultSettings?: unknown }) | undefined;
   if (!payload || typeof payload.promptTemplate !== "string") return null;
   if (!payload.inputContract || !Array.isArray(payload.inputContract.slots)) return null;
-  return payload;
+  const { defaultSettings: rawSettings, ...rest } = payload;
+  const defaultSettings = readDefaultSettings(rawSettings);
+  return defaultSettings ? { ...rest, defaultSettings } : rest;
+}
+
+function readDefaultSettings(value: unknown): WorkbenchToolSettings | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const row = value as Record<string, unknown>;
+  const settings: WorkbenchToolSettings = {};
+  if (typeof row.ratio === "string" && row.ratio.trim()) settings.ratio = row.ratio;
+  if (row.resolution === "1k" || row.resolution === "2k" || row.resolution === "4k") settings.resolution = row.resolution;
+  if (row.count === 1 || row.count === 2 || row.count === 3 || row.count === 4) settings.count = row.count;
+  return Object.keys(settings).length ? settings : undefined;
 }
 
 /** 当前 Composer 参考素材按源节点类型计数（槽位只声明媒体类型，不做逐槽绑定）。 */
