@@ -15,6 +15,9 @@ public interface GenerationBatchRepository {
 
     GenerationBatchEntity findById(String batchId);
 
+    /** 会话刷新恢复：该 owner 在该会话最新的一批；没有则 null。 */
+    GenerationBatchEntity findLatestBySession(String sessionId, String ownerUserId);
+
     /** {@code select ... for update}: the batch rollup happens once under this row lock. */
     GenerationBatchEntity lockById(String batchId);
 

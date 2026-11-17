@@ -3,7 +3,7 @@ import type { AgentMessage, AgentOperationPreview } from "@/lib/zhiying/agent-op
 import type { AgentSendAttachment } from "@/lib/zhiying/studio-agent/types";
 import type { AgentPendingAsync, AskUserAnswerInput, AskUserPending } from "@/lib/zhiying/studio-agent/client";
 import type { RunStreamState, AgentBatchHint } from "@/lib/zhiying/studio-agent/run-stream-reducer";
-import type { AgentPermissionMode, BatchApprovalDecisionBody, ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
+import type { AgentPermissionMode, BatchApprovalDecisionBody, GenerationBatchItemView, ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
 
 /** @ 面板候选：source 为分组键（node/asset/param/output…），description/previewUrl 缺席即不渲染。 */
 export type AgentMentionItem = {
@@ -112,6 +112,12 @@ export type AgentPanelProps = {
   onRestoreMessage?: (message: AgentMessage) => void;
   /** 取消进行中的 run（SSE 收线 + 后端 soft-cancel）。 */
   onCancelRun?: () => void;
+  /** 「在画布定位」：工具卡与批看板共用宿主定位（切回工作流视图 + 平移选中）。 */
+  onLocateNode?: (nodeId: string) => void;
+  /** 当前画布节点 id：工具结果里的节点已被删掉时不渲染定位按钮。 */
+  canvasNodeIds?: ReadonlySet<string>;
+  /** 批项 → 结果所在画布节点（宿主解析，看板不认识画布）。 */
+  resolveItemNodeId?: (item: GenerationBatchItemView) => string | null;
   /** 画布节点 Composer 提交后注入 Agent 的一次性草稿和结构化上下文。 */
   prefill?: AgentPanelPrefill | null;
   /** 画布项目 id：输入框贴图走项目资产上传后入草稿附件；缺省/本地画布不启用贴图。 */

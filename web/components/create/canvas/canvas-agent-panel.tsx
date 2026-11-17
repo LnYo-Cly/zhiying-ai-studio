@@ -4,7 +4,7 @@ import { AgentPanel, type AgentMentionItem } from "@/components/agent/agent-pane
 import type { AgentMessage, AgentOperationPreview } from "@/lib/zhiying/agent-operation-model";
 import type { AgentPendingAsync, AskUserAnswerInput, AskUserPending } from "@/lib/zhiying/studio-agent/client";
 import type { AgentLiveRun, AgentPanelPrefill, AgentQueuedMessage, AgentSessionItem } from "@/components/agent/agent-panel-types";
-import type { AgentPermissionMode, AgentSendAttachment, BatchApprovalDecisionBody, ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
+import type { AgentPermissionMode, AgentSendAttachment, BatchApprovalDecisionBody, GenerationBatchItemView, ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
 import type { AgentBatchHint } from "@/lib/zhiying/studio-agent/run-stream-reducer";
 import type { EpisodePlanStep } from "@/lib/zhiying/opening-plan-prompt";
 import { EpisodePlanStrip } from "./episode-plan-strip";
@@ -69,13 +69,17 @@ type CanvasAgentPanelProps = {
   queuePaused?: boolean;
   removeQueuedMessage?: (id: string) => void;
   resumeQueue?: () => void;
+  /** 「在画布定位」：切回工作流视图 + 平移选中（批看板与工具卡共用）。 */
+  onLocateNode?: (nodeId: string) => void;
+  canvasNodeIds?: ReadonlySet<string>;
+  resolveItemNodeId?: (item: GenerationBatchItemView) => string | null;
 };
 
 export function CanvasAgentPanel({
   pendingAskUser, pendingAsync, agentBusy, liveRun, handleAskUserAnswer, agentMessages, agentPreview, agentSnapshots,
   agentTargetTitle, agentFocusToken, agentPrefill, agentMentionItems, agentPresetMentions, attachableNode, selectedSessionId, sessionTitle, onClose, onExitFollow, handleAgentSubmit, handleUseSkill, handleSelectSkill, handleRemoveSkill, sessionSkills, handleRetryLast, handleCancelRun, applyAgentPreview, rejectAgentPreview, submitBatchApproval, batchHint,
   newAgentSession, undoAgentOperation, restoreAgentMessage, agentSessions,
-  handleSelectSession, handleArchiveSession, handleRestoreSession, handleRenameSession, modelCatalog, currentModel, handleSwitchModel, approveOpsForSession, permissionMode, setPermissionMode, disableAutoApprove, projectId, episodePlan, queuedMessages, queuePaused, removeQueuedMessage, resumeQueue,
+  handleSelectSession, handleArchiveSession, handleRestoreSession, handleRenameSession, modelCatalog, currentModel, handleSwitchModel, approveOpsForSession, permissionMode, setPermissionMode, disableAutoApprove, projectId, episodePlan, queuedMessages, queuePaused, removeQueuedMessage, resumeQueue, onLocateNode, canvasNodeIds, resolveItemNodeId,
 }: CanvasAgentPanelProps) {
   return (
     <div className="flex size-full min-h-0 flex-col">
@@ -92,6 +96,7 @@ export function CanvasAgentPanel({
         onArchiveSession={handleArchiveSession} onRestoreSession={handleRestoreSession}
         models={modelCatalog} currentModel={currentModel} onSwitchModel={handleSwitchModel} onRetryLast={handleRetryLast} onCancelRun={handleCancelRun} projectId={projectId}
         queuedMessages={queuedMessages} queuePaused={queuePaused} onRemoveQueued={removeQueuedMessage} onResumeQueue={resumeQueue}
+        onLocateNode={onLocateNode} canvasNodeIds={canvasNodeIds} resolveItemNodeId={resolveItemNodeId}
         planStrip={episodePlan ? <EpisodePlanStrip steps={episodePlan} /> : null}
       /></div>
     </div>

@@ -21,7 +21,7 @@ export type { AgentMentionItem } from "./agent-panel-types";
 export function AgentPanel({
   messages, liveRun, preview, pendingAskUser, pendingAsync, onAskUserAnswer, busy, canUndo, onSubmit, onUseSkill, sessionSkills, onRemoveSkill, attachableNode, selectedSessionId, sessionTitle, onRenameSession, onClose, onApply, onCancel, onApproveSession, permissionMode, onDisableAutoApprove, onNewSession, onUndo, contextTitle, focusToken, mentionItems = [], presetMentions, onInputEscape, sessions, onSelectSession, onArchiveSession, onRestoreSession, models = [], currentModel, onSwitchModel, onRetryLast, onCancelRun, onRestoreMessage, prefill, projectId,
   onSelectSkill, onPermissionModeChange, planStrip, queuedMessages = [], onRemoveQueued, queuePaused = false, onResumeQueue,
-  onSubmitBatch, batchHint,
+  onSubmitBatch, batchHint, canvasNodeIds, onLocateNode, resolveItemNodeId,
 }: AgentPanelProps) {
   // 宿主提供排队能力时，运行中仍可提交（问卷待答除外：答卷本身就是下一步输入）。
   const queueable = Boolean(onRemoveQueued) && !pendingAskUser;
@@ -159,7 +159,7 @@ export function AgentPanel({
     {tab === "history" ? (
       <div className="min-h-0 flex-1 overflow-y-auto"><AgentSessionList sessions={sessions ?? []} selectedSessionId={selectedSessionId} onSelectSession={selectSession} onArchiveSession={onArchiveSession} onRestoreSession={onRestoreSession} /></div>
     ) : (
-      <AgentChatBody messages={messages} liveRun={liveRun} preview={preview} pendingAskUser={pendingAskUser} pendingAsync={pendingAsync} onAskUserAnswer={onAskUserAnswer} onSubmit={onSubmit} onUseSkill={onUseSkill} onApply={onApply} onCancel={onCancel} onApproveSession={onApproveSession} onRetryLast={onRetryLast} onCancelRun={onCancelRun} onRestoreMessage={onRestoreMessage} sessionId={selectedSessionId} onSubmitBatch={onSubmitBatch} />
+      <AgentChatBody messages={messages} liveRun={liveRun} preview={preview} pendingAskUser={pendingAskUser} pendingAsync={pendingAsync} onAskUserAnswer={onAskUserAnswer} onSubmit={onSubmit} onUseSkill={onUseSkill} onApply={onApply} onCancel={onCancel} onApproveSession={onApproveSession} onRetryLast={onRetryLast} onCancelRun={onCancelRun} onRestoreMessage={onRestoreMessage} sessionId={selectedSessionId} onSubmitBatch={onSubmitBatch} canvasNodeIds={canvasNodeIds} onLocateNode={onLocateNode} />
     )}
     {planStrip}
     {onRemoveQueued ? <AgentQueuedMessages items={queuedMessages} paused={queuePaused} onRemove={onRemoveQueued} onResume={onResumeQueue} /> : null}
@@ -169,6 +169,8 @@ export function AgentPanel({
         error={batch.error}
         onCancel={() => void batch.cancel()}
         onRetry={(index) => void batch.retry(index)}
+        resolveItemNodeId={resolveItemNodeId}
+        onLocateNode={onLocateNode}
       />
     ) : null}
     <AgentPanelComposer
