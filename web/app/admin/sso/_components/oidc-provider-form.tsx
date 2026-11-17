@@ -71,52 +71,52 @@ export function OidcProviderForm({
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-2">
-            <FormField label="code">
+            <FormField label="标识（code）">
               <Input value={form.code} onChange={(event) => update("code", event.target.value)} placeholder="例如 corp-sso" required />
             </FormField>
             <FormField label="显示名称">
               <Input value={form.displayName} onChange={(event) => update("displayName", event.target.value)} placeholder="例如 企业 SSO" required />
             </FormField>
-            <FormField label="issuer">
+            <FormField label="Issuer">
               <Input value={form.issuer} onChange={(event) => update("issuer", event.target.value)} placeholder="https://idp.example.com" required />
             </FormField>
-            <FormField label="clientId">
+            <FormField label="Client ID">
               <Input value={form.clientId} onChange={(event) => update("clientId", event.target.value)} placeholder="zhiying-web" required />
             </FormField>
-            <FormField label="clientSecret">
+            <FormField label="Client Secret">
               <div className="flex items-center gap-2">
                 <Input
                   type="password"
                   value={form.clientSecret}
                   onChange={(event) => update("clientSecret", event.target.value)}
                   autoComplete="new-password"
-                  placeholder={provider?.clientSecretConfigured ? "已配置，留空保持不变" : "留空表示不修改"}
+                  placeholder={provider?.clientSecretConfigured ? "已配置，留空保持不变" : "公共客户端可留空"}
                 />
                 {provider?.clientSecretConfigured ? <Badge variant="outline">已配置</Badge> : null}
               </div>
             </FormField>
-            <FormField label="scopes">
+            <FormField label="Scopes">
               <Input value={form.scopes} onChange={(event) => update("scopes", event.target.value)} placeholder="openid email profile" />
             </FormField>
-            <FormField label="signingAlgs">
+            <FormField label="签名算法">
               <Input value={form.signingAlgs} onChange={(event) => update("signingAlgs", event.target.value)} placeholder="RS256" />
             </FormField>
-            <FormField label="allowedEmailDomains">
+            <FormField label="允许登录的邮箱域">
               <Input value={form.allowedEmailDomains} onChange={(event) => update("allowedEmailDomains", event.target.value)} placeholder="example.com,corp.example.com" />
             </FormField>
-            <FormField label="enforceForDomains">
+            <FormField label="强制 SSO 的邮箱域">
               <Input value={form.enforceForDomains} onChange={(event) => update("enforceForDomains", event.target.value)} placeholder="example.com" />
             </FormField>
-            <FormField label="emailLinkMode">
+            <FormField label="邮箱合并模式">
               <Select value={form.emailLinkMode} onValueChange={(value) => update("emailLinkMode", value as OidcProviderUpsertBody["emailLinkMode"])}>
-                <SelectTrigger aria-label="emailLinkMode" className="h-8 w-full text-xs"><SelectValue /></SelectTrigger>
+                <SelectTrigger aria-label="邮箱合并模式" className="h-8 w-full text-xs"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="manual">仅手动绑定</SelectItem>
                   <SelectItem value="auto">按邮箱自动合并</SelectItem>
                 </SelectContent>
               </Select>
             </FormField>
-            <FormField label="defaultRole">
+            <FormField label="默认角色">
               <Select value={form.defaultRole} onValueChange={(value) => update("defaultRole", value as OidcProviderUpsertBody["defaultRole"])}>
                 <SelectTrigger aria-label="默认角色" className="h-8 w-full text-xs"><SelectValue /></SelectTrigger>
                 <SelectContent>
@@ -131,7 +131,7 @@ export function OidcProviderForm({
             <CheckRow
               checked={form.autoProvision}
               onChange={(checked) => update("autoProvision", checked)}
-              label="自动创建账号（autoProvision）"
+              label="自动创建账号"
               description="打开后，首次通过该提供方登录且邮箱满足校验条件时，会自动创建知影账号；请确认该提供方允许自动建号。"
             />
             <CheckRow
@@ -147,10 +147,10 @@ export function OidcProviderForm({
               description="启用后会出现在登录页和门户的 SSO 入口。"
             />
             <p className="text-[11px] leading-5 text-muted-foreground">
-              emailLinkMode 选「按邮箱自动合并」时，已存在同邮箱账号会被自动关联；只应在该提供方完全可信时打开，否则可能有账号被接管的风险。
+              邮箱合并模式选「按邮箱自动合并」时，已存在同邮箱账号会被自动关联；只应在该提供方完全可信时打开，否则可能有账号被接管的风险。
             </p>
             <p className="text-[11px] leading-5 text-muted-foreground">
-              enforceForDomains 填写后，这些邮箱域的用户只能通过该提供方登录；密码登录、注册和重置密码都会被拒绝。
+              「强制 SSO 的邮箱域」填写后，这些邮箱域的用户只能通过该提供方登录；密码登录、注册和重置密码都会被拒绝。
             </p>
           </div>
 
