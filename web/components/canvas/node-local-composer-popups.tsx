@@ -74,7 +74,7 @@ export function ImageSettingsPopup({ settings, onChange, advanced, onAdvancedCha
       </p>
       <div className="mb-3 flex flex-wrap gap-1.5">{options.ratios.map((ratio) => <RatioButton key={ratio} ratio={ratio} active={settings.ratio === ratio} disabled={ignoresSize} onClick={() => onChange({ ...settings, ratio })} />)}</div>
       <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-ink-floor">生成数量</p>
-      <div className="mb-3 flex gap-1.5">{([1, 2, 4] as const).map((count) => <button key={count} type="button" className={optionButtonClass(settings.count === count)} onClick={() => onChange({ ...settings, count })}>{count}张</button>)}</div>
+      <div className="mb-3 flex gap-1.5">{([1, 2, 3, 4] as const).map((count) => <button key={count} type="button" className={optionButtonClass(settings.count === count)} onClick={() => onChange({ ...settings, count })}>{count}张</button>)}</div>
       {/* 参考强度（图生图遵循度，即梦式 0~100）：默认不传（渠道默认），拖动即启用。 */}
       <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-ink-floor">参考强度（图生图）</p>
       <div className="mb-3 flex items-center gap-2">
@@ -110,7 +110,7 @@ export function VideoSettingsPopup({ settings, onChange, advanced, onAdvancedCha
       <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-ink-floor">生成音频</p>
       <div className="mb-3 flex gap-1.5"><button type="button" className={optionButtonClass(settings.generateAudio)} onClick={() => onChange({ ...settings, generateAudio: true })}>开启</button><button type="button" className={optionButtonClass(!settings.generateAudio)} onClick={() => onChange({ ...settings, generateAudio: false })}>关闭</button></div>
       <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-ink-floor">生成数量</p>
-      <div className="mb-3 flex gap-1.5">{([1, 2, 4] as const).map((count) => <button key={count} type="button" className={optionButtonClass(settings.count === count)} onClick={() => onChange({ ...settings, count })}>{count}个</button>)}</div>
+      <div className="mb-3 flex gap-1.5">{([1, 2, 3, 4] as const).map((count) => <button key={count} type="button" className={optionButtonClass(settings.count === count)} onClick={() => onChange({ ...settings, count })}>{count}个</button>)}</div>
       {advanced && onAdvancedChange ? <AdvancedSettingsBlock advanced={advanced} onChange={onAdvancedChange} /> : null}
     </div>
   );

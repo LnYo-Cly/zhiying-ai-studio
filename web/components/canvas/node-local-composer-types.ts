@@ -16,9 +16,11 @@ export type PromptTarget = "image" | "video" | "audio";
 export interface ImageSettings {
   ratio: string;
   resolution: "1k" | "2k" | "4k";
-  count: 1 | 2 | 4;
+  count: 1 | 2 | 3 | 4;
   /** 参考强度（图生图遵循度，即梦式 0~100）；undefined = 渠道默认（不透传）。后端归一为 strength 0~1。 */
   referenceStrength?: number;
+  /** 比例来源：用户手选锁定 / 跟随参考图 / 默认 Auto；旧节点缺省时由显式非 Auto 比例回推 user。 */
+  ratioSource?: "default" | "reference" | "user";
 }
 
 export interface VideoSettings {
@@ -26,7 +28,7 @@ export interface VideoSettings {
   quality: "480p" | "720p" | "1080p" | "4k";
   durationSeconds: number;
   generateAudio: boolean;
-  count: 1 | 2 | 4;
+  count: 1 | 2 | 3 | 4;
 }
 
 export const DEFAULT_IMAGE_SETTINGS: ImageSettings = { ratio: "Auto", resolution: "1k", count: 1 };
@@ -35,15 +37,31 @@ export const DEFAULT_IMAGE_SETTINGS: ImageSettings = { ratio: "Auto", resolution
  *  已提交过的节点以 content 上的生成参数为准（打组运行/重试都按 content 重建请求）。 */
 export function seedImageSettings(node: Pick<WorkflowNode, "config" | "content">): ImageSettings {
   const presetCount = Number(node.config?.imageCount);
-  const content = node.content?.kind === "image" ? node.content : undefined;
+  const content = node.content?.kind === "image" ? node.content as ImageContentWithRatioSource : undefined;
+  const ratioSource = content?.ratioSource === "user" || content?.ratioSource === "reference" || content?.ratioSource === "default"
+    ? content.ratioSource
+    : content?.ratio && content.ratio !== "Auto" ? "user" : undefined;
   return {
     ratio: content?.ratio ?? DEFAULT_IMAGE_SETTINGS.ratio,
     resolution: content?.resolution ?? DEFAULT_IMAGE_SETTINGS.resolution,
-    count: content?.count === 2 || content?.count === 4
-      ? content.count
-      : presetCount === 2 || presetCount === 4 ? presetCount : DEFAULT_IMAGE_SETTINGS.count,
+    count: validCount(content?.count) ? content.count : validCount(presetCount) ? presetCount : DEFAULT_IMAGE_SETTINGS.count,
     referenceStrength: content?.referenceStrength,
+    ratioSource,
   };
+}
+
+type ImageContentWithRatioSource = Extract<NodeContent, { kind: "image" }> & {
+  ratioSource?: ImageSettings["ratioSource"];
+};
+
+function validCount(value: unknown): value is ImageSettings["count"] {
+  return value === 1 || value === 2 || value === 3 || value === 4;
+}
+
+/** 面板/@ 参数改比例：点具体值即用户锁定，点 Auto 恢复自动跟随。 */
+export function applyImageRatioChoice(current: ImageSettings, next: ImageSettings): ImageSettings {
+  if (next.ratio === current.ratio) return next;
+  return { ...next, ratioSource: next.ratio === "Auto" ? "default" : "user" };
 }
 export const DEFAULT_VIDEO_SETTINGS: VideoSettings = { ratio: "16:9", quality: "720p", durationSeconds: 5, generateAudio: true, count: 1 };
 export const IMAGE_RATIOS = ["Auto", "16:9", "9:16", "1:1", "3:4", "4:3"] as const;
@@ -75,7 +93,7 @@ export function seedVideoSettings(node: Pick<WorkflowNode, "content">): VideoSet
     quality,
     durationSeconds: settings?.durationSeconds ?? DEFAULT_VIDEO_SETTINGS.durationSeconds,
     generateAudio: settings?.generateAudio ?? DEFAULT_VIDEO_SETTINGS.generateAudio,
-    count: settings?.count === 2 || settings?.count === 4 ? settings.count : DEFAULT_VIDEO_SETTINGS.count,
+    count: validCount(settings?.count) ? settings.count : DEFAULT_VIDEO_SETTINGS.count,
   };
 }
 export const GEN_TYPES: { value: VideoGenerationType; label: string }[] = [
@@ -108,8 +126,8 @@ export function mergeComposerSettingsIntoContent(
 ): NodeContent | undefined {
   if (nodeKind === "image" && patch.imageSettings) {
     const existing = content?.kind === "image" ? content : { kind: "image" as const };
-    const { ratio, resolution, count, referenceStrength } = patch.imageSettings;
-    return { ...existing, ratio, resolution, count, referenceStrength };
+    const { ratio, resolution, count, referenceStrength, ratioSource } = patch.imageSettings;
+    return { ...existing, ratio, resolution, count, referenceStrength, ratioSource } as NodeContent;
   }
   if (nodeKind === "video" && (patch.videoSettings || patch.genType)) {
     const existing = content?.kind === "video" ? content : { kind: "video" as const };
@@ -175,6 +193,7 @@ export function buildComposerDraft(args: {
   const isImage = modality === "image";
   const isVideo = modality === "video";
   const draftMode = args.draftMode === true && isVideo;
+  const { ratioSource: _ratioSource, ...imageParameters } = args.imageSettings;
   return {
     schemaVersion: "1",
     projectId: args.projectId ?? "local-canvas",
@@ -190,7 +209,7 @@ export function buildComposerDraft(args: {
       generationType: isVideo ? args.genType : undefined,
       image: isImage
         ? {
-            ...(args.modelIgnoresSize ? { count: args.imageSettings.count, referenceStrength: args.imageSettings.referenceStrength } : args.imageSettings),
+            ...(args.modelIgnoresSize ? { count: imageParameters.count, referenceStrength: imageParameters.referenceStrength } : imageParameters),
             // 图生图/编辑源图（edit 路径）：编辑意图优先，否则取引用图片资产
             sourceAssetIds: resolveEditSources(node, args.pickableNodes, args.references),
           }

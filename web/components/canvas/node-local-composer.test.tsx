@@ -6,7 +6,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, test, vi } from "vitest";
 
 import type { ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
-import { addWorkflowNode, createEmptyWorkflow } from "@/lib/zhiying/workflow-model";
+import { addWorkflowNode, createEmptyWorkflow, type WorkflowNode } from "@/lib/zhiying/workflow-model";
 import { NodeLocalComposer } from "./node-local-composer";
 import { ComposerRichInput } from "./composer-rich-input";
 import type { ComposerReferenceCard } from "./composer-reference-cards";
@@ -16,6 +16,21 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const MODELS: ModelCatalogItem[] = [
   { id: "minimax-m3", modality: "chat", providerId: "chatfire", protocol: "provider_native", displayName: "GVLM 3.1", supportsVision: true, supportsTools: true, enabled: true, creditCost: 6 },
 ];
+
+const IMAGE_MODELS = [{
+  id: "image-model", modality: "image", providerId: "provider", protocol: "provider_native",
+  displayName: "Image", supportsVision: true, supportsTools: false, enabled: true, creditCost: 1,
+  composerCapabilities: { parameterSchema: { image: { ratio: { enum: ["Auto", "16:9", "9:16", "1:1", "4:3", "3:4"] } } }, supportedOperations: [], supportedReferenceSlots: [] },
+}] as unknown as ModelCatalogItem[];
+
+const imageReference: ComposerReferenceCard = {
+  referenceId: "edge:edge_1", sourceNodeId: "node_source", sourceNodeKind: "image", edgeId: "edge_1",
+  slot: "reference", ordinal: 1, sourceTitle: "参考图", sourceKindLabel: "图片", tokenLabel: "图片1",
+};
+
+const sourceImageNode = {
+  id: "node_source", kind: "image" as const, title: "参考图", content: { kind: "image" as const, width: 1600, height: 900 },
+} as unknown as WorkflowNode;
 
 let container: HTMLDivElement | null = null;
 let root: Root | null = null;
@@ -178,7 +193,7 @@ test("参数面板改动经 onSettingsCommit 落节点 content（打组运行/�
   assert(ratioButton);
   act(() => ratioButton.click());
 
-  expect(onSettingsCommit).toHaveBeenCalledWith({ imageSettings: expect.objectContaining({ ratio: "4:3" }) });
+  expect(onSettingsCommit).toHaveBeenCalledWith({ imageSettings: expect.objectContaining({ ratio: "4:3", ratioSource: "user" }) });
 });
 
 test("图片面板顶部：动作按钮单行紧凑、预设摘要同行右对齐、@引用 token 单独一行", () => {
@@ -236,4 +251,74 @@ test("图片面板顶部：动作按钮单行紧凑、预设摘要同行右对�
   const markButton = actionRow.querySelector<HTMLButtonElement>('[aria-label="标记"]')!;
   act(() => markButton.click());
   expect(markButton.getAttribute("aria-pressed")).toBe("true");
+});
+
+function renderImageComposer(
+  node: ReturnType<typeof addWorkflowNode>["workflow"]["nodes"][number],
+  references: ComposerReferenceCard[],
+  onSettingsCommit = vi.fn(),
+) {
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+  const element = (nextReferences: ComposerReferenceCard[]) => (
+    <NodeLocalComposer
+      node={node}
+      references={nextReferences}
+      pickableNodes={[sourceImageNode]}
+      models={IMAGE_MODELS}
+      currentModel="image-model"
+      onClose={vi.fn()}
+      onOpenTextEditor={vi.fn()}
+      onPromptCommit={vi.fn()}
+      onSwitchModel={vi.fn()}
+      onSettingsCommit={onSettingsCommit}
+    />
+  );
+  act(() => { root?.render(element(references)); });
+  return { onSettingsCommit, element };
+}
+
+async function settle() {
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+}
+
+test("图片节点默认跟随上游参考图比例，面板摘要与请求一致", async () => {
+  const created = addWorkflowNode(createEmptyWorkflow(), "image", { x: 0, y: 0 });
+  const node = created.workflow.nodes.find((candidate) => candidate.id === created.nodeId)!;
+  const { onSettingsCommit } = renderImageComposer(node, [imageReference]);
+  await settle();
+  const trigger = container?.querySelector<HTMLButtonElement>('[aria-label="参数"]');
+  expect(trigger?.textContent).toContain("16:9");
+  expect(onSettingsCommit).toHaveBeenCalledWith({
+    imageSettings: expect.objectContaining({ ratio: "16:9", ratioSource: "reference" }),
+  });
+});
+
+test("用户手选比例不被参考图覆盖", async () => {
+  const created = addWorkflowNode(createEmptyWorkflow(), "image", { x: 0, y: 0 });
+  const node = {
+    ...created.workflow.nodes.find((candidate) => candidate.id === created.nodeId)!,
+    content: { kind: "image" as const, prompt: "雨夜", ratio: "9:16" },
+  };
+  renderImageComposer(node, [imageReference]);
+  await settle();
+  const trigger = container?.querySelector<HTMLButtonElement>('[aria-label="参数"]');
+  expect(trigger?.textContent).toContain("9:16");
+});
+
+test("移除参考图后 reference 来源回退 Auto", async () => {
+  const created = addWorkflowNode(createEmptyWorkflow(), "image", { x: 0, y: 0 });
+  const node = {
+    ...created.workflow.nodes.find((candidate) => candidate.id === created.nodeId)!,
+    content: { kind: "image" as const, prompt: "雨夜", ratio: "16:9", ratioSource: "reference" as const },
+  };
+  const { element } = renderImageComposer(node, [imageReference]);
+  await settle();
+  expect(container?.querySelector<HTMLButtonElement>('[aria-label="参数"]')?.textContent).toContain("16:9");
+  await act(async () => {
+    root?.render(element([]));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  });
+  expect(container?.querySelector<HTMLButtonElement>('[aria-label="参数"]')?.textContent).toContain("Auto");
 });

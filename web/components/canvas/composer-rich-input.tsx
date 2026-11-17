@@ -36,6 +36,8 @@ export function ComposerRichInput({
   mentionItems,
   autolinkItems,
   edgeTokens,
+  externalPrompt,
+  externalSyncVersion = 0,
   onPromptChange,
   onSubmit,
   onPickMention,
@@ -52,6 +54,10 @@ export function ComposerRichInput({
   autolinkItems?: AutolinkReference[];
   /** I 引用语法：在档入边的 @token 清单（缺则补插、删则标失效）。 */
   edgeTokens?: ComposerEdgeToken[];
+  /** 程序化写入口（工具/翻译/优化/@素材）同步的提示词；普通键入不传。 */
+  externalPrompt?: string;
+  /** 每次程序化写入递增；普通用户输入绝不递增。 */
+  externalSyncVersion?: number;
   onPromptChange: (text: string) => void;
   onSubmit: () => void;
   onPickMention?: (item: ComposerMentionItem) => void;
@@ -67,6 +73,7 @@ export function ComposerRichInput({
   autolinkRef.current = autolinkItems;
   const edgeTokensRef = useRef(edgeTokens ?? []);
   edgeTokensRef.current = edgeTokens ?? [];
+  const externalSyncVersionRef = useRef(externalSyncVersion);
   const onTokenClickRef = useRef(onTokenClick);
   onTokenClickRef.current = onTokenClick;
   // @ 选中回调存 ref：useEditor 只建一次编辑器，suggestion 的 command 闭包会冻结首帧回调
@@ -210,6 +217,19 @@ export function ComposerRichInput({
     if (!editor || !edgeTokens) return;
     syncComposerEdgeTokens(editor, edgeTokens);
   }, [edgeTokens, edgeTokensKey, editor]);
+
+  // 同节点程序化写入（工具/翻译/优化/@素材）只在显式版次递增时重播；
+  // 普通键入不递增，避免受控回灌重置光标与中文 IME 组词。
+  useEffect(() => {
+    if (externalSyncVersion === externalSyncVersionRef.current) return;
+    externalSyncVersionRef.current = externalSyncVersion;
+    if (!editor) return;
+    const target = externalPrompt ?? "";
+    if (editor.getText() !== target) {
+      editor.commands.setContent(buildComposerInitialHtml(target, edgeTokensRef.current), { emitUpdate: false });
+    }
+    if (edgeTokensRef.current.length) syncComposerEdgeTokens(editor, edgeTokensRef.current);
+  }, [editor, externalPrompt, externalSyncVersion]);
 
   const applyHint = () => {
     const ed = editorRef.current;
