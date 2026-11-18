@@ -18,7 +18,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -36,7 +35,6 @@ class StudioAgentTurnRunner {
     private static final String ASK_USER_TOOL = "ask_user";
 
     private final AgentSessionRepository sessions;
-    private final AgentMessageRepository messages;
     private final AgentRunRepository runs;
     private final AgentAskUserRepository asks;
     private final AgentDialTonePort dialTone;
@@ -46,6 +44,7 @@ class StudioAgentTurnRunner {
     private final AgentRunEventBus bus;
     private final AgentAttachmentContext attachments;
     private final AgentProjectMemoryExtractionPort projectMemory;
+    private final StudioAgentTurnMessages turnMessages;
 
     StudioAgentTurnRunner(AgentSessionRepository sessions, AgentMessageRepository messages,
                           AgentRunRepository runs, AgentAskUserRepository asks,
@@ -54,7 +53,6 @@ class StudioAgentTurnRunner {
                           AgentRunEventBus bus, AgentAttachmentContext attachments,
                           AgentProjectMemoryExtractionPort projectMemory) {
         this.sessions = sessions;
-        this.messages = messages;
         this.runs = runs;
         this.asks = asks;
         this.dialTone = dialTone;
@@ -64,6 +62,7 @@ class StudioAgentTurnRunner {
         this.bus = bus;
         this.attachments = attachments;
         this.projectMemory = projectMemory;
+        this.turnMessages = new StudioAgentTurnMessages(messages, payloads);
     }
 
     void run(AgentSessionEntity session, AgentRunEntity run, SendMessageRequestDTO request,
@@ -81,7 +80,7 @@ class StudioAgentTurnRunner {
                      int chatCost, List<String> runtimeSkillNames) {
         runInternal(session, run, null,
                 new ResumeTurn(grant, grant.delivery(), workspaceSnapshot,
-                        approvalFallbackText(grant)),
+                        StudioAgentTurnMessages.approvalFallbackText(grant)),
                 chatCost, runtimeSkillNames);
     }
 
@@ -143,7 +142,7 @@ class StudioAgentTurnRunner {
                        ResumeTurn resume, int chatCost, List<String> runtimeSkillNames) {
         String ai4jSessionId = ensureAi4jSessionId(session);
         AgentPartsCollector collector = new AgentPartsCollector();
-        List<Map<String, String>> history = buildFallbackHistory(session);
+        List<Map<String, String>> history = turnMessages.fallbackHistory(session);
         Map<String, Object> turnSnapshot = resume != null
                 ? resume.workspaceSnapshot() : request.workspaceSnapshot();
 
@@ -183,11 +182,12 @@ class StudioAgentTurnRunner {
                     : reactGateway.chat(chatRequest, listener));
             String text = payloads.normalizeAssistantText(agentResult.outputText());
             AgentTurnOutcome outcome = AgentTurnOutcome.of(agentResult.stopReason());
-            Map<String, Object> assistantContent = assistantContent(session, run, ai4jSessionId, agentResult, text, outcome);
+            Map<String, Object> assistantContent = turnMessages.assistantContent(
+                    session, run, ai4jSessionId, agentResult, text, outcome);
 
             List<Map<String, Object>> parts = collector.parts();
             // content.text is derived: prefer the folded text parts, fall back to the final output.
-            AgentMessageEntity assistant = insertMessage(session, "assistant", assistantContent,
+            AgentMessageEntity assistant = turnMessages.insert(session, "assistant", assistantContent,
                     parts.isEmpty() ? null : payloads.writeJson(parts),
                     toInt(agentResult.inputTokens()),
                     toInt(agentResult.outputTokens()),
@@ -213,7 +213,8 @@ class StudioAgentTurnRunner {
 
             AgentMemoryWriteback.dispatch(projectMemory, session, run, request, text, parts);
             bus.publish(run.getId(), "sources.message", Map.of("sources", List.of()));
-            bus.publish(run.getId(), "assistant.message", assistantMessageEvent(assistant, text, charged));
+            bus.publish(run.getId(), "assistant.message",
+                    StudioAgentTurnMessages.assistantMessageEvent(assistant, text, charged));
             bus.publish(run.getId(), "run.succeeded", Map.of());
         } catch (AgentRuntimePort.AgentAsyncOperationException asyncEx) {
             handleAsyncWait(session, run, asyncEx);
@@ -243,7 +244,8 @@ class StudioAgentTurnRunner {
         run.setFinishedAt(Instant.now());
         if (runs.finish(run) == 0) return;
 
-        bus.publish(run.getId(), "assistant.message", assistantMessageEvent(assistant, text, 0));
+        bus.publish(run.getId(), "assistant.message",
+                StudioAgentTurnMessages.assistantMessageEvent(assistant, text, 0));
         bus.publish(run.getId(), "run.failed", Map.of("code", outcome.errorCode(), "message", outcome.message()));
     }
 
@@ -326,13 +328,6 @@ class StudioAgentTurnRunner {
                 "waitId", approvalEx.getWaitId() == null ? "" : approvalEx.getWaitId()));
     }
 
-    /** What the model sees when a resumed turn crashes before the runtime could continue. */
-    private static String approvalFallbackText(AgentTurnContext.ApprovalGrant grant) {
-        return grant != null && grant.approved()
-                ? "用户批准了工具调用「" + grant.toolName() + "」，请继续。"
-                : "用户拒绝了工具调用「" + (grant == null ? "" : grant.toolName()) + "」。";
-    }
-
     private void handleAskUser(AgentSessionEntity session, AgentRunEntity run,
                                AgentRuntimePort.AgentUserInputRequiredException askEx) {
         Map<String, Object> askReq = new HashMap<>(askEx.getRequestEnvelope());
@@ -361,7 +356,7 @@ class StudioAgentTurnRunner {
         askMsg.put("tool", ASK_USER_TOOL);
         askMsg.put("callId", askEx.getCallId());
         askMsg.put("request", askReq);
-        insertMessage(session, "ask_user", askMsg, null, null, null, Instant.now());
+        turnMessages.insert(session, "ask_user", askMsg, null, null, null, Instant.now());
 
         run.setStatus("waiting_user");
         run.setResultJson(payloads.writeJson(Map.of(
@@ -389,7 +384,7 @@ class StudioAgentTurnRunner {
             assistantContent.put("modelId", llm.modelId());
             assistantContent.put("protocol", llm.protocol());
             assistantContent.put("reactError", payloads.safeMessage(reactError));
-            AgentMessageEntity assistant = insertMessage(session, "assistant", assistantContent,
+            AgentMessageEntity assistant = turnMessages.insert(session, "assistant", assistantContent,
                     null, llm.inputTokens(), llm.outputTokens(), Instant.now());
 
             if (isCancelled(run.getId())) return;
@@ -399,7 +394,8 @@ class StudioAgentTurnRunner {
             run.setFinishedAt(Instant.now());
             if (runs.finish(run) == 0) return;
 
-            bus.publish(run.getId(), "assistant.message", assistantMessageEvent(assistant, llm.text(), 0));
+            bus.publish(run.getId(), "assistant.message",
+                    StudioAgentTurnMessages.assistantMessageEvent(assistant, llm.text(), 0));
             bus.publish(run.getId(), "run.succeeded", Map.of());
         } catch (Exception dialToneError) {
             // 双路都失败也要留下完整堆栈——run.error_message 只存摘要，排查靠这里。
@@ -415,7 +411,7 @@ class StudioAgentTurnRunner {
         if (run.getSessionId() != null && !run.getSessionId().isBlank()) {
             AgentSessionEntity session = sessions.findById(run.getSessionId());
             if (session != null) {
-                insertMessage(session, "assistant", errContent, null, null, null, Instant.now());
+                turnMessages.insert(session, "assistant", errContent, null, null, null, Instant.now());
             }
         }
         run.setStatus("failed");
@@ -432,25 +428,6 @@ class StudioAgentTurnRunner {
         return current != null && "cancelled".equals(current.getStatus());
     }
 
-    private Map<String, Object> assistantContent(AgentSessionEntity session, AgentRunEntity run,
-                                                 String ai4jSessionId, AgentRuntimePort.AgentResult agentResult,
-                                                 String text, AgentTurnOutcome outcome) {
-        Map<String, Object> assistantContent = new HashMap<>();
-        assistantContent.put("text", text);
-        assistantContent.put("live", true);
-        assistantContent.put("runtime", "react");
-        assistantContent.put("providerId", session.getProviderId());
-        assistantContent.put("modelId", session.getModelId());
-        assistantContent.put("protocol", session.getProtocol());
-        assistantContent.put("ai4jSessionId", ai4jSessionId);
-        // 用量接口/每回合积分徽标靠 runId 把消息对回 billing_credit_ledger。
-        assistantContent.put("runId", run.getId());
-        assistantContent.put("steps", agentResult.steps());
-        // 截断提示跟着消息落盘：刷新/切会话后仍能看到「为什么半句话就停了」。
-        if (outcome.truncated()) assistantContent.put("warning", outcome.message());
-        return assistantContent;
-    }
-
     private String ensureAi4jSessionId(AgentSessionEntity session) {
         if (session.getAi4jSessionId() != null && !session.getAi4jSessionId().isBlank()) {
             return session.getAi4jSessionId();
@@ -461,67 +438,8 @@ class StudioAgentTurnRunner {
         return ai4jSessionId;
     }
 
-    private List<Map<String, String>> buildFallbackHistory(AgentSessionEntity session) {
-        List<Map<String, String>> history = new ArrayList<>();
-        for (AgentMessageEntity prior : messages.listBySession(session.getId(), session.getUserId())) {
-            Map<String, Object> content = payloads.readJson(prior.getContentJson());
-            Object text = content.get("text");
-            if (text == null) continue;
-            if ("ask_user".equals(prior.getRole()) || "tool".equals(prior.getRole())
-                    || "system".equals(prior.getRole())) {
-                continue;
-            }
-            String role = "assistant".equals(prior.getRole()) ? "assistant" : "user";
-            history.add(Map.of("role", role, "content", String.valueOf(text)));
-        }
-        return history;
-    }
-
-    private AgentMessageEntity insertMessage(AgentSessionEntity session, String role,
-                                             Map<String, Object> content, String partsJson,
-                                             Integer tokenIn, Integer tokenOut, Instant createdAt) {
-        return insertMessage(session, role, content, partsJson, tokenIn, tokenOut, null, null, null, createdAt);
-    }
-
-    private AgentMessageEntity insertMessage(AgentSessionEntity session, String role,
-                                             Map<String, Object> content, String partsJson,
-                                             Integer tokenIn, Integer tokenOut,
-                                             Integer cacheRead, Integer cacheCreation, Integer reasoning,
-                                             Instant createdAt) {
-        AgentMessageEntity entity = new AgentMessageEntity();
-        entity.setId(payloads.id("msg"));
-        entity.setSessionId(session.getId());
-        entity.setUserId(session.getUserId());
-        entity.setRole(role);
-        entity.setContentJson(payloads.writeJson(content));
-        entity.setPartsJson(partsJson);
-        entity.setTokenInput(tokenIn);
-        entity.setTokenOutput(tokenOut);
-        entity.setCacheReadTokens(cacheRead);
-        entity.setCacheCreationTokens(cacheCreation);
-        entity.setReasoningTokens(reasoning);
-        entity.setCreatedAt(createdAt);
-        messages.insert(entity);
-        return entity;
-    }
-
     private static Integer toInt(Long value) {
         return value == null ? null : Math.toIntExact(value);
-    }
-
-    /** SSE assistant.message 携带落库后的同一组用量；null 表示渠道未上报。 */
-    private static Map<String, Object> assistantMessageEvent(AgentMessageEntity message, String text,
-                                                              long creditsCharged) {
-        Map<String, Object> event = new HashMap<>();
-        event.put("messageId", message.getId());
-        event.put("text", text);
-        event.put("tokenInput", message.getTokenInput());
-        event.put("tokenOutput", message.getTokenOutput());
-        event.put("cacheReadTokens", message.getCacheReadTokens());
-        event.put("cacheCreationTokens", message.getCacheCreationTokens());
-        event.put("reasoningTokens", message.getReasoningTokens());
-        event.put("creditsCharged", creditsCharged);
-        return event;
     }
 
     private void touchSession(AgentSessionEntity session) {

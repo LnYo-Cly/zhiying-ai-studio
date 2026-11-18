@@ -48,6 +48,8 @@ public class SaTokenSecurityConfig implements WebMvcConfigurer {
                         // HMAC 签名验证（owner 绑定 + 过期），签名即授权，与 portal 同一安全模型
                         "/api/v1/projects/*/assets/*/files/*/content",
                         "/api/v1/billing/payment/callback/**",
+                        // 匿名 PV 上报：零个人数据，且在 RequestLogAspect 短路，不写请求日志
+                        "/api/v1/public/telemetry/page-view",
                         "/actuator/health",
                         "/actuator/health/**",
                         "/error"
