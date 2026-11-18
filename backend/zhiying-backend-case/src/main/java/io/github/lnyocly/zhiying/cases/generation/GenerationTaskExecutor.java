@@ -228,9 +228,17 @@ public class GenerationTaskExecutor {
         return saved;
     }
 
+    /**
+     * 执行超时判定（B2）：纯排队积压（QUEUED 且尚未首次提交）绝不计超时；其余非终态以
+     * {@code updatedAt} 为锚（QUEUED→SUBMITTED→RUNNING 推进才更新 updatedAt，无状态变化的
+     * poll 不写库），把排队等待排除在真实执行窗口之外。
+     */
     private boolean expired(GenerationTask task, int maxAgeMinutes) {
-        return task.createdAt() != null
-                && Duration.between(task.createdAt(), Instant.now()).toMinutes() >= maxAgeMinutes;
+        if (task.status() == GenerationTaskStatus.QUEUED && task.attemptCount() == 0) {
+            return false;
+        }
+        Instant anchor = task.updatedAt() != null ? task.updatedAt() : task.createdAt();
+        return anchor != null && Duration.between(anchor, Instant.now()).toMinutes() >= maxAgeMinutes;
     }
 
     private void fail(GenerationTask task, String code, String message) {

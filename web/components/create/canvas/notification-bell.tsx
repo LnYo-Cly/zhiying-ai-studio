@@ -1,38 +1,39 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Bell, CheckCheck } from "lucide-react";
+import { Bell, CheckCheck, Volume2, VolumeX } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { listNotifications, markAllNotificationsRead, markNotificationRead, type AppNotification } from "@/lib/zhiying/notifications-api";
+import { markAllNotificationsRead, markNotificationRead } from "@/lib/zhiying/notifications-api";
+import { COMPLETION_SOUND_PREF_KEY, useNotificationAlerts } from "../hooks/use-notification-alerts";
 
-/** 通知铃铛（P2）：未读数徽标 + 最近 30 条；点击条目即已读，全部已读一键。 */
+/** 通知铃铛（P2/E2）：未读数徽标 + 最近 30 条；新未读弹提醒，点击条目即已读，全部已读一键。 */
 export function NotificationBell() {
-  const [items, setItems] = useState<AppNotification[] | null>(null);
+  const { items, reload } = useNotificationAlerts();
   const [open, setOpen] = useState(false);
+  const [completionSoundOn, setCompletionSoundOn] = useState(
+    () => typeof window !== "undefined" && window.localStorage.getItem(COMPLETION_SOUND_PREF_KEY) === "1",
+  );
 
-  const reload = () => {
-    listNotifications().then(setItems).catch(() => setItems(null));
-  };
-  useEffect(() => {
-    reload();
-    const timer = window.setInterval(reload, 60_000);
-    return () => window.clearInterval(timer);
-  }, []);
   useEffect(() => {
     if (!open) return;
     reload();
-  }, [open]);
+  }, [open, reload]);
 
   const unread = items?.filter((item) => !item.read).length ?? 0;
 
   const readOne = async (id: string) => {
-    setItems((current) => current?.map((item) => item.id === id ? { ...item, read: true } : item) ?? current);
     await markNotificationRead(id).catch(() => undefined);
+    reload();
   };
   const readAll = async () => {
-    setItems((current) => current?.map((item) => ({ ...item, read: true })) ?? current);
     await markAllNotificationsRead().catch(() => undefined);
+    reload();
+  };
+  const toggleCompletionSound = () => {
+    const next = !completionSoundOn;
+    setCompletionSoundOn(next);
+    window.localStorage.setItem(COMPLETION_SOUND_PREF_KEY, next ? "1" : "0");
   };
 
   return (
@@ -55,13 +56,26 @@ export function NotificationBell() {
         ) : null}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-72">
-        <div className="flex items-center justify-between px-3 py-2">
+        <div className="flex items-center justify-between gap-2 px-3 py-2">
           <span className="text-xs font-bold text-ink">通知</span>
-          {unread > 0 ? (
-            <Button type="button" size="sm" variant="ghost" className="h-6 gap-1 px-1.5 text-[10px]" onClick={() => void readAll()}>
-              <CheckCheck className="size-3" /> 全部已读
-            </Button>
-          ) : null}
+          <div className="flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              data-notification-sound-toggle
+              aria-pressed={completionSoundOn}
+              title="完成提示音"
+              onClick={toggleCompletionSound}
+              className={`flex h-6 items-center gap-1 rounded-md px-1.5 text-[10px] transition-colors ${completionSoundOn ? "bg-surface-hover text-ink" : "text-ink-floor hover:bg-surface-hover hover:text-ink-muted"}`}
+            >
+              {completionSoundOn ? <Volume2 className="size-3" /> : <VolumeX className="size-3" />}
+              完成提示音
+            </button>
+            {unread > 0 ? (
+              <Button type="button" size="sm" variant="ghost" className="h-6 gap-1 px-1.5 text-[10px]" onClick={() => void readAll()}>
+                <CheckCheck className="size-3" /> 全部已读
+              </Button>
+            ) : null}
+          </div>
         </div>
         <DropdownMenuSeparator className="my-0" />
         {items === null ? (

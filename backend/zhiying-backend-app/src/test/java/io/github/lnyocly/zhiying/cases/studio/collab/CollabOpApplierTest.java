@@ -58,6 +58,33 @@ class CollabOpApplierTest {
     }
 
     @Test
+    void nodeCreateReplayIsIdempotentForIdenticalPayload() throws Exception {
+        ObjectNode document = documentWithScriptNode();
+        String create = "{\"op\":\"node-create\",\"node\":{\"id\":\"n_replay\",\"kind\":\"text\",\"title\":\"新节点\","
+                + "\"updatedAt\":\"2026-07-01T10:00:00Z\"}}";
+        CollabOpApplier.apply(document, op(create), 0);
+        int nodes = document.path("workflow").path("nodes").size();
+
+        // 重放同一节点：时间戳抖动不算内容差异，校验放行、应用跳过不重复插入
+        String replay = "{\"op\":\"node-create\",\"node\":{\"id\":\"n_replay\",\"kind\":\"text\",\"title\":\"新节点\","
+                + "\"updatedAt\":\"2026-07-01T10:05:00Z\"}}";
+        CollabOpApplier.validate(document, op(replay), 1);
+        CollabOpApplier.apply(document, op(replay), 1);
+
+        assertEquals(nodes, document.path("workflow").path("nodes").size());
+        assertEquals(1, document.path("workflow").path("nodes").findValues("id").stream()
+                .filter(id -> "n_replay".equals(id.asText())).count());
+
+        // 内容不同仍拒绝，提示改用 prop-patch
+        CollabOpRejectedException rejected = assertThrows(CollabOpRejectedException.class, () ->
+                CollabOpApplier.apply(document,
+                        op("{\"op\":\"node-create\",\"node\":{\"id\":\"n_replay\",\"kind\":\"text\",\"title\":\"改了\"}}"), 2));
+        assertTrue(rejected.getMessage().contains("prop-patch"));
+        assertThrows(CollabOpRejectedException.class, () -> CollabOpApplier.validate(document,
+                op("{\"op\":\"node-create\",\"node\":{\"id\":\"n_replay\",\"kind\":\"text\",\"title\":\"改了\"}}"), 3));
+    }
+
+    @Test
     void nodeDeleteCascadesReferencingEdges() throws Exception {
         ObjectNode document = documentWithScriptNode();
         CollabOpApplier.apply(document, op("{\"op\":\"node-delete\",\"nodeId\":\"n_char\"}"), 0);

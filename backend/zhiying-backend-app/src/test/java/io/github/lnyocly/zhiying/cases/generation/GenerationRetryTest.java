@@ -17,6 +17,7 @@ import io.github.lnyocly.zhiying.domain.library.adapter.port.StorageService;
 import io.github.lnyocly.zhiying.infrastructure.generation.adapter.repository.InMemoryGenerationTaskRepository;
 import org.junit.jupiter.api.Test;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -110,6 +111,42 @@ class GenerationRetryTest {
         assertEquals(GenerationTaskStatus.FAILED, unchanged.status());
         assertEquals("generation_retry_exhausted", unchanged.error().code());
         assertEquals(3, unchanged.attemptCount());
+    }
+
+    /** B2：纯排队积压（QUEUED 且尚未首次提交）永远不判执行超时，照常提交。 */
+    @Test
+    void queuedBacklogIsNotExecutionTimeout() throws Exception {
+        GenerationTaskExecutor executor = executor(5, 3_600_000, 3_600_000);
+        Instant created = Instant.now().minus(Duration.ofMinutes(45));
+        GenerationTask queued = new GenerationTask("gen_queued_backlog", "project_demo", "shot_queue",
+                "agnes-video-2.5-flash", 1, "idem-queued", "fingerprint", null, "{}", "user-1",
+                GenerationTaskStatus.QUEUED, null, List.of(), null,
+                created, created, null, 0, null);
+        tasks.save(queued);
+
+        GenerationTask advanced = executor.advance(queued, 30);
+
+        assertEquals(GenerationTaskStatus.SUBMITTED, advanced.status());
+        assertNull(advanced.error(), "queued backlog must not become generation_timeout");
+        assertEquals(1, adapter.submitCalls.get());
+    }
+
+    /** B2：执行窗口从最近一次状态推进（updatedAt）算起，RUNNING 超窗仍判 generation_timeout。 */
+    @Test
+    void runningTaskPastExecutionWindowStillTimesOut() throws Exception {
+        GenerationTaskExecutor executor = executor(5, 3_600_000, 3_600_000);
+        Instant created = Instant.now().minus(Duration.ofMinutes(60));
+        GenerationTask running = new GenerationTask("gen_running_stale", "project_demo", "shot_running",
+                "agnes-video-2.5-flash", 1, "idem-running", "fingerprint", null, "{}", "user-1",
+                GenerationTaskStatus.RUNNING, "prov-1", List.of(), null,
+                created, Instant.now().minus(Duration.ofMinutes(31)), null, 1, null);
+        tasks.save(running);
+
+        GenerationTask failed = executor.advance(running, 30);
+
+        assertEquals(GenerationTaskStatus.FAILED, failed.status());
+        assertNotNull(failed.error());
+        assertEquals("generation_timeout", failed.error().code());
     }
 
     /** 不可重试的 4xx(请求被拒)立即终态,不占重试预算。 */
