@@ -44,6 +44,7 @@ export function CanvasNodeHeadBar({ node, flipped, editing, onKeep, onLeave }: {
         <TextNodeContentToolbar
           nodeId={node.id}
           fontSize={readTextFontSize(node)}
+          locked={node.locked === true}
           onDownload={() => emitNodeHeadbarAction(node.id, "text-download")}
           onExpand={() => emitNodeHeadbarAction(node.id, "text-expand")}
         />

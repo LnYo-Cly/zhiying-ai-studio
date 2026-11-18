@@ -83,7 +83,7 @@ export function dispatchNodeDataPatch(nodeId: WorkflowNodeId, data: Record<strin
 /** 把 data 补丁并入目标节点 content.data，保留既有字段（含 document/body/folder）。 */
 export function applyNodeDataPatch(workflow: WorkflowDocument, nodeId: WorkflowNodeId, data: Record<string, unknown>): WorkflowDocument {
   const target = workflow.nodes.find((node) => node.id === nodeId);
-  if (!target || (target.kind !== "text" && target.kind !== "frame")) return workflow;
+  if (!target || target.locked === true || (target.kind !== "text" && target.kind !== "frame")) return workflow;
   return {
     ...workflow,
     updatedAt: new Date().toISOString(),
@@ -102,10 +102,18 @@ export function applyNodeDataPatch(workflow: WorkflowDocument, nodeId: WorkflowN
 export function attachNodeDataPatchListener(args: {
   setWorkflow: Dispatch<SetStateAction<WorkflowDocument>>;
   pushCanvasSnapshot?: (label?: string) => void;
+  /** 读当前文档以判定锁定态；缺省（旧挂载点）不判锁，行为与引入守卫前一致。 */
+  getWorkflow?: () => WorkflowDocument;
 }) {
   const onPatch = (event: Event) => {
     const detail = (event as CustomEvent<NodeDataPatchDetail>).detail;
     if (!detail?.nodeId || typeof detail.data !== "object" || detail.data === null) return;
+    // 锁定节点/不存在的目标是防误改边界：既不写回也不压空白撤销快照。
+    const workflow = args.getWorkflow?.();
+    if (workflow) {
+      const target = workflow.nodes.find((node) => node.id === detail.nodeId);
+      if (!target || target.locked === true) return;
+    }
     args.pushCanvasSnapshot?.();
     args.setWorkflow((current) => applyNodeDataPatch(current, detail.nodeId, detail.data));
   };

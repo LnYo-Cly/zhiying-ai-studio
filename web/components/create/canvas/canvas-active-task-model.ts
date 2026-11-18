@@ -1,4 +1,5 @@
 import type { WorkflowDocument, WorkflowNode } from "@/lib/zhiying/workflow-model";
+import { readBatchTable, summarizeBatch } from "@/lib/zhiying/batch-table-node";
 
 /** 进行中状态取 content.status（applyComposerSubmission 写入的 submission 真值）。 */
 export type ActiveTaskStatus = "queued" | "running";
@@ -14,6 +15,8 @@ export interface ActiveTask {
   submissionId: string;
   /** 画布首次观察到该 submission 起的等待时长；文档不存提交时间戳，重载后从 0 起算。 */
   waitedMs: number;
+  /** 取消走哪个通道：单节点生成派发画布取消事件，批量表派发 batch-table cancel 意图。 */
+  cancelKind?: "submission" | "batch-table";
 }
 
 const KIND_LABEL: Partial<Record<WorkflowNode["kind"], string>> = {
@@ -22,7 +25,13 @@ const KIND_LABEL: Partial<Record<WorkflowNode["kind"], string>> = {
 
 const STATUS_RANK: Record<ActiveTaskStatus, number> = { running: 0, queued: 1 };
 
-type ActiveFields = { submissionId: string; status: ActiveTaskStatus; progress: number };
+type ActiveFields = {
+  submissionId: string;
+  status: ActiveTaskStatus;
+  progress: number;
+  statusLabel: string;
+  cancelKind?: "batch-table";
+};
 
 /** 与 use-workspace-generation-poller 同一判据：节点 generating + content.submissionId。
  *  node.status 是画布唯一的「在转」信号（取消回写只改它），content.status 只是文案来源。 */
@@ -36,7 +45,32 @@ function activeFieldsOf(node: WorkflowNode): ActiveFields | null {
   const progress = typeof raw.progress === "number" && Number.isFinite(raw.progress)
     ? Math.min(100, Math.max(0, Math.round(raw.progress)))
     : 0;
-  return { submissionId, status: raw.status === "queued" ? "queued" : "running", progress };
+  const status: ActiveTaskStatus = raw.status === "queued" ? "queued" : "running";
+  return { submissionId, status, progress, statusLabel: status === "queued" ? "排队中" : "生成中" };
+}
+
+/**
+ * 批量表（batch-table）不看 node.status：批次是行级状态机，queued/running 行本身就是活跃信号。
+ * submissionId 取本轮活跃行集合键——重新发起批量运行时活跃行集合变化即换键，等待时长从 0 重算。
+ */
+function batchFieldsOf(node: WorkflowNode): ActiveFields | null {
+  if (node.kind !== "batch-table") return null;
+  const data = readBatchTable(node);
+  const summary = summarizeBatch(data);
+  if (summary.running + summary.queued <= 0) return null;
+  const activeRowIds = data.rows
+    .filter((row) => row.status === "running" || row.status === "queued")
+    .map((row) => row.id);
+  const done = summary.succeeded + summary.failed;
+  const totalActive = summary.running + summary.queued + done;
+  const status: ActiveTaskStatus = summary.running > 0 ? "running" : "queued";
+  return {
+    submissionId: `batch:${node.id}:${activeRowIds.join(",")}`,
+    status,
+    progress: Math.round((done / Math.max(1, totalActive)) * 100),
+    statusLabel: `${status === "running" ? "生成中" : "排队中"} (${done}/${totalActive})`,
+    cancelKind: "batch-table",
+  };
 }
 
 /** 从 workflow.nodes 派生本画布进行中任务：进行中在前、同状态按进度降序、同序保持文档顺序。 */
@@ -46,7 +80,7 @@ export function deriveActiveTasks(
   startedAtBySubmissionId?: ReadonlyMap<string, number>,
 ): ActiveTask[] {
   return workflow.nodes.flatMap((node, index) => {
-    const active = activeFieldsOf(node);
+    const active = activeFieldsOf(node) ?? batchFieldsOf(node);
     if (!active) return [];
     const startedAt = startedAtBySubmissionId?.get(active.submissionId) ?? now;
     return [{
@@ -54,10 +88,11 @@ export function deriveActiveTasks(
       title: node.title || node.subtitle || "未命名节点",
       kindLabel: KIND_LABEL[node.kind] ?? node.kind,
       status: active.status,
-      statusLabel: active.status === "queued" ? "排队中" : "生成中",
+      statusLabel: active.statusLabel,
       progress: active.progress,
       submissionId: active.submissionId,
       waitedMs: Math.max(0, now - startedAt),
+      ...(active.cancelKind ? { cancelKind: active.cancelKind } : {}),
       order: index,
     }];
   }).sort((a, b) => STATUS_RANK[a.status] - STATUS_RANK[b.status]

@@ -14,15 +14,18 @@ import {
  * 颜色存 content.data.color、经节点数据写回通道持久化/协作/撤销。
  * K11 文件夹复用 frame kind，但用 data.folder 标记，并以标签页头部与实线边框区分背板；
  * 折叠态由容器铬件写入 content.data.folderCollapsed（同一 data 写回通道）。
+ * Y11 补强：锁定容器不渲染色板（不可改色）；未锁定时色板默认渐隐，只在悬停/内部焦点时显现，
+ * 去掉满屏常驻圆点噪声——DOM 仍渲染按钮，键盘聚焦与测试点击照常可用。
  * 固定色板在明暗主题下都可辨，不写死白字/白边；旧文档无字段维持原样。
  */
 export function FrameNodeLeaf({ node }: { node: WorkflowNode }) {
   const isFolder = isFolderNode(node);
   const colorId = readFrameColor(node);
   const colorStyle = frameColorStyle(colorId);
+  const locked = node.locked === true;
   return (
     <div
-      className={`relative flex size-full flex-col items-start justify-start px-3 py-2 ${isFolder ? "rounded-lg border border-solid border-line-strong bg-surface-node/75" : "rounded-md border border-dashed border-line/60 bg-surface-app/40"}`}
+      className={`relative flex size-full flex-col items-start justify-start px-3 py-2 ${locked ? "" : "group/frame "}${isFolder ? "rounded-lg border border-solid border-line-strong bg-surface-node/75" : "rounded-md border border-dashed border-line/60 bg-surface-app/40"}`}
       style={colorStyle ? { ...colorStyle, borderStyle: "solid" } : undefined}
       data-node-frame
       data-node-folder={isFolder ? "true" : undefined}
@@ -41,27 +44,34 @@ export function FrameNodeLeaf({ node }: { node: WorkflowNode }) {
       <span className={`text-[12px] leading-5 text-ink-muted ${isFolder ? "mt-7" : ""}`}>
         {isFolder ? "拖动节点进此区域即可收纳" : "背板 · 拖动节点进此区域即可收纳"}
       </span>
-      <div className="absolute bottom-2 right-2 flex items-center gap-1" data-frame-color-picker role="group" aria-label="背板颜色">
-        {FRAME_COLORS.map((color) => (
-          <button
-            key={color.id}
-            type="button"
-            data-frame-swatch={color.id}
-            aria-label={`背板颜色：${color.label}`}
-            aria-pressed={colorId === color.id}
-            title={color.label}
-            onPointerDown={(event) => event.stopPropagation()}
-            onClick={(event) => {
-              event.stopPropagation();
-              dispatchNodeDataPatch(node.id, { color: color.id });
-            }}
-            className={`size-4 rounded-full border transition ${colorId === color.id ? "ring-2 ring-ink-muted ring-offset-1" : ""}`}
-            style={color.id === "none"
-              ? { background: "transparent", borderColor: "var(--color-line-strong, #888)" }
-              : { backgroundColor: color.fill, borderColor: color.border }}
-          />
-        ))}
-      </div>
+      {locked ? null : (
+        <div
+          className="absolute bottom-2 right-2 flex items-center gap-1 opacity-0 transition-opacity group-hover/frame:opacity-100 focus-within:opacity-100"
+          data-frame-color-picker
+          role="group"
+          aria-label="背板颜色"
+        >
+          {FRAME_COLORS.map((color) => (
+            <button
+              key={color.id}
+              type="button"
+              data-frame-swatch={color.id}
+              aria-label={`背板颜色：${color.label}`}
+              aria-pressed={colorId === color.id}
+              title={color.label}
+              onPointerDown={(event) => event.stopPropagation()}
+              onClick={(event) => {
+                event.stopPropagation();
+                dispatchNodeDataPatch(node.id, { color: color.id });
+              }}
+              className={`size-4 rounded-full border transition ${colorId === color.id ? "ring-2 ring-ink-muted ring-offset-1" : ""}`}
+              style={color.id === "none"
+                ? { background: "transparent", borderColor: "var(--color-line-strong, #888)" }
+                : { backgroundColor: color.fill, borderColor: color.border }}
+            />
+          ))}
+        </div>
+      )}
     </div>
   );
 }

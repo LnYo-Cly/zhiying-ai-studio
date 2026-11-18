@@ -184,6 +184,67 @@ describe("K9 背板色板", () => {
   });
 });
 
+// ---------- 锁定态防误改 ----------
+
+describe("锁定节点防误改", () => {
+  test("locked 文本节点拒绝写回且不压撤销快照", () => {
+    const locked = { ...textNode(), locked: true };
+    let workflow: WorkflowDocument = { ...createEmptyWorkflow(), nodes: [locked] };
+    const snapshots: string[] = [];
+    const detach = attachNodeDataPatchListener({
+      setWorkflow: (updater) => {
+        workflow = typeof updater === "function" ? updater(workflow) : updater;
+      },
+      pushCanvasSnapshot: () => { snapshots.push("snapshot"); },
+      getWorkflow: () => workflow,
+    });
+    dispatchNodeDataPatch(locked.id, { fontSize: 24 });
+    detach();
+
+    assert.equal(snapshots.length, 0, "锁定节点不应压空白撤销快照");
+    assert.equal(readTextFontSize(workflow.nodes[0]), 14);
+    assert.equal(applyNodeDataPatch(workflow, locked.id, { fontSize: 24 }), workflow);
+  });
+
+  test("目标节点不存在时同样忽略且不压快照", () => {
+    const workflow: WorkflowDocument = { ...createEmptyWorkflow(), nodes: [textNode()] };
+    const snapshots: string[] = [];
+    const detach = attachNodeDataPatchListener({
+      setWorkflow: () => { throw new Error("不存在的节点不应进入 setWorkflow"); },
+      pushCanvasSnapshot: () => { snapshots.push("snapshot"); },
+      getWorkflow: () => workflow,
+    });
+    dispatchNodeDataPatch("node_missing" as WorkflowNode["id"], { fontSize: 24 });
+    detach();
+    assert.equal(snapshots.length, 0);
+  });
+
+  test("锁定背板不渲染色块条；未锁定背板色块渐进显隐（DOM 仍渲染可点）", () => {
+    const lockedHost = render(<FrameNodeLeaf node={{ ...frameNode(), locked: true }} />);
+    assert.equal(lockedHost.querySelector("[data-frame-color-picker]"), null);
+    assert.equal(lockedHost.querySelector("[data-frame-swatch]"), null);
+
+    const openHost = render(<FrameNodeLeaf node={frameNode()} />);
+    const picker = openHost.querySelector("[data-frame-color-picker]") as HTMLElement;
+    assert.ok(picker, "未锁定背板仍渲染色板");
+    assert.match(picker.className, /opacity-0/);
+    assert.match(picker.className, /group-hover\/frame:opacity-100/);
+    assert.match(picker.className, /focus-within:opacity-100/);
+    assert.ok(openHost.querySelector("[data-frame-swatch]"), "DOM 仍渲染按钮，测试点击与键盘聚焦可用");
+    const frameRoot = openHost.querySelector("[data-node-frame]") as HTMLElement;
+    assert.match(frameRoot.className, /group\/frame/);
+  });
+
+  test("锁定文本节点禁用 A− / A+", () => {
+    const host = render(<TextFontToolbar nodeId={textNode().id} current={14} disabled />);
+    const buttons = [...host.querySelectorAll("button")] as HTMLButtonElement[];
+    const minus = buttons.find((b) => b.getAttribute("aria-label") === "减小字号")!;
+    const plus = buttons.find((b) => b.getAttribute("aria-label") === "增大字号")!;
+    assert.equal(minus.disabled, true);
+    assert.equal(plus.disabled, true);
+  });
+});
+
 // ---------- K11 文件夹 ----------
 
 describe("K11 文件夹节点", () => {

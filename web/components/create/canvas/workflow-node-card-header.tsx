@@ -115,12 +115,15 @@ export function NodeStatusBadge({ status }: { status: NodeStatusBadgeStatus }) {
 export function TextNodeContentToolbar({
   nodeId,
   fontSize,
+  locked,
   onDownload,
   onExpand,
 }: {
   /** Y11a K5：字号增减走节点数据写回通道；不传则只渲染原有下载/放大。 */
   nodeId?: WorkflowNodeId;
   fontSize?: number;
+  /** 节点锁定态：禁止改字号（与画布锁定防误改一致）。 */
+  locked?: boolean;
   onDownload: () => void;
   onExpand?: () => void;
 }) {
@@ -134,7 +137,7 @@ export function TextNodeContentToolbar({
         aria-label="文本内容工具条"
         onPointerDown={(event) => event.stopPropagation()}
       >
-        {nodeId ? <><TextFontToolbar nodeId={nodeId} current={fontSize} /><span className="mx-0.5 h-5 w-px bg-line-soft" aria-hidden /></> : null}
+        {nodeId ? <><TextFontToolbar nodeId={nodeId} current={fontSize} disabled={locked} /><span className="mx-0.5 h-5 w-px bg-line-soft" aria-hidden /></> : null}
         <button
           type="button"
           className="grid size-8 place-items-center rounded-lg text-ink-muted transition hover:bg-surface-hover hover:text-ink"
