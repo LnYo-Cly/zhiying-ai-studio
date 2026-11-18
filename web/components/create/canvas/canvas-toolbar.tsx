@@ -82,7 +82,7 @@ export type CanvasToolbarProps = {
   tasksOpen: boolean;
   onTasksOpenChange: (open: boolean) => void;
   onLocateNode: (nodeId: WorkflowNodeId) => void;
-  /** 专注模式（Y11c-2 K8）：已专注 / 有单选可进入 / 进退出切换。 */
+  /** 专注模式（Y11c-2 K8）：已专注 / 有选中（单选或多选非空）可进入 / 进退出切换。 */
   focusActive: boolean;
   canFocus: boolean;
   onToggleFocus: () => void;

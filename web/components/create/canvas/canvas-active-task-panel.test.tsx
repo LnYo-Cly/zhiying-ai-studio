@@ -1,10 +1,11 @@
-/** @vitest-environment jsdom */
+﻿/** @vitest-environment jsdom */
 
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, test, vi } from "vitest";
 
 import type { WorkflowDocument, WorkflowNode } from "@/lib/zhiying/workflow-model";
+import { BATCH_TABLE_INTENT_EVENT } from "@/lib/zhiying/batch-table-node";
 import { CanvasActiveTaskPanel } from "./canvas-active-task-panel";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -112,6 +113,52 @@ test("取消复用既有画布取消事件（提交接口与节点状态回写�
     window.removeEventListener("zhiying:canvas-cancel-generation", onCancel);
   }
   expect(seen).toEqual(["node_a"]);
+});
+
+function batchNode(rows: Array<{ id: string; status: string }>): WorkflowNode {
+  return {
+    id: "node_batch" as WorkflowNode["id"], kind: "batch-table", title: "批量出图", subtitle: "", summary: "", detail: "",
+    tags: [], metrics: [], actions: [], preview: { kind: "image" },
+    box: { x: 0, y: 0, width: 100, height: 100 }, status: "default", config: {},
+    content: {
+      kind: "batch-table",
+      data: { columns: [], concurrency: 2, rows: rows.map((row) => ({ id: row.id, enabled: true, prompt: "", cells: {}, status: row.status })) },
+    } as WorkflowNode["content"],
+  } as WorkflowNode;
+}
+
+test("批量表运行中出现在面板，取消派发 batch-table cancel 事件", () => {
+  const seen: Array<{ nodeId?: string; intent?: { type?: string } }> = [];
+  const onIntent = (event: Event) => { seen.push((event as CustomEvent<{ nodeId?: string; intent?: { type?: string } }>).detail); };
+  window.addEventListener(BATCH_TABLE_INTENT_EVENT, onIntent);
+  try {
+    mount(panel(doc([batchNode([{ id: "r1", status: "running" }, { id: "r2", status: "queued" }, { id: "r3", status: "succeeded" }])])));
+    const row = document.querySelector("[data-active-task-row]");
+    expect(row?.textContent).toContain("批量出图");
+    expect(row?.textContent).toContain("批量表");
+    expect(row?.textContent).toContain("生成中 (1/3)");
+    expect(row?.textContent).toContain("33%");
+    act(() => (document.querySelector("[data-active-task-cancel]") as HTMLButtonElement).click());
+  } finally {
+    window.removeEventListener(BATCH_TABLE_INTENT_EVENT, onIntent);
+  }
+  expect(seen).toEqual([{ nodeId: "node_batch", intent: { type: "cancel" } }]);
+});
+
+test("任务结束后清理计时：同一批量表重新运行时等待时长从 0 起算", () => {
+  const running = doc([batchNode([{ id: "r1", status: "running" }, { id: "r2", status: "queued" }])]);
+  const idle = doc([batchNode([{ id: "r1", status: "idle" }, { id: "r2", status: "idle" }])]);
+  const observedAt = Date.parse("2026-11-20T12:02:30.000Z");
+  mount(panel(running, { now: observedAt }));
+  expect(document.querySelector("[data-active-task-row]")?.textContent).toContain("已等待 0秒");
+
+  // 完成态：任务消失。
+  act(() => root?.render(panel(idle, { now: observedAt + 65_000 })));
+  expect(document.querySelectorAll("[data-active-task-row]")).toHaveLength(0);
+
+  // 重新发起（活跃行集合与上一轮相同）：旧计时已被清理，不能用上一轮的起点。
+  act(() => root?.render(panel(running, { now: observedAt + 130_000 })));
+  expect(document.querySelector("[data-active-task-row]")?.textContent).toContain("已等待 0秒");
 });
 
 test("全部完成后面板显示空态且角标不显示数字", () => {

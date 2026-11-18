@@ -89,9 +89,16 @@ export function CanvasWorkflowSurface(props: Record<string, any> & { onStageBack
   const { stageMarqueeRect, stageGroups, stageGetNodeTitle, handleCloseMenu, handleCloseQuickConnect, stageDragExemptIds } = useStageStabilizedProps({ workflow, canvasViewportRef, marqueeDraft, dragDraft, multiDragDraft, resizeDraft, setMenuOpen, setQuickConnect, quickConnectOpenedAtRef, setConnectionDraft, setConnectionPreview, setBanner });
   // I3 模式状态机：viewport 光标 class + 模式 class（reference-pick/alt-copy/focus）统一在此收口。
   // 专注模式（Y11c-2 K8）：选中节点进专注，取景复用 fitCanvas([id])，其余节点变暗由 CSS 承担。
-  const focus = useCanvasFocus({ fitCanvas, selectedNodeId: (selectedNodeId as WorkflowNodeId | null) });
-  const focusTarget = focus.focusNodeId && workflow.nodes.some((node: { id: string }) => node.id === focus.focusNodeId) ? focus.focusNodeId : null;
-  const { cursorClassName: canvasCursorClass, modeClassName: canvasModeClass } = useCanvasModes({ moveToolActive, panDraft, dragDraft, multiDragDraft, focus: Boolean(focusTarget) });
+  const focus = useCanvasFocus({
+    fitCanvas,
+    selectedNodeId: (selectedNodeId as WorkflowNodeId | null),
+    selectedNodeIds: selectedNodeIds as ReadonlySet<WorkflowNodeId>,
+  });
+  // 专注集合过滤掉已被删除的节点；只剩 1 个时专注条显示标题，多选时显示数量。
+  const focusedIds = focus.focusNodeIds.filter((id) => workflow.nodes.some((node: { id: string }) => node.id === id));
+  const focusTarget = focusedIds.length === 1 ? focusedIds[0] : null;
+  const focusActive = focusedIds.length > 0;
+  const { cursorClassName: canvasCursorClass, modeClassName: canvasModeClass } = useCanvasModes({ moveToolActive, panDraft, dragDraft, multiDragDraft, focus: focusActive });
   const { multiSelectProps } = useSelectionMediaActions({ projectId: workflow.projectId, selectedNodeIds, visibleNodes, setBanner, arrangeSelectedNodes, duplicateNode, duplicateNodes, groupSelectedNodes, batchConnectSelectedNodes, sendSelectionToChat, workflow, applyComposerSubmission });
   // 画布外观（canvas.best 对齐）：主题 + 网格样式，localStorage 持久化。
   const { appearance, setAppearance } = useCanvasAppearance();
@@ -176,7 +183,7 @@ export function CanvasWorkflowSurface(props: Record<string, any> & { onStageBack
         onMediaDimensions={adaptMediaNodeBox}
         dragExemptNodeIds={stageDragExemptIds}
       />
-      {focusTarget ? <CanvasFocusBar title={getNodeTitle(workflow, focusTarget)} onExit={focus.exitFocus} /> : null}
+      {focusActive ? <CanvasFocusBar title={focusTarget ? getNodeTitle(workflow, focusTarget) : ""} count={focusedIds.length} onExit={focus.exitFocus} /> : null}
       {isCanvasEmpty && !menuOpen ? (
         // 空态引导是全屏浮层：外壳 pointer-events-none 让双击/右键穿透到视口
         // （空白双击唤出创建菜单、画布右键三态都依赖它），内部 CTA 自带 pointer-events-auto。
@@ -232,9 +239,9 @@ export function CanvasWorkflowSurface(props: Record<string, any> & { onStageBack
         tasksOpen={tasksOpen}
         onTasksOpenChange={setTasksOpen}
         onLocateNode={(nodeId) => { setTasksOpen(false); locateNode(nodeId); }}
-        focusActive={Boolean(focusTarget)}
-        canFocus={Boolean(selectedNodeId)}
-        onToggleFocus={() => { if (focusTarget) focus.exitFocus(); else if (selectedNodeId) focus.enterFocus(selectedNodeId as WorkflowNodeId); }}
+        focusActive={focusActive}
+        canFocus={Boolean(selectedNodeId) || selectedNodeIds.size > 0}
+        onToggleFocus={() => { if (focusActive) focus.exitFocus(); else focus.enterFocus(); }}
       />
       <CanvasDetailOverlays
         workflow={workflow}

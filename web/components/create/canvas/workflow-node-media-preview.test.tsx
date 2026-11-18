@@ -4,9 +4,15 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { WorkflowImageAsset } from "@/lib/zhiying/workflow-model";
-import { ImageContentPreview } from "./workflow-node-media-preview";
+import { ImageContentPreview, VideoContentPreview } from "./workflow-node-media-preview";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+const { apiMock } = vi.hoisted(() => ({ apiMock: vi.fn() }));
+vi.mock("@/lib/auth/auth-client", () => ({
+  api: apiMock,
+  getStoredUser: () => null,
+}));
 
 const four: WorkflowImageAsset[] = [
   { url: "https://cdn.example/a.png" },
@@ -163,5 +169,67 @@ describe("ImageContentPreview 多图折叠展开（NC-05）", () => {
     } finally {
       open.mockRestore();
     }
+  });
+});
+
+describe("VideoContentPreview 签名续签保活", () => {
+  let container: HTMLDivElement;
+  let root: Root;
+  const expiresAt = Math.floor(Date.now() / 1000) + 10;
+  const NEAR_EXPIRY = `/api/v1/projects/prj_1/assets/ast_1/files/asf_1/content?expires=${expiresAt}&signature=old`;
+  const REFRESHED = `https://cdn.example/renewed.mp4?expires=${expiresAt + 300}&signature=new`;
+
+  beforeEach(() => {
+    apiMock.mockReset();
+    apiMock.mockImplementation(async () => ({ deliveryUrl: REFRESHED }));
+    container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    document.body.innerHTML = "";
+  });
+
+  async function flush() {
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+  }
+
+  test("同一 assetId 续签换 delivery.src 时 <video> DOM 实例不重建", async () => {
+    // 手动控制续签 Promise：先停在「续签在途」再放行，隔离出 src 变更那一刻的 DOM 身份。
+    const renew = { resolve: null as null | ((value: { deliveryUrl: string }) => void) };
+    apiMock.mockImplementation(() => new Promise((resolve) => { renew.resolve = resolve; }));
+
+    await act(async () => {
+      root.render(<VideoContentPreview projectId="prj_1" assetId="ast_1" src={NEAR_EXPIRY} />);
+    });
+    const video = container.querySelector("video");
+    expect(video).not.toBeNull();
+    expect(video!.getAttribute("src")).toBe(NEAR_EXPIRY);
+    expect(renew.resolve).not.toBeNull();
+
+    await act(async () => {
+      renew.resolve!({ deliveryUrl: REFRESHED });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    // 同一资产只换 src：DOM 实例必须是同一个，播放器不卸载重建。
+    expect(container.querySelector("video")).toBe(video);
+    expect(video!.getAttribute("src")).toBe(REFRESHED);
+  });
+
+  test("切换到另一个资产才重建 <video>", async () => {
+    await act(async () => {
+      root.render(<VideoContentPreview projectId="prj_1" assetId="ast_1" src={NEAR_EXPIRY} />);
+    });
+    const first = container.querySelector("video");
+    await act(async () => {
+      root.render(<VideoContentPreview projectId="prj_1" assetId="ast_2" src={NEAR_EXPIRY} />);
+    });
+    await flush();
+    expect(container.querySelector("video")).not.toBe(first);
   });
 });

@@ -246,7 +246,7 @@ export function VideoContentPreview({ src, poster, projectId, assetId, onVideoDi
   return (
     <div className="relative size-full overflow-hidden bg-black" data-video-content-preview>
       <video
-        key={delivery.src}
+        key={assetId ?? src}
         ref={videoRef}
         src={delivery.src}
         poster={poster}

@@ -448,6 +448,83 @@ test("organizeWorkflowCanvasLayout separates connected and isolated subgraphs wi
   assert.deepEqual(again.nodes.map((n) => n.box), result.nodes.map((n) => n.box));
 });
 
+test("organizeWorkflowCanvasLayout lays each disconnected subgraph out in its own vertical band", () => {
+  // 两个彼此无边的有向子图：上带 A→B→C（3 层）、下带 D→E（2 层）。
+  // 旧实现把两段混进同一套 layers：layer0=[A,D]、layer1=[B,E]、layer2=[C]，
+  // 居中对齐后 C 的纵向区间会插进 D/E 之间——两个分量在 y 上交叠即「混层」。
+  // 新实现按无向连通分量各自分层、纵向分带排列。
+  let workflow = createEmptyWorkflow();
+  const a = addWorkflowNode(workflow, "text", { x: 0, y: 0 }, { title: "A" });
+  const b = addWorkflowNode(a.workflow, "text", { x: 400, y: 0 }, { title: "B" });
+  const ab = connectWorkflowNodes(b.workflow, a.nodeId!, b.nodeId!);
+  const c = addWorkflowNode(ab.workflow, "text", { x: 800, y: 0 }, { title: "C" });
+  const bc = connectWorkflowNodes(c.workflow, b.nodeId!, c.nodeId!);
+  const d = addWorkflowNode(bc.workflow, "text", { x: 0, y: 900 }, { title: "D" });
+  const e = addWorkflowNode(d.workflow, "text", { x: 400, y: 900 }, { title: "E" });
+  const de = connectWorkflowNodes(e.workflow, d.nodeId!, e.nodeId!);
+  workflow = de.workflow;
+
+  const result = organizeWorkflowCanvasLayout(workflow);
+  const boxOf = (id: string) => result.nodes.find((n) => n.id === id)!.box;
+  const firstBand = [a.nodeId!, b.nodeId!, c.nodeId!];
+  const secondBand = [d.nodeId!, e.nodeId!];
+  const band = (ids: string[]) => ({
+    top: Math.min(...ids.map((id) => boxOf(id).y)),
+    bottom: Math.max(...ids.map((id) => boxOf(id).y + boxOf(id).height)),
+  });
+  const first = band(firstBand);
+  const second = band(secondBand);
+
+  // 每个分量独立成带：第二条带整体落在第一条带下方，不混层。
+  assert.ok(second.top >= first.bottom, `component 2 should sit below component 1 (${second.top} >= ${first.bottom})`);
+  // 更严的口径：任意跨分量节点对的纵向区间都不得交叠（混层时 C 会插进 D/E 之间）。
+  for (const leftId of firstBand) {
+    for (const rightId of secondBand) {
+      const left = boxOf(leftId);
+      const right = boxOf(rightId);
+      const yOverlap = left.y < right.y + right.height && left.y + left.height > right.y;
+      assert.equal(yOverlap, false, `${leftId} must not share a vertical band with ${rightId}`);
+    }
+  }
+  // 分量内仍按最长路径从左到右分层。
+  assert.ok(boxOf(a.nodeId!).x + boxOf(a.nodeId!).width <= boxOf(b.nodeId!).x, "A should sit left of B");
+  assert.ok(boxOf(b.nodeId!).x + boxOf(b.nodeId!).width <= boxOf(c.nodeId!).x, "B should sit left of C");
+  assert.ok(boxOf(d.nodeId!).x + boxOf(d.nodeId!).width <= boxOf(e.nodeId!).x, "D should sit left of E");
+
+  // 幂等：对整理结果再跑一次坐标不变。
+  const again = organizeWorkflowCanvasLayout(result);
+  assert.deepEqual(again.nodes.map((n) => n.box), result.nodes.map((n) => n.box));
+});
+
+test("organizeWorkflowCanvasLayout pins locked nodes and lays unlocked nodes around them", () => {
+  const workflow = createEmptyWorkflow();
+  const locked = addWorkflowNode(workflow, "text", { x: 0, y: 0 }, { title: "锁定" });
+  const lockedNode: WorkflowNode = { ...locked.workflow.nodes.find((n) => n.id === locked.nodeId)!, locked: true };
+  const pinned = { ...locked.workflow, nodes: locked.workflow.nodes.map((n) => (n.id === locked.nodeId ? lockedNode : n)) };
+
+  // 未锁定链路 E→F 的原始位置与锁定背板重叠：布局必须避让。
+  const e = addWorkflowNode(pinned, "text", { x: 40, y: 40 }, { title: "E" });
+  const f = addWorkflowNode(e.workflow, "text", { x: 440, y: 40 }, { title: "F" });
+  const ef = connectWorkflowNodes(f.workflow, e.nodeId!, f.nodeId!);
+
+  const result = organizeWorkflowCanvasLayout(ef.workflow);
+  const boxOf = (id: string) => result.nodes.find((n) => n.id === id)!.box;
+  const overlaps = (l: typeof lockedNode.box, r: typeof lockedNode.box) =>
+    l.x < r.x + r.width && l.x + l.width > r.x && l.y < r.y + r.height && l.y + l.height > r.y;
+
+  // 锁定节点坐标一个字都不动。
+  assert.deepEqual(boxOf(locked.nodeId!), lockedNode.box);
+  // 未锁定节点与锁定节点零重叠。
+  for (const id of [e.nodeId!, f.nodeId!]) {
+    assert.equal(overlaps(boxOf(id), lockedNode.box), false, `${id} must not overlap the locked node`);
+  }
+  // 未锁定节点彼此也不重叠。
+  assert.equal(overlaps(boxOf(e.nodeId!), boxOf(f.nodeId!)), false);
+
+  // 幂等：二次整理坐标不变（含避让后的位置）。
+  const again = organizeWorkflowCanvasLayout(result);
+  assert.deepEqual(again.nodes.map((n) => n.box), result.nodes.map((n) => n.box));
+});
 test("markTextEditOpened collapses empty text nodes to the 350x200 soft-empty state and persists through migration", () => {
   // LibTV §11.8: opening the rich text editor on a 350x350 text node with no
   // body collapses it to ~350x200 and stamps `config.textEditorOpened` so the

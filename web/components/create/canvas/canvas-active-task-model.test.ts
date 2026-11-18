@@ -92,6 +92,67 @@ describe("deriveActiveTasks", () => {
   });
 });
 
+describe("deriveActiveTasks · 批量表（batch-table）", () => {
+  function batchNode(rows: Array<{ id: string; status: string }>, extra: Partial<WorkflowNode> = {}): WorkflowNode {
+    return node("batch", {
+      kind: "batch-table",
+      title: "批量出图",
+      status: "default",
+      content: {
+        kind: "batch-table",
+        data: {
+          columns: [],
+          concurrency: 2,
+          rows: rows.map((row) => ({ id: row.id, enabled: true, prompt: "", cells: {}, status: row.status })),
+        },
+      } as WorkflowNode["content"],
+      ...extra,
+    });
+  }
+
+  test("运行/排队行生成一条进行中任务：状态取 running 优先，进度按已完成行占比", () => {
+    const doc = workflow([batchNode([
+      { id: "r1", status: "running" },
+      { id: "r2", status: "queued" },
+      { id: "r3", status: "succeeded" },
+      { id: "r4", status: "failed" },
+      { id: "r5", status: "idle" },
+    ])]);
+    const tasks = deriveActiveTasks(doc, NOW);
+
+    expect(tasks).toHaveLength(1);
+    expect(tasks[0]).toMatchObject({
+      nodeId: "node_batch",
+      title: "批量出图",
+      kindLabel: "批量表",
+      status: "running",
+      statusLabel: "生成中 (2/4)",
+      progress: 50,
+      cancelKind: "batch-table",
+      submissionId: "batch:node_batch:r1,r2",
+    });
+  });
+
+  test("只有排队行时状态为 queued；全部终态/未运行时不出现", () => {
+    const queued = deriveActiveTasks(workflow([batchNode([{ id: "r1", status: "queued" }, { id: "r2", status: "idle" }])]), NOW);
+    expect(queued[0]).toMatchObject({ status: "queued", statusLabel: "排队中 (0/1)", progress: 0 });
+
+    expect(deriveActiveTasks(workflow([batchNode([{ id: "r1", status: "succeeded" }, { id: "r2", status: "idle" }])]), NOW)).toEqual([]);
+    expect(deriveActiveTasks(workflow([batchNode([])]), NOW)).toEqual([]);
+  });
+
+  test("活跃行集合变化（重新运行）换 submissionId，等待时长从 0 重算", () => {
+    const first = deriveActiveTasks(workflow([batchNode([{ id: "r1", status: "running" }, { id: "r2", status: "queued" }])]), NOW);
+    const rerun = deriveActiveTasks(workflow([batchNode([
+      { id: "r1", status: "running" },
+      { id: "r2", status: "running" },
+      { id: "r3", status: "queued" },
+    ])]), NOW, new Map([[first[0]!.submissionId, NOW - 90_000]]));
+    expect(rerun[0]!.submissionId).toBe("batch:node_batch:r1,r2,r3");
+    expect(rerun[0]!.waitedMs).toBe(0);
+  });
+});
+
 describe("formatWaitDuration", () => {
   test("按分钟秒与小时展示等待时间", () => {
     expect(formatWaitDuration(0)).toBe("0秒");
