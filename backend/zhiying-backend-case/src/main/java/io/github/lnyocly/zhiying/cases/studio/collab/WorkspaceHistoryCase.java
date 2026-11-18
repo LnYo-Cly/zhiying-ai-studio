@@ -47,6 +47,16 @@ public class WorkspaceHistoryCase {
     /** 最近 N 条 op 的时间点列表（倒序）。 */
     public List<HistoryEntry> list(String projectId) {
         accessGuard.requireAccess(projectId, io.github.lnyocly.zhiying.domain.studio.adapter.repository.ProjectRepository.ROLE_VIEWER);
+        // 新路径：listRecent 带写入时刻（seq 倒序）；未覆写 listRecent 的测试替身回退到 listSince。
+        List<CollabOpLogRepository.TimedOpLogEntry> recent = opLog.listRecent(projectId, MAX_HISTORY);
+        if (!recent.isEmpty()) {
+            List<HistoryEntry> timed = new ArrayList<>(recent.size());
+            for (CollabOpLogRepository.TimedOpLogEntry entry : recent) {
+                timed.add(new HistoryEntry(entry.seq(), entry.actorId(), summarize(entry.opJson()),
+                        entry.createdAt() == null ? "" : entry.createdAt().toString()));
+            }
+            return timed;
+        }
         ProjectWorkspaceRepository.WorkspaceSnapshot snapshot = workspaces.findSnapshot(projectId);
         long latest = latestSeq(projectId, snapshot);
         List<CollabOpLogRepository.OpLogEntry> entries = opLog.listSince(projectId, Math.max(0, latest - MAX_HISTORY - 1), MAX_HISTORY + 1);

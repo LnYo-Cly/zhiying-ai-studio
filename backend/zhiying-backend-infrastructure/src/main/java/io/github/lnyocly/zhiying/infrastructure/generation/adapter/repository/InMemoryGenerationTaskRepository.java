@@ -83,6 +83,22 @@ public class InMemoryGenerationTaskRepository implements GenerationTaskRepositor
                 .toList();
     }
 
+    /** 项目动态（C2）：与 JDBC 同序——完成/更新时间倒序。 */
+    @Override
+    public List<GenerationTask> listByProject(String projectId, int limit) {
+        return tasks.values().stream()
+                .filter(task -> projectId.equals(task.projectId()))
+                .sorted((a, b) -> activityAt(b).compareTo(activityAt(a)))
+                .limit(Math.max(0, limit))
+                .toList();
+    }
+
+    private static Instant activityAt(GenerationTask task) {
+        if (task.completedAt() != null) return task.completedAt();
+        if (task.updatedAt() != null) return task.updatedAt();
+        return task.createdAt();
+    }
+
     @Override
     public List<GenerationTask> listAdmin(int offset, int limit, String projectId, String status, String origin) {
         return tasks.values().stream()

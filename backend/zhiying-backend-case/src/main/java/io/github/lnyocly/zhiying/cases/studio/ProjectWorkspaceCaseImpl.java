@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.lnyocly.zhiying.api.error.ApiProblem;
 import io.github.lnyocly.zhiying.api.studio.dto.ProjectWorkspaceResponseDTO;
 import io.github.lnyocly.zhiying.api.studio.dto.ProjectWorkspaceSaveRequestDTO;
+import io.github.lnyocly.zhiying.cases.studio.collab.JsonContent;
 import io.github.lnyocly.zhiying.domain.studio.model.entity.ProjectWorkspaceEntity;
 import io.github.lnyocly.zhiying.domain.studio.adapter.repository.ProjectRepository;
 import io.github.lnyocly.zhiying.domain.studio.adapter.repository.ProjectWorkspaceRepository;
@@ -89,9 +90,11 @@ public class ProjectWorkspaceCaseImpl implements IProjectWorkspaceCase {
             );
         }
 
-        if (existing.getRevision() != request.expectedRevision()
-                || workspaces.updateIfRevision(projectId, request.expectedRevision(), documentJson, now, currentUser.userId()) != 1) {
-            throw conflict();
+        if (existing.getRevision() != request.expectedRevision()) {
+            return replayedOrConflict(projectId, request);
+        }
+        if (workspaces.updateIfRevision(projectId, request.expectedRevision(), documentJson, now, currentUser.userId()) != 1) {
+            return replayedOrConflict(projectId, request);
         }
         return new ProjectWorkspaceResponseDTO(
                 SCHEMA_VERSION,
@@ -101,6 +104,29 @@ public class ProjectWorkspaceCaseImpl implements IProjectWorkspaceCase {
                 request.worldbook(),
                 now
         );
+    }
+
+    /**
+     * B3 写入重放幂等：过期 revision 或 CAS 落败时重读当前行，若 workflow/worldbook
+     * 剔除易变 updatedAt 后与本次请求深度相等，视为同一份内容的重放——返回当前快照，
+     * 保留服务端 revision，不抛 409；内容不同才冲突。
+     */
+    private ProjectWorkspaceResponseDTO replayedOrConflict(String projectId, ProjectWorkspaceSaveRequestDTO request) {
+        ProjectWorkspaceEntity current = workspaces.find(projectId);
+        if (current != null && sameContent(current, request)) {
+            return toResponse(current);
+        }
+        throw conflict();
+    }
+
+    private boolean sameContent(ProjectWorkspaceEntity current, ProjectWorkspaceSaveRequestDTO request) {
+        try {
+            JsonNode document = objectMapper.readTree(current.getDocumentJson());
+            return JsonContent.equalsIgnoringTimestamps(document.path("workflow"), request.workflow())
+                    && JsonContent.equalsIgnoringTimestamps(document.path("worldbook"), request.worldbook());
+        } catch (Exception exception) {
+            return false;
+        }
     }
 
     private ObjectNode validatedDocument(String projectId, ProjectWorkspaceSaveRequestDTO request) {

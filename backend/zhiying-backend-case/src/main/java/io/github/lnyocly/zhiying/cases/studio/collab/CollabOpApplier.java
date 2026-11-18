@@ -41,7 +41,8 @@ public final class CollabOpApplier {
                 if (nodeId.isBlank() || !node.isObject()) {
                     throw new CollabOpRejectedException(opIndex, "node-create 缺少合法 node.id");
                 }
-                if (findById(workflowNodes(document), nodeId) != null) {
+                JsonNode existing = findById(workflowNodes(document), nodeId);
+                if (existing != null && !JsonContent.equalsIgnoringTimestamps(existing, node)) {
                     throw new CollabOpRejectedException(opIndex, "节点已存在: " + nodeId + "（修改请用 prop-patch）");
                 }
             }
@@ -107,7 +108,11 @@ public final class CollabOpApplier {
             throw new CollabOpRejectedException(opIndex, "node-create 缺少合法 node.id");
         }
         ArrayNode nodes = workflowNodes(document);
-        if (findById(nodes, nodeId) != null) {
+        JsonNode existing = findById(nodes, nodeId);
+        if (existing != null) {
+            if (JsonContent.equalsIgnoringTimestamps(existing, node)) {
+                return; // 重放幂等：同内容创建不重复插入
+            }
             throw new CollabOpRejectedException(opIndex, "节点已存在: " + nodeId + "（修改请用 prop-patch）");
         }
         nodes.add(node.deepCopy());

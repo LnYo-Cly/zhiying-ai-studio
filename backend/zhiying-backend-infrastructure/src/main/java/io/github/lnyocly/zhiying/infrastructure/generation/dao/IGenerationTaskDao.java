@@ -203,4 +203,15 @@ public interface IGenerationTaskDao {
             where task_id = #{taskId} and status in ('queued', 'submitted', 'running')
             """)
     int cancel(@Param("taskId") String taskId, @Param("now") java.time.Instant now);
+
+    /** 项目动态（C2）：项目下最近的生成任务，完成/更新时间倒序。 */
+    @Select("""
+            select
+            """ + COLUMNS + """
+            from generation_task
+            where project_id = #{projectId}
+            order by coalesce(completed_at, updated_at, created_at) desc, task_id desc
+            limit #{limit}
+            """)
+    List<GenerationTaskPO> listByProject(@Param("projectId") String projectId, @Param("limit") int limit);
 }

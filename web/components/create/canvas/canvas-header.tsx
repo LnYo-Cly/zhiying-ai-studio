@@ -25,6 +25,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CanvasMemberMenu } from "./canvas-member-menu";
 import { AgentMemorySection } from "./agent-memory-section";
 import { NotificationBell } from "./notification-bell";
+import { useCanvasDocumentTitle } from "../hooks/use-canvas-document-title";
 import type { WorkspaceView } from "../workspace-shell";
 
 export function CanvasHeader({
@@ -67,6 +68,8 @@ export function CanvasHeader({
   const [balance, setBalance] = useState<number | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
+  useCanvasDocumentTitle(projectTitle);
+
   useEffect(() => {
     getBalance().then((result) => setBalance(result.balance)).catch(() => setBalance(null));
   }, []);
@@ -104,7 +107,7 @@ export function CanvasHeader({
               <ChevronDown className="size-3.5" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="w-44">
-              <DropdownMenuItem onClick={onOpenHistory}><HistoryIcon className="size-4" />版本历史</DropdownMenuItem>
+              <DropdownMenuItem onClick={onOpenHistory}><HistoryIcon className="size-4" />历史与动态</DropdownMenuItem>
               <DropdownMenuItem onClick={() => void copyShareLink()}><Share2 />分享画布</DropdownMenuItem>
               <DropdownMenuItem onClick={onExportWorkflow}><Download />导出工作流</DropdownMenuItem>
               <DropdownMenuItem variant="destructive" onClick={onClearCanvas}><Trash2 />清空画布</DropdownMenuItem>
