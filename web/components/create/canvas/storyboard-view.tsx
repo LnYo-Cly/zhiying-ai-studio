@@ -1,31 +1,75 @@
 "use client";
 
+import { useState } from "react";
 import { FileText, Image as ImageIcon, MessageSquarePlus, Music2, PanelTopOpen, Play } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import type { WorkflowDocument, WorkflowNodeId } from "@/lib/zhiying/workflow-model";
 import { toBrowserAssetUrl } from "@/lib/zhiying/canvas-media-persist";
+import type { ProjectMember } from "@/lib/zhiying/project-members-api";
+import {
+  dispatchShotClaimPatch,
+  matchesShotClaimFilter,
+  summarizeShotClaims,
+  type ShotClaimFilter,
+  type ShotClaimPatch,
+  type ShotClaimUser,
+} from "@/lib/zhiying/shot-claim";
 import { DeliveryAudio, DeliveryImage, DeliveryVideo } from "@/components/canvas/asset-delivery-media";
 import { deriveStoryboardColumns, type StoryboardColumnKind, type StoryboardItem } from "./storyboard-data";
+import { StoryboardClaimFilterBar, StoryboardItemClaimRow, type StoryboardClaimControls } from "./storyboard-claim-controls";
 
-export function StoryboardView({ workflow, onAddToChat, onOpenDetails }: {
+const ALL_FILTER: ShotClaimFilter = { owner: "all", status: "all" };
+
+export function StoryboardView({ workflow, onAddToChat, onOpenDetails, currentUser, members, readOnly, onPatchShotClaim }: {
   workflow: Pick<WorkflowDocument, "nodes" | "groups">;
   onAddToChat: (item: StoryboardItem) => void;
   onOpenDetails: (nodeId: WorkflowNodeId) => void;
+  /** C4 镜头认领：以下全部可选，既有调用方不传时行为不变。 */
+  currentUser?: ShotClaimUser | null;
+  members?: readonly ProjectMember[];
+  readOnly?: boolean;
+  onPatchShotClaim?: (nodeId: WorkflowNodeId, patch: ShotClaimPatch) => void;
 }) {
+  const [filter, setFilter] = useState<ShotClaimFilter>(ALL_FILTER);
   const columns = deriveStoryboardColumns(workflow);
+  const summary = summarizeShotClaims(columns.flatMap((column) => column.items), currentUser?.userId);
+  const visibleColumns = columns.flatMap((column) => {
+    const items = column.items.filter((item) => matchesShotClaimFilter(item.shotClaim, filter, currentUser?.userId));
+    return items.length ? [{ ...column, items }] : [];
+  });
+  const controls: StoryboardClaimControls = {
+    currentUser,
+    members,
+    readOnly,
+    onPatch: onPatchShotClaim ?? dispatchShotClaimPatch,
+  };
+
   return (
     <section className="flex size-full min-h-0 flex-col bg-surface-canvas text-ink" aria-label="故事板视图" data-storyboard-view>
       <div className="min-h-0 flex-1 overflow-auto px-4 pb-8 pt-20 pe-[calc(1rem_+_var(--agent-overlay-w,0px))] lg:px-6 lg:pe-[calc(1.5rem_+_var(--agent-overlay-w,0px))]">
         {columns.length ? (
-          <div
-            className="grid min-h-full min-w-[280px] gap-4"
-            style={{ gridTemplateColumns: `repeat(${columns.length}, minmax(280px, 1fr))` }}
-          >
-            {columns.map((column) => (
-              <StoryboardColumn key={column.kind} kind={column.kind} label={column.label} items={column.items} onAddToChat={onAddToChat} onOpenDetails={onOpenDetails} />
-            ))}
-          </div>
+          <>
+            <StoryboardClaimFilterBar filter={filter} onFilterChange={setFilter} summary={summary} />
+            {visibleColumns.length ? (
+              <div
+                className="grid min-h-full min-w-[280px] gap-4"
+                style={{ gridTemplateColumns: `repeat(${visibleColumns.length}, minmax(280px, 1fr))` }}
+              >
+                {visibleColumns.map((column) => (
+                  <StoryboardColumn key={column.kind} kind={column.kind} label={column.label} items={column.items} onAddToChat={onAddToChat} onOpenDetails={onOpenDetails} controls={controls} />
+                ))}
+              </div>
+            ) : (
+              <Empty className="h-full border-0 bg-surface-canvas" data-storyboard-claim-empty>
+                <EmptyHeader>
+                  <EmptyTitle className="text-ink">当前筛选下暂无匹配镜头</EmptyTitle>
+                  <EmptyDescription className="text-ink-muted">换一个归属或进度条件，或重置筛选查看全部镜头。</EmptyDescription>
+                </EmptyHeader>
+                <Button type="button" size="sm" variant="outline" onClick={() => setFilter(ALL_FILTER)}>重置筛选</Button>
+              </Empty>
+            )}
+          </>
         ) : (
           <Empty className="h-full border-0 bg-surface-canvas">
             <EmptyMedia variant="icon" className="bg-surface-panel text-ink-muted"><FilmStripIcon /></EmptyMedia>
@@ -40,12 +84,13 @@ export function StoryboardView({ workflow, onAddToChat, onOpenDetails }: {
   );
 }
 
-function StoryboardColumn({ kind, label, items, onAddToChat, onOpenDetails }: {
+function StoryboardColumn({ kind, label, items, onAddToChat, onOpenDetails, controls }: {
   kind: StoryboardColumnKind;
   label: string;
   items: StoryboardItem[];
   onAddToChat: (item: StoryboardItem) => void;
   onOpenDetails: (nodeId: WorkflowNodeId) => void;
+  controls: StoryboardClaimControls;
 }) {
   return (
     <section className="flex min-h-[calc(100dvh-7rem)] flex-col overflow-hidden rounded-xl border border-line-soft bg-surface-panel/85" aria-label={`${label}列`} data-storyboard-column={kind}>
@@ -58,17 +103,18 @@ function StoryboardColumn({ kind, label, items, onAddToChat, onOpenDetails }: {
       </header>
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
         {items.map((item) => (
-          <StoryboardItemCard key={item.id} item={item} onAddToChat={onAddToChat} onOpenDetails={onOpenDetails} />
+          <StoryboardItemCard key={item.id} item={item} onAddToChat={onAddToChat} onOpenDetails={onOpenDetails} controls={controls} />
         ))}
       </div>
     </section>
   );
 }
 
-function StoryboardItemCard({ item, onAddToChat, onOpenDetails }: {
+function StoryboardItemCard({ item, onAddToChat, onOpenDetails, controls }: {
   item: StoryboardItem;
   onAddToChat: (item: StoryboardItem) => void;
   onOpenDetails: (nodeId: WorkflowNodeId) => void;
+  controls: StoryboardClaimControls;
 }) {
   return (
     <article className="overflow-hidden rounded-lg border border-line-soft bg-surface-node shadow-card" data-storyboard-item={item.id} data-node-id={item.nodeId}>
@@ -83,6 +129,7 @@ function StoryboardItemCard({ item, onAddToChat, onOpenDetails }: {
             {item.metadata.map((value) => <span key={value} className="rounded-full border border-line-soft bg-surface-hover px-2 py-0.5 text-[10px] tabular-nums text-ink-muted">{value}</span>)}
           </div>
         ) : null}
+        <StoryboardItemClaimRow item={item} controls={controls} />
         <div className="flex items-center gap-1.5 border-t border-line-soft pt-2">
           <Button type="button" variant="ghost" size="sm" className="h-7 min-w-0 flex-1 gap-1 px-2 text-[11px] text-ink-muted hover:text-ink" onClick={() => onAddToChat(item)} aria-label={`添加到对话：${item.title}`}>
             <MessageSquarePlus className="size-3.5" />

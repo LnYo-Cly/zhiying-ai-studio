@@ -1,4 +1,5 @@
 import { getImageContentUrls, getTextContentPlainText, type NodeGroup, type WorkflowDocument, type WorkflowNode, type WorkflowNodeId } from "@/lib/zhiying/workflow-model";
+import { readShotClaim, type ShotClaim } from "@/lib/zhiying/shot-claim";
 
 export const STORYBOARD_COLUMN_ORDER = ["audio", "text", "image", "video"] as const;
 
@@ -19,6 +20,10 @@ export type StoryboardItem = {
   fileName?: string;
   /** 分镜组成员在组顺序中的镜头序号（1 起）；非分镜组成员无此字段。 */
   shotNumber?: number;
+  /** C4 镜头认领（config.shotClaim 的只读投影；未认领为 null）。 */
+  shotClaim?: ShotClaim | null;
+  /** 锁定节点的认领/指派操作禁用（防误改边界）。 */
+  locked?: boolean;
   placeholder: boolean;
 };
 
@@ -163,6 +168,8 @@ function baseItem(node: WorkflowNode, kind: StoryboardColumnKind, index: number)
     title: `${node.title} - 副本${index + 1}`,
     kind,
     sourceIndex: index,
+    shotClaim: readShotClaim(node),
+    locked: node.locked === true,
   } as const;
 }
 
