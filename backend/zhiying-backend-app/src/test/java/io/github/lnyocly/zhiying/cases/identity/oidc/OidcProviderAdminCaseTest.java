@@ -62,6 +62,8 @@ class OidcProviderAdminCaseTest {
     void clientSecretIsStoredEncryptedAndNeverEchoed() throws Exception {
         OidcProviderResponseDTO created = providerCase.create(request("corp", "super-secret-value"));
 
+        assertTrue(created.id().startsWith("oidp_"));
+        assertTrue(created.id().length() <= 40, "id must fit identity_oidc_provider.id varchar(40): " + created.id());
         assertTrue(created.clientSecretConfigured());
         String json = new ObjectMapper().writeValueAsString(created);
         assertFalse(json.contains("super-secret-value"), json);

@@ -79,7 +79,8 @@ public class OidcProviderAdminCaseImpl {
 
     public OidcProviderResponseDTO create(OidcProviderRequestDTO request) {
         OidcProviderEntity provider = apply(request);
-        provider.setId("oidp_" + UUID.randomUUID());
+        // identity_oidc_provider.id 列宽为 varchar(40)，oidp_ (5) + 无连字符 UUID (32) = 37 字符；带连字符为 41 字符会溢出
+        provider.setId("oidp_" + UUID.randomUUID().toString().replace("-", ""));
         provider.setCreatedAt(Instant.now());
         assertNoLockout(provider);
         try {
