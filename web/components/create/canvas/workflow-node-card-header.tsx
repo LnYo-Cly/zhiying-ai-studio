@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { AlertCircle, CheckCircle2, Download, Maximize2, Pencil } from "lucide-react";
 import type { WorkflowNodeId } from "@/lib/zhiying/workflow-model";
+import { SHOT_PROGRESS_LABELS, type ShotClaim } from "@/lib/zhiying/shot-claim";
 import { TextFontToolbar } from "./text-font-toolbar";
 
 export function NodeTitleDisplay({
@@ -11,6 +12,7 @@ export function NodeTitleDisplay({
   onRename,
   meta,
   active,
+  claim,
 }: {
   nodeId: WorkflowNodeId;
   title: string;
@@ -19,6 +21,8 @@ export function NodeTitleDisplay({
   meta?: string;
   /** 选中/聚焦/连线目标时标题全不透明，否则 0.78。 */
   active?: boolean;
+  /** C4 镜头认领：有认领时在旁标渲染 @成员 · 进度 胶囊。 */
+  claim?: ShotClaim | null;
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(title);
@@ -64,6 +68,16 @@ export function NodeTitleDisplay({
         {title}
       </span>
       {meta ? <span className="shrink-0 whitespace-nowrap text-[9px] font-medium tabular-nums" style={{ color: "var(--canvas-node-muted)" }}>{meta}</span> : null}
+      {claim ? (
+        <span
+          data-node-shot-claim
+          className="max-w-24 shrink-0 truncate whitespace-nowrap rounded-full px-1.5 py-0.5 text-[9px] font-semibold"
+          style={{ background: "color-mix(in oklch, var(--canvas-status-loading) 18%, transparent)", color: "var(--canvas-node-text)" }}
+          title={`镜头认领：${claim.assigneeName ? `@${claim.assigneeName} · ` : ""}${SHOT_PROGRESS_LABELS[claim.status]}`}
+        >
+          {claim.assigneeName ? `@${claim.assigneeName} · ` : ""}{SHOT_PROGRESS_LABELS[claim.status]}
+        </span>
+      ) : null}
       {/* 铅笔常显（hover 加亮），双击文本仍可进编辑。 */}
       <button
         type="button"

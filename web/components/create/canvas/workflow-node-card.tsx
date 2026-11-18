@@ -23,6 +23,7 @@ import { NODE_HEADBAR_ACTION_EVENT } from "./canvas-node-head-bar";
 import { TIMELINE_OPEN_EVENT } from "./timeline-events";
 import { dispatchScriptDetailOpen } from "../hooks/canvas-script-detail";
 import { dispatchMediaToolbarAction } from "./node-media-toolbar-actions";
+import { readShotClaim } from "@/lib/zhiying/shot-claim";
 
 /** 有内容的图片/视频节点标题 meta：分辨率（LibTV §四.12/截图12）。 */
 function titleMeta(node: WorkflowNode): string | undefined {
@@ -208,7 +209,7 @@ function WorkflowNodeCardImpl({
           style={{ transform: "scale(var(--canvas-inv-zoom, 1))", transformOrigin: "left center", whiteSpace: "nowrap", maxWidth: `min(240px, calc(${Math.round(node.box.width)}px * var(--canvas-zoom, 1)))`, color: titleActive ? "var(--canvas-node-text)" : "var(--canvas-node-muted)" }}
         >
           <meta.icon className="size-3 shrink-0" strokeWidth={1.8} aria-hidden="true" />
-          <NodeTitleDisplay nodeId={node.id} title={node.title} onRename={onTitleRename} meta={titleMeta(node)} active={titleActive} />
+          <NodeTitleDisplay nodeId={node.id} title={node.title} onRename={onTitleRename} meta={titleMeta(node)} active={titleActive} claim={readShotClaim(node)} />
           {node.locked ? <span className="ml-0.5 shrink-0" title="已锁定（右键解锁）" aria-label="已锁定"><Lock className="size-3 text-ink-floor" aria-hidden="true" /></span> : null}
         </div>
       </div>

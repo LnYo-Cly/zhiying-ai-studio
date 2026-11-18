@@ -274,6 +274,7 @@ export function CanvasWorkflowSurface(props: Record<string, any> & { onStageBack
         onClose={() => setContextMenu(null)}
         nodeLocked={(nodeId: string) => workflow.nodes.some((node: { id: string; locked?: boolean }) => node.id === nodeId && node.locked)}
         nodeKind={(nodeId: string) => workflow.nodes.find((node: { id: string; kind?: string }) => node.id === nodeId)?.kind}
+        resolveNode={(nodeId: string) => workflow.nodes.find((node: { id: string }) => node.id === nodeId)}
       />
     </div>
   );

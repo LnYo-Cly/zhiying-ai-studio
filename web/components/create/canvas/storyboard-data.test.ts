@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { addWorkflowNode, createEmptyWorkflow, type NodeContent, type NodeGroup, type WorkflowNode, type WorkflowNodeKind } from "@/lib/zhiying/workflow-model";
+import { applyShotClaimPatch } from "@/lib/zhiying/shot-claim";
 import { deriveStoryboardColumns, orderStoryboardNodes } from "./storyboard-data";
 
 function makeNode(kind: WorkflowNodeKind, title: string, content?: NodeContent, previewAssets: string[] = []): WorkflowNode {
@@ -72,6 +73,26 @@ describe("deriveStoryboardColumns", () => {
     expect(columns[0].items[0]).toMatchObject({ placeholder: true, title: "待生成音频 - 副本1" });
     expect(columns[1].items[0]).toMatchObject({ placeholder: false, text: "雨夜里，主角回头。" });
     expect(columns[2].items[0]).toMatchObject({ placeholder: true, url: undefined });
+  });
+});
+
+describe("deriveStoryboardColumns 认领与锁定注入", () => {
+  test("把 config.shotClaim 与 locked 注入每个故事板条目", () => {
+    const node = makeNode("image", "已认领图片");
+    // 用真实写回 API 造认领，避免测试自己编造 config JSON 形状。
+    const claimed = applyShotClaimPatch({ ...createEmptyWorkflow(), nodes: [node] }, node.id, { assigneeId: "u1", assigneeName: "小林", status: "review" });
+    const [column] = deriveStoryboardColumns({ nodes: [{ ...claimed.nodes[0], locked: true }] });
+
+    expect(column.items[0].shotClaim).toMatchObject({ assigneeId: "u1", assigneeName: "小林", status: "review" });
+    expect(column.items[0].shotClaim?.updatedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    expect(column.items[0].locked).toBe(true);
+  });
+
+  test("未认领节点注入 null 认领与 false 锁定", () => {
+    const [column] = deriveStoryboardColumns({ nodes: [makeNode("video", "视频节点")] });
+
+    expect(column.items[0].shotClaim).toBeNull();
+    expect(column.items[0].locked).toBe(false);
   });
 });
 

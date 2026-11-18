@@ -23,6 +23,7 @@ import { getStoredUser } from "@/lib/auth/auth-client";
 import { useCommentMode } from "../hooks/use-comment-mode";
 import { StoryboardView } from "./storyboard-view";
 import { useStoryboardActions } from "./storyboard-actions";
+import { useShotClaimHost } from "../hooks/use-shot-claim-host";
 import { CanvasViewSurface } from "./canvas-view-surface";
 import { CanvasWorkflowSurface } from "./canvas-workflow-surface";
 
@@ -39,6 +40,15 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
   } = props;
   const { onAddToChat: handleStoryboardAddToChat, onOpenDetails: handleStoryboardOpenDetails } = useStoryboardActions({
     focusAgentOnNode, locateNode, setAgentPrefill, setDetailNodeId, setBanner,
+  });
+  // C4 镜头认领宿主：项目成员 + 认领写回通道（故事板与画布右键菜单共用）。
+  const { currentUser: shotClaimUser, members: projectMembers, patchShotClaim } = useShotClaimHost({
+    projectId: workflow.projectId,
+    localFixture: Boolean(props.launch?.localFixture),
+    readOnly: Boolean(props.launch?.readOnly),
+    getWorkflow: () => workflow,
+    setWorkflowSynced,
+    pushCanvasSnapshot: props.pushCanvasSnapshot,
   });
   // 协作 P1-4/P2：presence 发送（光标/选区/视口 camera——follow 的数据源）
   useCollabPresenceSend({ viewportRef: canvasViewportRef, sendPresence, toCanvasPoint, selectedNodeIds, camera: { x: canvasPan.x, y: canvasPan.y, zoom: canvasZoom } });
@@ -81,7 +91,7 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
             <CanvasViewSurface
               view={workspaceView}
               workflow={<CanvasWorkflowSurface {...props} onStageBackgroundClick={onStageBackgroundClick} />}
-              storyboard={<StoryboardView workflow={workflow} onAddToChat={handleStoryboardAddToChat} onOpenDetails={handleStoryboardOpenDetails} />}
+              storyboard={<StoryboardView workflow={workflow} onAddToChat={handleStoryboardAddToChat} onOpenDetails={handleStoryboardOpenDetails} currentUser={shotClaimUser} members={projectMembers} readOnly={Boolean(props.launch?.readOnly)} onPatchShotClaim={patchShotClaim} />}
               editing={(
                 <EditingSurfaceSlot
                   view={workspaceView}
