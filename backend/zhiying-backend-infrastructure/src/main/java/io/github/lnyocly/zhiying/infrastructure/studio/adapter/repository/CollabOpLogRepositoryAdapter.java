@@ -31,4 +31,9 @@ public class CollabOpLogRepositoryAdapter implements CollabOpLogRepository {
     public long countSince(String workspaceId, long afterSeq) {
         return dao.countSince(workspaceId, afterSeq);
     }
+
+    @Override
+    public List<TimedOpLogEntry> listRecent(String workspaceId, int limit) {
+        return dao.listRecent(workspaceId, Math.max(1, limit));
+    }
 }

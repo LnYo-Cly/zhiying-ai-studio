@@ -39,4 +39,15 @@ public interface ICollabOpLogDao {
 
     @Select("select count(*) from workspace_op_log where workspace_id = #{workspaceId} and seq > #{afterSeq}")
     long countSince(@Param("workspaceId") String workspaceId, @Param("afterSeq") long afterSeq);
+
+    @Select("""
+            select seq, actor_id as actorId, op::text as opJson, created_at as createdAt
+            from workspace_op_log
+            where workspace_id = #{workspaceId}
+            order by seq desc
+            limit #{limit}
+            """)
+    List<CollabOpLogRepository.TimedOpLogEntry> listRecent(
+            @Param("workspaceId") String workspaceId,
+            @Param("limit") int limit);
 }

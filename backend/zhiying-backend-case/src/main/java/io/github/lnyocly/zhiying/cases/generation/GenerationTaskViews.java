@@ -79,6 +79,14 @@ public final class GenerationTaskViews {
         }
     }
 
+    /** 活动流/提醒用：提示词短摘要（按 maxChars 截断，无提示词返回 null）。 */
+    public static String promptExcerpt(String requestPayloadJson, int maxChars) {
+        String summary = promptSummary(referencePackage(requestPayloadJson));
+        if (summary == null) return null;
+        if (maxChars <= 0 || summary.length() <= maxChars) return summary;
+        return summary.substring(0, maxChars - 1) + "…";
+    }
+
     /** 管理端列表只展示折叠后的摘要；空白提示词不外泄空串，统一为 null。 */
     private static String promptSummary(JsonNode referencePackage) {
         if (referencePackage == null) return null;

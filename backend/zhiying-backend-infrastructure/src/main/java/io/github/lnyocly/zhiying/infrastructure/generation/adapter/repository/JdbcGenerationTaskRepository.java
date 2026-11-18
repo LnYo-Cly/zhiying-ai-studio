@@ -100,6 +100,11 @@ public class JdbcGenerationTaskRepository implements GenerationTaskRepository {
         mapper.cancel(taskId, java.time.Instant.now());
     }
 
+    @Override
+    public List<GenerationTask> listByProject(String projectId, int limit) {
+        return mapper.listByProject(projectId, Math.max(1, limit)).stream().map(this::toDomain).toList();
+    }
+
     private GenerationTaskPO toEntity(GenerationTask task) {
         GenerationTaskPO entity = new GenerationTaskPO();
         entity.setTaskId(task.taskId());

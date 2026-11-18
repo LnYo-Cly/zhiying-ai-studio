@@ -66,6 +66,40 @@ class ProjectWorkspaceServiceTest {
     }
 
     @Test
+    void replayingIdenticalContentWithStaleRevisionReturnsCurrentSnapshot() {
+        service.save(PROJECT_ID, request(PROJECT_ID, 0, "第一版"));
+        ProjectWorkspaceResponseDTO latest = service.save(PROJECT_ID, request(PROJECT_ID, 1, "第二版"));
+
+        ProjectWorkspaceResponseDTO replay = service.save(PROJECT_ID, request(PROJECT_ID, 1, "第二版"));
+
+        assertEquals(2, replay.revision());
+        assertEquals(latest.workflow(), replay.workflow());
+        assertEquals("第二版", service.get(PROJECT_ID).workflow().path("title").asText());
+    }
+
+    @Test
+    void replayIgnoresVolatileUpdatedAtTimestamps() {
+        service.save(PROJECT_ID, requestWithTimestamp(PROJECT_ID, 0, "同一版", "2026-07-01T10:00:00Z"));
+
+        ProjectWorkspaceResponseDTO replay = service.save(
+                PROJECT_ID, requestWithTimestamp(PROJECT_ID, 0, "同一版", "2026-07-01T11:30:00Z"));
+
+        assertEquals(1, replay.revision());
+        assertEquals("同一版", replay.workflow().path("title").asText());
+    }
+
+    @Test
+    void differentContentWithStaleRevisionStillConflicts() {
+        service.save(PROJECT_ID, request(PROJECT_ID, 0, "第一版"));
+
+        ApiProblem conflict = assertThrows(ApiProblem.class,
+                () -> service.save(PROJECT_ID, request(PROJECT_ID, 0, "另一版")));
+
+        assertEquals(HttpStatus.CONFLICT, conflict.status());
+        assertEquals("workspace_conflict", conflict.code());
+    }
+
+    @Test
     void turnsOnlyDuplicateInsertRacesIntoWorkspaceConflicts() {
         workspaces.failNextInsert(new DuplicateKeyException("duplicate workspace"));
 
@@ -115,6 +149,17 @@ class ProjectWorkspaceServiceTest {
                 "workspace-document.v1",
                 expectedRevision,
                 json("{\"schemaVersion\":1,\"projectId\":\"" + documentProjectId + "\",\"title\":\"" + title + "\",\"nodes\":[],\"edges\":[]}"),
+                json("{\"schemaVersion\":1,\"projectId\":\"" + documentProjectId + "\",\"entries\":[]}")
+        );
+    }
+
+    private ProjectWorkspaceSaveRequestDTO requestWithTimestamp(String documentProjectId, long expectedRevision,
+                                                                String title, String updatedAt) {
+        return new ProjectWorkspaceSaveRequestDTO(
+                "workspace-document.v1",
+                expectedRevision,
+                json("{\"schemaVersion\":1,\"projectId\":\"" + documentProjectId + "\",\"title\":\"" + title
+                        + "\",\"updatedAt\":\"" + updatedAt + "\",\"nodes\":[],\"edges\":[]}"),
                 json("{\"schemaVersion\":1,\"projectId\":\"" + documentProjectId + "\",\"entries\":[]}")
         );
     }

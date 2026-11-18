@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import localFont from "next/font/local";
 import { Geist_Mono } from "next/font/google";
 import { ThemeSync } from "@/components/theme/theme-sync";
+import { PageViewBeacon } from "@/components/telemetry/page-view-beacon";
 import { Toaster } from "@/components/ui/toast";
 import "./globals.css";
 
@@ -37,6 +38,7 @@ export default function RootLayout({
     >
       <body className="min-h-full flex flex-col">
         <ThemeSync />
+        <PageViewBeacon />
         {children}
         <Toaster />
       </body>

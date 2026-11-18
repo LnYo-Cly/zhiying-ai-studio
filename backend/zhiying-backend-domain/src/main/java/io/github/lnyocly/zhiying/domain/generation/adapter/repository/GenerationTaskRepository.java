@@ -48,4 +48,12 @@ public interface GenerationTaskRepository {
     List<GenerationTask> listEpisodeShots(String projectId, int limit);
 
     void cancel(String taskId);
+
+    /**
+     * 项目动态（C2）：项目下最近的终态/非终态任务，按完成/更新时间倒序。
+     * 默认空集：既有测试替身不覆写时活动流退化为无生成动态。
+     */
+    default List<GenerationTask> listByProject(String projectId, int limit) {
+        return List.of();
+    }
 }

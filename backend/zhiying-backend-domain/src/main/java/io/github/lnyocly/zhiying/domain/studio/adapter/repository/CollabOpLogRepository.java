@@ -19,6 +19,17 @@ public interface CollabOpLogRepository {
     /** 快照点之后的日志行数（判断补发是否超阈值回 snapshot）。 */
     long countSince(String workspaceId, long afterSeq);
 
+    /**
+     * 最近 limit 条 op（seq 倒序，带写入时刻）——项目活动流用。
+     * 默认空集：既有测试替身（Fake）不覆写时活动流退化为无画布动态，不影响历史回放。
+     */
+    default List<TimedOpLogEntry> listRecent(String workspaceId, int limit) {
+        return List.of();
+    }
+
     record OpLogEntry(long seq, String actorId, String opJson) {
+    }
+
+    record TimedOpLogEntry(long seq, String actorId, String opJson, java.time.Instant createdAt) {
     }
 }
