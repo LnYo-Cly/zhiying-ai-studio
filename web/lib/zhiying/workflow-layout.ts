@@ -171,18 +171,18 @@ export function organizeWorkflowCanvasLayout(
   // Undirected adjacency restricted to movable nodes: an edge to a locked node
   // does not make a node part of a movable component (the locked end stays put).
   const movableNeighbors = new Map<WorkflowNodeId, Set<WorkflowNodeId>>();
-  for (const id of movableIds) movableNeighbors.set(id, new Set());
-  for (const id of movableIds) {
-    for (const targetId of outgoing.get(id)!) {
-      if (!movableIds.has(targetId)) continue;
+  Array.from(movableIds).forEach(id => movableNeighbors.set(id, new Set()));
+  Array.from(movableIds).forEach(id => {
+    Array.from(outgoing.get(id)!).forEach(targetId => {
+      if (!movableIds.has(targetId)) return;
       movableNeighbors.get(id)!.add(targetId);
       movableNeighbors.get(targetId)!.add(id);
-    }
-  }
+    });
+  });
   const linkedIds = new Set<WorkflowNodeId>();
-  for (const id of movableIds) {
+  Array.from(movableIds).forEach(id => {
     if (movableNeighbors.get(id)!.size > 0) linkedIds.add(id);
-  }
+  });
 
   const bands: LayoutBand[] = collectLayoutComponents(linkedIds, movableNeighbors, nodeByVisibleId)
     .map((component) => layoutComponentBand(component, incoming, outgoing, nodeByVisibleId, workflowOrder, columnGap, rowGap));
@@ -196,9 +196,9 @@ export function organizeWorkflowCanvasLayout(
   let cursorY = originY;
   bands.forEach((band, index) => {
     const top = cursorY + avoidPinnedShift(band, originX, cursorY, pinnedBoxes);
-    for (const [id, local] of band.boxes) {
+    Array.from(band.boxes).forEach(([id, local]) => {
       nextBoxes.set(id, { ...nodeByVisibleId.get(id)!.box, x: originX + local.x, y: top + local.y });
-    }
+    });
     cursorY = top + band.height + (index === bands.length - 1 ? 0 : ORGANIZE_BAND_GAP);
   });
 
@@ -439,14 +439,15 @@ function avoidPinnedShift(
 function orderByNeighborBarycenter(
   currentLayer: WorkflowNodeId[],
   neighborLayer: WorkflowNodeId[],
-  neighborMap: Map<WorkflowNodeId, Set<WorkflowNodeId>>,
-  nodeByVisibleId: Map<WorkflowNodeId, WorkflowNode>,
+  neighborMap: ReadonlyMap<WorkflowNodeId, ReadonlySet<WorkflowNodeId>>,
+  nodeByVisibleId: ReadonlyMap<WorkflowNodeId, WorkflowNode>,
 ): WorkflowNodeId[] {
   const neighborPosition = new Map<WorkflowNodeId, number>();
   neighborLayer.forEach((id, index) => neighborPosition.set(id, index));
 
   const decorated = currentLayer.map((id, index) => {
-    const neighbors = neighborMap.get(id)!;
+    const neighbors = neighborMap.get(id) as ReadonlySet<WorkflowNodeId> | undefined;
+  if (!neighbors) return { id, barycenter: index, y: nodeByVisibleId.get(id)!.box.y, index };
     let sum = 0;
     let count = 0;
     for (const neighborId of neighbors) {
