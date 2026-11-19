@@ -10,6 +10,7 @@ import io.github.lnyocly.zhiying.api.error.ApiProblem;
 import io.github.lnyocly.zhiying.api.error.ComposerProblem;
 import io.github.lnyocly.zhiying.cases.billing.CreditCaseImpl;
 import io.github.lnyocly.zhiying.cases.billing.SubscriptionCaseImpl;
+import io.github.lnyocly.zhiying.cases.studio.ProjectAccessGuard;
 import io.github.lnyocly.zhiying.domain.agent.adapter.repository.ModelCatalogRepository;
 import io.github.lnyocly.zhiying.domain.billing.adapter.repository.UserProviderCredentialRepository;
 import io.github.lnyocly.zhiying.domain.composer.adapter.repository.ComposerQuoteRepository;
@@ -57,6 +58,8 @@ public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
     /** 协作 P0：项目级并发闸门（服务端权威，前端 per-client 队列在多人下不够）。 */
     private final int projectImageConcurrency;
     private final int projectVideoConcurrency;
+    /** C3：项目级高成本动作策略；null 只在无持久化的兼容 wiring 里出现。 */
+    private final ProjectAccessGuard accessGuard;
 
     /** 闸门默认值与下限（@Value 默认走配置文件，这两个常量供 test 重载与钳制用）。 */
     private static final int DEFAULT_PROJECT_IMAGE_CONCURRENCY = 4;
@@ -81,7 +84,8 @@ public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
             @Value("${zhiying.composer.quote-ttl-seconds:300}") long quoteTtlSeconds,
             @Value("${zhiying.composer.async:true}") boolean asyncEnabled,
             @Value("${zhiying.composer.project-image-concurrency:4}") int projectImageConcurrency,
-            @Value("${zhiying.composer.project-video-concurrency:2}") int projectVideoConcurrency
+            @Value("${zhiying.composer.project-video-concurrency:2}") int projectVideoConcurrency,
+            ProjectAccessGuard accessGuard
     ) {
         this.currentUser = currentUser;
         this.projects = projects;
@@ -103,6 +107,7 @@ public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
         this.asyncEnabled = asyncEnabled;
         this.projectImageConcurrency = Math.max(MIN_PROJECT_CONCURRENCY, projectImageConcurrency);
         this.projectVideoConcurrency = Math.max(MIN_PROJECT_CONCURRENCY, projectVideoConcurrency);
+        this.accessGuard = accessGuard;
     }
 
     /** Test-facing overload: no external transaction manager. */
@@ -124,7 +129,30 @@ public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
     ) {
         this(currentUser, projects, quotes, submissions, credits, subscriptions, modelCatalog,
                 userCredentials, textProvider, media, video, objectMapper, null, quoteTtlSeconds,
-                asyncEnabled, DEFAULT_PROJECT_IMAGE_CONCURRENCY, DEFAULT_PROJECT_VIDEO_CONCURRENCY);
+                asyncEnabled, DEFAULT_PROJECT_IMAGE_CONCURRENCY, DEFAULT_PROJECT_VIDEO_CONCURRENCY, null);
+    }
+
+    /** Test-facing overload carrying the C3 action-policy guard. */
+    public ComposerGenerationCaseImpl(
+            CurrentUserPort currentUser,
+            ProjectRepository projects,
+            ComposerQuoteRepository quotes,
+            ComposerSubmissionRepository submissions,
+            CreditCaseImpl credits,
+            SubscriptionCaseImpl subscriptions,
+            ModelCatalogRepository modelCatalog,
+            UserProviderCredentialRepository userCredentials,
+            TextGenerationPort textProvider,
+            ComposerMediaGenerator media,
+            ComposerVideoTaskBridge video,
+            ObjectMapper objectMapper,
+            long quoteTtlSeconds,
+            boolean asyncEnabled,
+            ProjectAccessGuard accessGuard
+    ) {
+        this(currentUser, projects, quotes, submissions, credits, subscriptions, modelCatalog,
+                userCredentials, textProvider, media, video, objectMapper, null, quoteTtlSeconds,
+                asyncEnabled, DEFAULT_PROJECT_IMAGE_CONCURRENCY, DEFAULT_PROJECT_VIDEO_CONCURRENCY, accessGuard);
     }
 
     @Override
@@ -149,6 +177,7 @@ public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
         String userId = currentUser.userId();
         ComposerDraft draft = drafts.map(request);
         requireOwnedProject(draft.projectId(), userId);
+        requireVideoPolicy(draft, userId);
         ComposerReferenceSupport.validateReferences(draft);
         List<io.github.lnyocly.zhiying.domain.composer.model.ComposerReference> linked =
                 ComposerReferenceSupport.autoLinkReferences(draft);
@@ -202,6 +231,7 @@ public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
         String userId = currentUser.userId();
         ComposerDraft draft = drafts.map(request.draft());
         requireOwnedProject(draft.projectId(), userId);
+        requireVideoPolicy(draft, userId);
         // 协作 P0：同镜活跃生成去重（唯一索引兜竞态），防两人对同一镜各点一次双倍扣费。
         if (draft.nodeId() != null && !draft.nodeId().isBlank()) {
             ComposerSubmission active = submissions.findActiveByShot(draft.projectId(), draft.nodeId()).orElse(null);
@@ -321,6 +351,13 @@ public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
         }
         if (ProjectRepository.ROLE_VIEWER.equals(role)) {
             throw invalid("当前角色为只读，无权执行生成操作。");
+        }
+    }
+
+    /** C3：视频模态受项目策略约束（editor 开关关闭 → 403 project_action_restricted）；其它模态不受限。 */
+    private void requireVideoPolicy(ComposerDraft draft, String userId) {
+        if (accessGuard != null && "video".equals(draft.modality())) {
+            accessGuard.requireVideoGenerationAllowed(draft.projectId(), userId);
         }
     }
 

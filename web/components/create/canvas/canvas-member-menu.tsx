@@ -7,10 +7,15 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   addProjectMember,
+  agentApprovalRestricted,
+  DEFAULT_PROJECT_ACTION_POLICY,
   loadProjectMembers,
   removeProjectMember,
   roleOfUser,
+  updateProjectActionPolicy,
   updateProjectMemberRole,
+  videoGenerationRestricted,
+  type ProjectActionPolicy,
   type ProjectMember,
   type ProjectRole,
 } from "@/lib/zhiying/project-members-api";
@@ -18,7 +23,8 @@ import { disableProjectShare, enableProjectShare } from "@/lib/zhiying/project-s
 
 /**
  * 协作 P0 成员菜单（画布顶栏）：成员列表 + 邀请（按已注册邮箱）+ 角色/移除。
- * 管理动作仅 owner 可见；viewer/editor 只读列表。我的角色经 onRoleResolved 回传装配层。
+ * 管理动作仅 owner 可见；viewer/editor 只读列表。C3：owner 在此配置「协作者能否批准
+ * Agent 操作 / 触发视频生成」，受限 editor 看到只读策略提示。我的角色经 onRoleResolved 回传装配层。
  */
 export function CanvasMemberMenu({ projectId, onRoleResolved }: {
   projectId: string;
@@ -27,6 +33,7 @@ export function CanvasMemberMenu({ projectId, onRoleResolved }: {
   const user = useOptionalAuthUser();
   const [members, setMembers] = useState<ProjectMember[] | null>(null);
   const [myRole, setMyRole] = useState<ProjectRole | null>(null);
+  const [policy, setPolicy] = useState<ProjectActionPolicy>(DEFAULT_PROJECT_ACTION_POLICY);
   const [email, setEmail] = useState("");
   const [inviteRole, setInviteRole] = useState<"editor" | "viewer">("editor");
   const [notice, setNotice] = useState<string | null>(null);
@@ -35,12 +42,14 @@ export function CanvasMemberMenu({ projectId, onRoleResolved }: {
     loadProjectMembers(projectId)
       .then((list) => {
         setMembers(list.members);
+        setPolicy(list.policy);
         const role = roleOfUser(list, user?.userId);
         setMyRole(role);
         onRoleResolved?.(role);
       })
       .catch(() => {
         setMembers(null);
+        setPolicy(DEFAULT_PROJECT_ACTION_POLICY);
         setMyRole(null);
         onRoleResolved?.(null);
       });
@@ -76,8 +85,19 @@ export function CanvasMemberMenu({ projectId, onRoleResolved }: {
       setNotice(error instanceof Error ? error.message : "移除失败");
     }
   };
+  const togglePolicy = async (key: "editorCanApproveAgent" | "editorCanGenerateVideo") => {
+    try {
+      const next = await updateProjectActionPolicy(projectId, { [key]: !policy[key] });
+      setPolicy(next);
+      setNotice("协作者权限已更新");
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "权限更新失败");
+    }
+  };
 
   const isOwner = myRole === "owner";
+  const restrictedEditor = myRole === "editor"
+    && (agentApprovalRestricted(myRole, policy) || videoGenerationRestricted(myRole, policy));
   return (
     <Popover>
       <PopoverTrigger
@@ -133,6 +153,37 @@ export function CanvasMemberMenu({ projectId, onRoleResolved }: {
             ))}
           </ul>
         )}
+        {isOwner ? (
+          <div className="border-t border-line-soft pt-1" data-member-policy>
+            <p className="px-1 pb-0.5 text-[11px] font-bold text-ink-muted">协作者可做的动作</p>
+            {([
+              ["editorCanApproveAgent", "批准 Agent 操作"],
+              ["editorCanGenerateVideo", "触发视频生成"],
+            ] as const).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                role="switch"
+                aria-checked={policy[key]}
+                aria-label={label}
+                data-policy={key}
+                className="flex w-full items-center justify-between rounded px-1 py-1 text-[11px] text-ink hover:bg-surface-hover"
+                onClick={() => void togglePolicy(key)}
+              >
+                <span>{label}</span>
+                <span className={policy[key] ? "text-accent-info" : "text-accent-warning/80"}>
+                  {policy[key] ? "允许" : "仅所有者"}
+                </span>
+              </button>
+            ))}
+          </div>
+        ) : restrictedEditor ? (
+          <p className="border-t border-line-soft px-1 pt-1 text-[10px] leading-relaxed text-ink-floor" data-policy-hint>
+            {videoGenerationRestricted(myRole, policy) ? "视频生成仅项目所有者可发起；" : ""}
+            {agentApprovalRestricted(myRole, policy) ? "Agent 操作需项目所有者批准；" : ""}
+            这是项目所有者设置的协作策略。
+          </p>
+        ) : null}
         {isOwner ? (
           <div className="flex items-center gap-1 border-t border-line-soft pt-1">
             <button type="button" className="w-full rounded px-1 py-1 text-[10px] text-canvas-emphasis hover:bg-surface-hover" data-share-enable

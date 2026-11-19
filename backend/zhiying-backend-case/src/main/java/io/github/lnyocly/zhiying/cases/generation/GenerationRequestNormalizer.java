@@ -40,7 +40,7 @@ final class GenerationRequestNormalizer {
         if (!REQUEST_SCHEMA.equals(request.schemaVersion())) {
             throw problem("invalid_request", "不支持的 generation request schema", HttpStatus.BAD_REQUEST);
         }
-        if (!isSupportedVideoModel(request.model())) {
+        if (!isVideoModel(request.model())) {
             throw problem("generation_invalid_reference",
                     "未知视频模型：" + request.model() + "（需在模型目录中启用 video 模型）");
         }
@@ -64,7 +64,7 @@ final class GenerationRequestNormalizer {
     }
 
     /** Enabled {@code video} model in the catalog. */
-    private boolean isSupportedVideoModel(String model) {
+    boolean isVideoModel(String model) {
         if (model == null || model.isBlank() || modelCatalog == null) return false;
         return modelCatalog.listEnabled("video").stream()
                 .anyMatch(row -> model.equals(String.valueOf(row.get("id"))));
