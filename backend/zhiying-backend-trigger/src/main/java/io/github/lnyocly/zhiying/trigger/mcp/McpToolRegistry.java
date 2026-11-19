@@ -197,6 +197,8 @@ public class McpToolRegistry {
         String prompt = required(args, "prompt");
         String idempotencyKey = required(args, "idempotencyKey");
         accessGuard.requireAccess(projectId, ProjectAccessGuard.ROLE_EDITOR);
+        // C3：generation.queue 只产视频任务，统一受项目视频开关约束。
+        accessGuard.requireVideoGenerationAllowed(projectId);
         var dto = generations.createFromAgentIntent(
                 projectId,
                 optional(args, "model"),

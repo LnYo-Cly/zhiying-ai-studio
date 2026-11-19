@@ -4,11 +4,15 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.lnyocly.zhiying.api.error.GenerationProblem;
+import io.github.lnyocly.zhiying.api.error.ApiProblem;
 import io.github.lnyocly.zhiying.api.generation.dto.GenerationRequestDTO;
 import io.github.lnyocly.zhiying.api.generation.dto.GenerationTaskResponseDTO;
 import io.github.lnyocly.zhiying.infrastructure.generation.adapter.repository.InMemoryGenerationTaskRepository;
 import io.github.lnyocly.zhiying.cases.operations.AuditLogCaseImpl;
 import io.github.lnyocly.zhiying.cases.operations.FeatureFlagCaseImpl;
+import io.github.lnyocly.zhiying.cases.studio.ProjectAccessGuard;
+import io.github.lnyocly.zhiying.domain.studio.adapter.repository.ProjectRepository;
+import io.github.lnyocly.zhiying.domain.studio.model.ProjectActionPolicy;
 import io.github.lnyocly.zhiying.domain.operations.adapter.repository.AuditLogRepository;
 import io.github.lnyocly.zhiying.domain.operations.adapter.repository.FeatureFlagRepository;
 import io.github.lnyocly.zhiying.domain.operations.model.entity.AuditLogEntity;
@@ -28,6 +32,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class GenerationTaskServiceTest {
 
@@ -447,6 +452,50 @@ class GenerationTaskServiceTest {
 
     private GenerationRequestDTO request(String shotId, String prompt) {
         return requestWithModel(shotId, prompt, "agnes-video-2.5-flash", "idem-01");
+    }
+
+    // ---- C3：视频生成的项目级高成本动作策略 ----
+
+    @Test
+    void restrictedEditorCannotQueueVideoGeneration() {
+        service = serviceWithPolicy(ProjectRepository.ROLE_EDITOR, new ProjectActionPolicy(true, false));
+
+        ApiProblem denied = assertThrows(ApiProblem.class,
+                () -> service.create(requestWithModel("shot_policy", "受限", "agnes-video-2.5-flash", "idem-policy"),
+                        "idem-policy"));
+
+        assertEquals("project_action_restricted", denied.code());
+        assertTrue(enqueued.isEmpty(), "被策略拦下的请求不得入队");
+    }
+
+    @Test
+    void ownerAndProjectsWithoutRoleRelationKeepWorking() {
+        service = serviceWithPolicy(ProjectRepository.ROLE_OWNER, new ProjectActionPolicy(false, false));
+        assertEquals("queued", service.create(
+                requestWithModel("shot_owner", "所有者", "agnes-video-2.5-flash", "idem-owner"), "idem-owner").status());
+
+        service = serviceWithPolicy(null, new ProjectActionPolicy(false, false));
+        assertEquals("queued", service.create(
+                requestWithModel("shot_async", "异步 worker", "agnes-video-2.5-flash", "idem-async"), "idem-async").status(),
+                "无角色关系的合成项目/遗留夹具沿用既有语义");
+    }
+
+    private GenerationTaskCaseImpl serviceWithPolicy(String role, ProjectActionPolicy policy) {
+        ProjectRepository projects = new ProjectRepository() {
+            public List<io.github.lnyocly.zhiying.domain.studio.model.entity.ProjectEntity> listByOwner(String ownerUserId) { return List.of(); }
+            public io.github.lnyocly.zhiying.domain.studio.model.entity.ProjectEntity findOwned(String id, String ownerUserId) { return null; }
+            public int insert(io.github.lnyocly.zhiying.domain.studio.model.entity.ProjectEntity project) { return 1; }
+            public int updateOwned(io.github.lnyocly.zhiying.domain.studio.model.entity.ProjectEntity project) { return 1; }
+            public int softDeleteOwned(String id, String ownerUserId, Instant deletedAt, Instant updatedAt) { return 1; }
+            public String findRole(String projectId, String userId) {
+                return role != null && "project_demo".equals(projectId) && "user-1".equals(userId) ? role : null;
+            }
+            public ProjectActionPolicy findActionPolicy(String projectId) { return policy; }
+        };
+        return new GenerationTaskCaseImpl(repository, objectMapper, featureFlags(), audit(), catalog(),
+                () -> "user-1", fakeQueue(), fakeBus(), noAssetContent(), permissiveBilling(),
+                new GenerationTerminalEffects(null, null, objectMapper),
+                new ProjectAccessGuard(projects, () -> "user-1"));
     }
 
     private GenerationRequestDTO requestWithModel(String shotId, String prompt, String model, String idempotencyKey) {

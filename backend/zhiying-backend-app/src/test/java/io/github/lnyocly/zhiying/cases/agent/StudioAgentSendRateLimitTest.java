@@ -19,7 +19,8 @@ class StudioAgentSendRateLimitTest {
 
     private static StudioAgentCaseImpl service(AgentSendRateLimitPort limit) {
         return new StudioAgentCaseImpl(() -> "user-1", null, null, null, null, null, null,
-                null, null, null, null, null, null, null, null, new ObjectMapper(), limit, null, null, null, null);
+                null, null, null, null, null, null, null, null, new ObjectMapper(), limit, null, null, null, null,
+                null);
     }
 
     @Test

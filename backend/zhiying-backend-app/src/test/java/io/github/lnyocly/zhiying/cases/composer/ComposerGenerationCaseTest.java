@@ -8,8 +8,10 @@ import io.github.lnyocly.zhiying.api.composer.dto.ComposerReferenceRequestDTO;
 import io.github.lnyocly.zhiying.api.composer.dto.ComposerSubmissionRequestDTO;
 import io.github.lnyocly.zhiying.api.composer.dto.ComposerSubmissionResponseDTO;
 import io.github.lnyocly.zhiying.api.error.ComposerProblem;
+import io.github.lnyocly.zhiying.api.error.ApiProblem;
 import io.github.lnyocly.zhiying.cases.billing.CreditCaseImpl;
 import io.github.lnyocly.zhiying.cases.billing.SubscriptionCaseImpl;
+import io.github.lnyocly.zhiying.cases.studio.ProjectAccessGuard;
 import io.github.lnyocly.zhiying.domain.agent.adapter.repository.ModelCatalogRepository;
 import io.github.lnyocly.zhiying.domain.billing.adapter.repository.CreditAccountRepository;
 import io.github.lnyocly.zhiying.domain.billing.adapter.repository.CreditLedgerRepository;
@@ -27,6 +29,7 @@ import io.github.lnyocly.zhiying.domain.composer.model.ComposerSubmission;
 import io.github.lnyocly.zhiying.domain.identity.adapter.port.CurrentUserPort;
 import io.github.lnyocly.zhiying.domain.story.adapter.port.TextGenerationPort;
 import io.github.lnyocly.zhiying.domain.studio.adapter.repository.ProjectRepository;
+import io.github.lnyocly.zhiying.domain.studio.model.ProjectActionPolicy;
 import io.github.lnyocly.zhiying.domain.studio.model.entity.ProjectEntity;
 import io.github.lnyocly.zhiying.domain.generation.adapter.port.ImageGenerationPort;
 import io.github.lnyocly.zhiying.domain.library.adapter.port.StorageService;
@@ -498,6 +501,44 @@ class ComposerGenerationCaseTest {
         assertEquals(0, accounts.freezeCalls);
     }
 
+    // ---- C3：项目级高成本动作策略 ----
+
+    @Test
+    void restrictedEditorIsBlockedOnVideoQuoteAndSubmitButKeepsImageGeneration() {
+        projects.role = ProjectRepository.ROLE_EDITOR;
+        projects.policy = new ProjectActionPolicy(true, false);
+        service = composerWithGuard();
+
+        ApiProblem quoteDenied = assertThrows(ApiProblem.class,
+                () -> service.quote(draft("视频镜头", "video-blocked", "video", "generate", List.of())));
+        assertEquals("project_action_restricted", quoteDenied.code());
+        assertEquals(403, quoteDenied.status().value());
+
+        ComposerDraftRequestDTO videoDraft = draft("视频镜头", "video-blocked-2", "video", "generate", List.of());
+        ApiProblem submitDenied = assertThrows(ApiProblem.class,
+                () -> service.submit(new ComposerSubmissionRequestDTO("quo_blocked", videoDraft)));
+        assertEquals("project_action_restricted", submitDenied.code());
+
+        ComposerDraftRequestDTO imageDraft = draft("定妆照", "image-allowed", "image", "generate", List.of());
+        assertEquals("image", service.quote(imageDraft).modality(), "图片生成不受视频开关阻断");
+    }
+
+    @Test
+    void ownerKeepsVideoGenerationWhenTheEditorSwitchIsOff() {
+        projects.role = ProjectRepository.ROLE_OWNER;
+        projects.policy = new ProjectActionPolicy(false, false);
+        service = composerWithGuard();
+
+        assertEquals("video", service.quote(draft("视频镜头", "owner-video", "video", "generate", List.of())).modality());
+    }
+
+    private ComposerGenerationCaseImpl composerWithGuard() {
+        return new ComposerGenerationCaseImpl(
+                () -> "user-1", projects, quotes, submissions, new CreditCaseImpl(accounts, ledger),
+                new SubscriptionCaseImpl(new FakeSubscriptions()), new FakeModels(), null, provider, null, null, json,
+                300, false, new ProjectAccessGuard(projects, () -> "user-1"));
+    }
+
     private ComposerDraftRequestDTO draft(
             String prompt,
             String requestId,
@@ -517,6 +558,8 @@ class ComposerGenerationCaseTest {
 
     private static final class FakeProjects implements ProjectRepository {
         private final ProjectEntity project;
+        private String role = ROLE_OWNER;
+        private ProjectActionPolicy policy = ProjectActionPolicy.ALLOW_ALL;
 
         private FakeProjects() {
             project = new ProjectEntity();
@@ -530,8 +573,9 @@ class ComposerGenerationCaseTest {
             return project.getId().equals(id) && project.getOwnerUserId().equals(ownerUserId) ? project : null;
         }
         public String findRole(String projectId, String userId) {
-            return findOwned(projectId, userId) != null ? ROLE_OWNER : null;
+            return findOwned(projectId, userId) != null ? role : null;
         }
+        public ProjectActionPolicy findActionPolicy(String projectId) { return policy; }
         public int insert(ProjectEntity value) { return 1; }
         public int updateOwned(ProjectEntity value) { return 1; }
         public int softDeleteOwned(String id, String ownerUserId, Instant deletedAt, Instant updatedAt) { return 1; }
