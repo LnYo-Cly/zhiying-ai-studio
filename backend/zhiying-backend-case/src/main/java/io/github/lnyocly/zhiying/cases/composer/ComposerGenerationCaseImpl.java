@@ -361,7 +361,8 @@ public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
         }
     }
 
-    private void requireTier(String userId, ComposerModelPolicy.ResolvedModel model) {        if (!subscriptions.canAccessModel(userId, model.minModelTier())) {
+    private void requireTier(String userId, ComposerModelPolicy.ResolvedModel model) {
+        if (!subscriptions.canAccessModel(userId, model.minModelTier())) {
             throw new ComposerProblem(HttpStatus.UNPROCESSABLE_ENTITY, "model_unavailable",
                     "当前订阅等级无法使用所选模型。", false);
         }
