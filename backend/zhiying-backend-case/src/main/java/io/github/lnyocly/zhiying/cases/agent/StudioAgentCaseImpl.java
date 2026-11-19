@@ -12,6 +12,7 @@ import io.github.lnyocly.zhiying.api.agent.dto.OpenSessionRequestDTO;
 import io.github.lnyocly.zhiying.api.agent.dto.SendMessageRequestDTO;
 import io.github.lnyocly.zhiying.api.agent.dto.SendMessageResponseDTO;
 import io.github.lnyocly.zhiying.cases.generation.GenerationTaskCaseImpl;
+import io.github.lnyocly.zhiying.cases.studio.ProjectAccessGuard;
 import io.github.lnyocly.zhiying.cases.billing.ByokCatalogScope;
 import io.github.lnyocly.zhiying.cases.billing.CreditCaseImpl;
 import io.github.lnyocly.zhiying.cases.billing.SubscriptionCaseImpl;
@@ -104,7 +105,8 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
             StorageService storage,
             AssetRepository assets,
             io.github.lnyocly.zhiying.domain.agent.adapter.port.AgentProjectMemoryExtractionPort projectMemory,
-            io.github.lnyocly.zhiying.cases.generation.batch.GenerationBatchCase batchCase
+            io.github.lnyocly.zhiying.cases.generation.batch.GenerationBatchCase batchCase,
+            ProjectAccessGuard accessGuard
     ) {
         this.currentUser = currentUser;
         this.sendAdmission = new StudioAgentSendAdmission(sendRateLimit, currentUser,
@@ -128,7 +130,7 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
                 new AgentAttachmentContext(storage, assets, modelCatalog), projectMemory);
         this.approvals = new StudioAgentApprovalSupport(messages, runs, resolutions, reactGateway,
                 generationTaskService, creditService, modelCatalog, userCredentials, skillSelection, payloads,
-                this.turnRunner, this::submitTurn, batchCase);
+                this.turnRunner, this::submitTurn, batchCase, new StudioAgentActionPolicy(accessGuard));
         this.asyncOps = new StudioAgentAsyncSupport(sessions, runs, reactGateway, modelCatalog,
                 payloads, this.turnRunner, this.bus, this::submitTurn);
     }
@@ -149,7 +151,7 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
     ) {
         this(currentUser, sessions, messages, runs, asks, modelCatalog, null, dialTone, reactGateway,
                 generationTaskService, creditService, subscriptionService, null, null, null, objectMapper, null,
-                null, null, null, null);
+                null, null, null, null, null);
     }
     @PreDestroy
     void shutdown() {
@@ -170,9 +172,9 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
     }
 
     /**
-     * BYOK 派生覆盖（dec_5AD7D15A）：同一 modelId 归入用户域——metadata.catalogScope=user。
-     * 常驻判据是凭据存在性（configured），credentialReady 再看启用态（covered）——
-     * 凭据停用/缺失时条目仍在「我的模型」但不可选，选择面引导去设置页。
+     * BYOK 派生覆盖（dec_5AD7D15A）：同一 modelId 归入用户域（catalogScope=user）。
+     * 常驻判据是凭据存在性（configured），credentialReady 再看启用态（covered）：
+     * 停用/缺失时条目仍可见但不可选，选择面引导去设置页。
      */
     private Map<String, Object> markByok(Map<String, Object> row, Map<String, Set<String>> routePlatforms,
                                          Set<String> configured, Set<String> covered) {
@@ -578,10 +580,7 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
         sessions.updateMetadataJson(session.getId(), session.getUserId(), metadataJson, Instant.now());
     }
 
-    /**
-     * First real user turn renames placeholder session titles so history is scannable.
-     * Known placeholders: 创作会话 / 画布会话 / 新对话 (and blank).
-     */
+    /** First real user turn renames placeholder session titles (创作会话 / 画布会话 / 新对话 / blank). */
     private void maybeAutoTitle(AgentSessionEntity session, String text, Instant now) {
         String current = session.getTitle() == null ? "" : session.getTitle().trim();
         if (!(current.isEmpty()

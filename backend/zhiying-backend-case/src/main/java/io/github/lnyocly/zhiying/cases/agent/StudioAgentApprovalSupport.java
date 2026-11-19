@@ -31,10 +31,9 @@ import java.util.Set;
 import java.util.function.Consumer;
 
 /**
- * H3 durable APPROVAL wait handling: list/find waits for the approval cards and
- * deliver the host decision back into the harness so the same execution resumes.
- * Extracted from {@link StudioAgentCaseImpl} to keep that orchestrator within the
- * source-size budget; callers still go through the case interface.
+ * H3 durable APPROVAL wait handling: list/find waits for the approval cards and deliver
+ * the host decision back into the harness so the same execution resumes. Extracted from
+ * {@link StudioAgentCaseImpl} to keep that orchestrator within the source-size budget.
  */
 final class StudioAgentApprovalSupport {
 
@@ -57,6 +56,8 @@ final class StudioAgentApprovalSupport {
     private final Consumer<Runnable> turnSubmitter;
     /** Null only on the pre-batch compatibility wiring used by older tests. */
     private final GenerationBatchCase batchApproval;
+    /** C3 project action policy; null only on the compatibility wiring without persistence. */
+    private final StudioAgentActionPolicy actionPolicy;
 
     StudioAgentApprovalSupport(AgentMessageRepository messages,
                                AgentRunRepository runs,
@@ -71,7 +72,7 @@ final class StudioAgentApprovalSupport {
                                StudioAgentTurnRunner turnRunner,
                                Consumer<Runnable> turnSubmitter) {
         this(messages, runs, resolutions, reactGateway, generationTaskService, creditService, modelCatalog,
-                userCredentials, skillSelection, payloads, turnRunner, turnSubmitter, null);
+                userCredentials, skillSelection, payloads, turnRunner, turnSubmitter, null, null);
     }
 
     StudioAgentApprovalSupport(AgentMessageRepository messages,
@@ -86,8 +87,10 @@ final class StudioAgentApprovalSupport {
                                StudioAgentPayloadMapper payloads,
                                StudioAgentTurnRunner turnRunner,
                                Consumer<Runnable> turnSubmitter,
-                               GenerationBatchCase batchApproval) {
+                               GenerationBatchCase batchApproval,
+                               StudioAgentActionPolicy actionPolicy) {
         this.batchApproval = batchApproval;
+        this.actionPolicy = actionPolicy;
         this.messages = messages;
         this.runs = runs;
         this.resolutions = resolutions;
@@ -142,12 +145,9 @@ final class StudioAgentApprovalSupport {
     }
 
     /**
-     * Deliver the user's decision into a durable APPROVAL wait. The wait — not the
-     * request — carries the tool call, so a client cannot approve an intent the agent
-     * never proposed or one that belongs to another session/user. Side effects happen
-     * here at decision time: an approved request_generation creates exactly one task
-     * (idempotent on waitId) and freezes credits; an approved workspace_propose_ops was
-     * already applied on the canvas by the host. The same harness execution then resumes.
+     * Deliver the user's decision into a durable APPROVAL wait. The wait — not the request —
+     * carries the tool call; an approved request_generation creates exactly one task
+     * (idempotent on waitId) and freezes credits, then the same execution resumes.
      */
     Map<String, Object> deliverApproval(AgentSessionEntity session, String waitId,
                                         ApprovalDecisionRequestDTO request) {
@@ -171,6 +171,8 @@ final class StudioAgentApprovalSupport {
         String toolName = String.valueOf(wait.get("toolName"));
         Map<String, Object> arguments = wait.get("arguments") == null ? Map.of()
                 : payloads.readJson(String.valueOf(wait.get("arguments")));
+        // C3：项目级高成本动作策略。reject 恒放行（会话属主必须能清理自己的挂起等待）。
+        if (actionPolicy != null) actionPolicy.requireApprovalAllowed(session, toolName, arguments, request);
 
         Map<String, Object> delivery = new HashMap<>();
         delivery.put("waitId", waitId);
@@ -179,9 +181,8 @@ final class StudioAgentApprovalSupport {
         if (request.note() != null && !request.note().isBlank()) {
             delivery.put("note", request.note());
         }
-        // Host-apply receipt for ops batches: the frontend counted skipped ops at
-        // apply time; the delivery carries it back so the resumed tool output and
-        // the resolution row record the real outcome instead of losing it.
+        // Host-apply receipt for ops batches: the frontend counted skipped ops at apply
+        // time; the delivery carries it back so the resumed tool output records it.
         if (request.opsApplied() != null) {
             delivery.put("opsApplied", request.opsApplied());
         }
@@ -283,8 +284,7 @@ final class StudioAgentApprovalSupport {
         run.setStartedAt(now);
         runs.insert(run);
 
-        // Terminal decision history: same transaction as the parked-run close and
-        // the resume-run insert, so a failed write keeps the wait open and retryable.
+        // Terminal decision history in the same tx as the parked-run close: a failed write keeps it retryable.
         recordResolution(session, waitId, parked == null ? null : parked.getId(), resumeRunId,
                 wait, approved ? "approved" : "rejected", request, taskId, now, batchOutcome);
 

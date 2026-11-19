@@ -2,6 +2,8 @@ package io.github.lnyocly.zhiying.cases.agent;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.lnyocly.zhiying.api.agent.dto.ApprovalDecisionRequestDTO;
+import io.github.lnyocly.zhiying.api.error.ApiProblem;
+import io.github.lnyocly.zhiying.cases.studio.ProjectAccessGuard;
 import io.github.lnyocly.zhiying.api.generation.dto.GenerationCandidateResponseDTO;
 import io.github.lnyocly.zhiying.api.generation.dto.GenerationTaskResponseDTO;
 import io.github.lnyocly.zhiying.cases.billing.CreditCaseImpl;
@@ -25,6 +27,9 @@ import io.github.lnyocly.zhiying.domain.agent.model.entity.AgentMessageEntity;
 import io.github.lnyocly.zhiying.domain.agent.model.entity.AgentRunEntity;
 import io.github.lnyocly.zhiying.domain.agent.model.entity.AgentSessionEntity;
 import io.github.lnyocly.zhiying.domain.library.adapter.port.StorageService;
+import io.github.lnyocly.zhiying.domain.studio.adapter.repository.ProjectRepository;
+import io.github.lnyocly.zhiying.domain.studio.model.ProjectActionPolicy;
+import io.github.lnyocly.zhiying.domain.studio.model.entity.ProjectEntity;
 import io.github.lnyocly.zhiying.infrastructure.generation.adapter.repository.InMemoryGenerationTaskRepository;
 import org.junit.jupiter.api.Test;
 
@@ -38,6 +43,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -190,6 +196,66 @@ class StudioAgentApprovalSupportTest {
         assertNull(row.getOpsSkipped());
         assertNull(row.getSkippedKindsJson());
         assertNotNull(row.getResumeRunId(), "a rejection also mints a resume run");
+    }
+
+    @Test
+    void restrictedEditorCannotApproveButCanStillRejectItsOwnWait() {
+        parkedApprovalRun();
+        AgentSessionEntity restrictedSession = session();
+        restrictedSession.setProjectId("prj_1");
+
+        ApiProblem denied = assertThrows(ApiProblem.class, () -> restrictedSupport().deliverApproval(
+                restrictedSession, "w_1", new ApprovalDecisionRequestDTO("approve", null, null, null, null, null)));
+
+        assertEquals("project_action_restricted", denied.code());
+        assertTrue(resolutions.rows.isEmpty(), "被策略拦下的批准不得留下决议行");
+        assertEquals("waiting_approval", runs.rows.get("run_parked").getStatus(), "挂起等待保持可再次投递");
+
+        Map<String, Object> rejected = restrictedSupport().deliverApproval(restrictedSession, "w_1",
+                new ApprovalDecisionRequestDTO("reject", null, null, null, null, null));
+        assertEquals("reject", rejected.get("decision"));
+        assertEquals("rejected", resolutions.rows.get("w_1").getVerdict());
+    }
+
+    @Test
+    void restrictedEditorCannotApproveVideoGenerationWhenTheVideoSwitchIsOff() {
+        parkedGenerationRun();
+        AgentSessionEntity restrictedSession = session();
+        restrictedSession.setProjectId("prj_1");
+
+        ApiProblem denied = assertThrows(ApiProblem.class, () -> restrictedSupport().deliverApproval(
+                restrictedSession, "w_gen", new ApprovalDecisionRequestDTO("approve", null, null, null, null, null)));
+
+        assertEquals("project_action_restricted", denied.code());
+        assertTrue(resolutions.rows.isEmpty());
+    }
+
+    private StudioAgentApprovalSupport restrictedSupport() {
+        ProjectAccessGuard guard = new ProjectAccessGuard(new RestrictedProjects(), () -> "u_1");
+        return new StudioAgentApprovalSupport(fakeMessages(), runs, resolutions, gateway,
+                null, null, zeroCostCatalog(), null, null,
+                new StudioAgentPayloadMapper(new ObjectMapper()), null, submitted::add, null,
+                new StudioAgentActionPolicy(guard));
+    }
+
+    private static final class RestrictedProjects implements ProjectRepository {
+        public List<ProjectEntity> listByOwner(String ownerUserId) { return List.of(); }
+
+        public ProjectEntity findOwned(String id, String ownerUserId) { return null; }
+
+        public int insert(ProjectEntity project) { return 1; }
+
+        public int updateOwned(ProjectEntity project) { return 1; }
+
+        public int softDeleteOwned(String id, String ownerUserId, Instant deletedAt, Instant updatedAt) { return 1; }
+
+        public String findRole(String projectId, String userId) {
+            return "prj_1".equals(projectId) && "u_1".equals(userId) ? ROLE_EDITOR : null;
+        }
+
+        public ProjectActionPolicy findActionPolicy(String projectId) {
+            return new ProjectActionPolicy(false, false);
+        }
     }
 
     @Test
@@ -367,7 +433,7 @@ class StudioAgentApprovalSupportTest {
                     taskQueue(enqueued), new ObjectMapper().findAndRegisterModules());
             support = new StudioAgentApprovalSupport(fakeMessages(), runs, resolutions, gateway,
                     generationTasks, credits, approvalCatalog(), null, null,
-                    new StudioAgentPayloadMapper(new ObjectMapper()), turnRunner, Runnable::run, batchCase);
+                    new StudioAgentPayloadMapper(new ObjectMapper()), turnRunner, Runnable::run, batchCase, null);
         }
 
         Map<String, Object> deliverApproval(AgentSessionEntity session, String waitId,

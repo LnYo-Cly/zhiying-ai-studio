@@ -11,6 +11,8 @@ import { rehydrateWorkflowMedia } from "@/lib/zhiying/canvas-media-persist";
 import type { WorkflowDocument, WorkflowNodeId } from "@/lib/zhiying/workflow-model";
 import type { WorldbookDocument } from "@/lib/zhiying/worldbook-model";
 import { workspaceSnapshotPayload } from "./agent-session-history";
+import { useCollabRole } from "./use-collab-role";
+import { agentApprovalRestricted } from "@/lib/zhiying/project-members-api";
 import { readGenerationAutoAllow } from "@/components/canvas/generation-confirm-prefs";
 import { carryMarkBelow, isUntouchedSince, type AgentUndoMark } from "@/lib/zhiying/agent-undo-guard";
 
@@ -65,6 +67,9 @@ export function useAgentPreview({
 }: Args) {
   // 撤销快照 → 应用记录；只在本次挂载内有效（刷新后读回的快照无记录，撤销改走消息「恢复」）。
   const undoMarksRef = useRef(new WeakMap<WorkspaceSnapshot, AgentUndoMark>());
+  // C3：项目策略限制 editor 批准 Agent 操作（owner 恒可；角色未知交给后端 403 兜底）。
+  const collab = useCollabRole(workflow.projectId);
+  const approvalRestricted = agentApprovalRestricted(collab.role, collab.policy);
   // 最新画布：投递 await 期间闭包里的 workflow/worldbook 已过期，回滚判断读这里。
   const liveRef = useRef<WorkspaceSnapshot>({ workflow, worldbook });
   useEffect(() => { liveRef.current = { workflow, worldbook }; }, [workflow, worldbook]);
@@ -87,6 +92,10 @@ export function useAgentPreview({
   /** 批准：先按卡上 ops 落画布，再把「决策 + 应用后快照」投递进 durable wait 续跑。 */
   async function applyAgentPreview() {
     if (!agentPreview || previewBusy) return;
+    if (approvalRestricted) {
+      setBanner("当前项目限制了协作者批准 Agent 操作，请联系项目所有者调整成员策略。");
+      return;
+    }
     if (!studioSessionId || !agentPreview.waitId) {
       setAgentPreview(null);
       setBanner("该提议已失效，请让 Agent 重新发起。");
@@ -190,6 +199,9 @@ export function useAgentPreview({
    */
   async function submitBatchApproval(body: BatchApprovalDecisionBody) {
     if (previewBusy) return;
+    if (approvalRestricted) {
+      throw new Error("当前项目限制了协作者批准 Agent 操作，请联系项目所有者调整成员策略。");
+    }
     if (!agentPreview || !studioSessionId || !agentPreview.waitId) {
       setAgentPreview(null);
       throw new Error("该提议已失效，请让 Agent 重新发起。");
@@ -248,6 +260,8 @@ export function useAgentPreview({
   const autoHandledWaitRef = useRef<string | null>(null);
   useEffect(() => {
     if (!agentPreview || previewBusy) return;
+    // 受限 editor 不得自动批准：卡片留在原地，由用户看到明确提示（后端 403 兜底）。
+    if (approvalRestricted) return;
     const waitId = agentPreview.waitId ?? null;
     if (autoHandledWaitRef.current === waitId) return;
     autoHandledWaitRef.current = waitId;
@@ -259,11 +273,14 @@ export function useAgentPreview({
       if (agentPreview.toolName === "workspace_propose_ops") setPermissionMode("request_approval");
       setBanner(`自动应用失败（${error instanceof Error ? error.message : "未知错误"}），请手动确认。`);
     });
-  }, [agentPreview, permissionMode, previewBusy]);
+  }, [agentPreview, permissionMode, previewBusy, approvalRestricted]);
 
   function approveOpsForSession() {
-    setPermissionMode("auto");
-    void applyAgentPreview();
+    if (approvalRestricted) {
+      setBanner("当前项目限制了协作者批准 Agent 操作，请联系项目所有者调整成员策略。");
+      return;
+    }
+    setPermissionMode("auto"); void applyAgentPreview();
   }
 
   function undoAgentOperation() {
