@@ -19,6 +19,7 @@ import io.github.lnyocly.zhiying.domain.agent.adapter.repository.ModelCatalogRep
 import io.github.lnyocly.zhiying.domain.identity.adapter.port.CurrentUserPort;
 import io.github.lnyocly.zhiying.cases.operations.AuditLogCaseImpl;
 import io.github.lnyocly.zhiying.cases.operations.FeatureFlagCaseImpl;
+import io.github.lnyocly.zhiying.cases.studio.ProjectAccessGuard;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
@@ -56,6 +57,8 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
     private final GenerationDeadLetters deadLetters;
     /** generation-request.v1 校验与 loose→strict 归一——指纹/持久化前置步骤。 */
     private final GenerationRequestNormalizer normalizer;
+    /** C3：视频生成的项目策略守卫；null 只在既有单测的兼容 wiring 里出现。 */
+    private final ProjectAccessGuard accessGuard;
 
     public GenerationTaskCaseImpl(
             GenerationTaskRepository repository,
@@ -70,6 +73,25 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
             GenerationBilling billing,
             GenerationTerminalEffects effects
     ) {
+        this(repository, objectMapper, featureFlags, audit, modelCatalog, currentUser, jobQueue, eventBus,
+                assetContent, billing, effects, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public GenerationTaskCaseImpl(
+            GenerationTaskRepository repository,
+            ObjectMapper objectMapper,
+            FeatureFlagCaseImpl featureFlags,
+            AuditLogCaseImpl audit,
+            ModelCatalogRepository modelCatalog,
+            CurrentUserPort currentUser,
+            GenerationJobQueue jobQueue,
+            GenerationEventBus eventBus,
+            AssetContentReader assetContent,
+            GenerationBilling billing,
+            GenerationTerminalEffects effects,
+            ProjectAccessGuard accessGuard
+    ) {
         this.repository = repository;
         this.objectMapper = objectMapper;
         this.featureFlags = featureFlags;
@@ -81,6 +103,7 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
         this.assetContent = assetContent;
         this.billing = billing;
         this.effects = effects;
+        this.accessGuard = accessGuard;
         this.deadLetters = new GenerationDeadLetters(repository, objectMapper, this);
         this.normalizer = new GenerationRequestNormalizer(objectMapper, modelCatalog);
     }
@@ -127,6 +150,10 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
         }
         validateHeaderKey(request, headerKey);
         normalizer.normalizeAndValidate(request);
+        // C3：视频生成受项目策略约束；异步 worker 传 ownerUserId，无角色关系的合成项目放行。
+        if (accessGuard != null && normalizer.isVideoModel(request.model())) {
+            accessGuard.requireVideoGenerationAllowedIfMember(request.projectId(), ownerUserId);
+        }
 
         String fingerprint = fingerprint(request);
         GenerationTask existing = repository.findByIdempotency(request.projectId(), request.idempotencyKey())

@@ -3,12 +3,15 @@ package io.github.lnyocly.zhiying.cases.studio;
 import io.github.lnyocly.zhiying.api.error.ApiProblem;
 import io.github.lnyocly.zhiying.api.studio.dto.ProjectMemberDTOs.AddProjectMemberRequestDTO;
 import io.github.lnyocly.zhiying.api.studio.dto.ProjectMemberDTOs.Item;
+import io.github.lnyocly.zhiying.api.studio.dto.ProjectMemberDTOs.ProjectActionPolicyDTO;
 import io.github.lnyocly.zhiying.api.studio.dto.ProjectMemberDTOs.ProjectMemberListResponseDTO;
+import io.github.lnyocly.zhiying.api.studio.dto.ProjectMemberDTOs.UpdateProjectActionPolicyRequestDTO;
 import io.github.lnyocly.zhiying.api.studio.dto.ProjectMemberDTOs.UpdateProjectMemberRoleRequestDTO;
 import io.github.lnyocly.zhiying.domain.identity.adapter.repository.UserRepository;
 import io.github.lnyocly.zhiying.domain.identity.model.entity.UserEntity;
 import io.github.lnyocly.zhiying.domain.studio.adapter.repository.ProjectMemberRepository;
 import io.github.lnyocly.zhiying.domain.studio.adapter.repository.ProjectRepository;
+import io.github.lnyocly.zhiying.domain.studio.model.ProjectActionPolicy;
 import io.github.lnyocly.zhiying.domain.studio.model.entity.ProjectMemberEntity;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -55,7 +58,21 @@ public class ProjectMemberCaseImpl implements IProjectMemberCase {
         List<Item> items = members.listByProject(projectId).stream()
                 .map(this::toItem)
                 .toList();
-        return new ProjectMemberListResponseDTO(ProjectMemberListResponseDTO.SCHEMA, projectId, items);
+        return new ProjectMemberListResponseDTO(ProjectMemberListResponseDTO.SCHEMA, projectId, items,
+                toDTO(projects.findActionPolicy(projectId)));
+    }
+
+    @Transactional
+    public ProjectActionPolicyDTO updatePolicy(String projectId, UpdateProjectActionPolicyRequestDTO request) {
+        accessGuard.requireAccess(projectId, ProjectRepository.ROLE_OWNER);
+        ProjectActionPolicy current = projects.findActionPolicy(projectId);
+        ProjectActionPolicy next = new ProjectActionPolicy(
+                request == null || request.editorCanApproveAgent() == null
+                        ? current.editorCanApproveAgent() : request.editorCanApproveAgent(),
+                request == null || request.editorCanGenerateVideo() == null
+                        ? current.editorCanGenerateVideo() : request.editorCanGenerateVideo());
+        projects.updateActionPolicy(projectId, next);
+        return toDTO(next);
     }
 
     @Transactional
@@ -117,6 +134,10 @@ public class ProjectMemberCaseImpl implements IProjectMemberCase {
     private Item toItem(ProjectMemberEntity member) {
         return new Item(member.getUserId(), member.getUserEmail(), member.getUserDisplayName(),
                 member.getRole(), member.getCreatedAt());
+    }
+
+    private static ProjectActionPolicyDTO toDTO(ProjectActionPolicy policy) {
+        return new ProjectActionPolicyDTO(policy.editorCanApproveAgent(), policy.editorCanGenerateVideo());
     }
 
     private String normalizedEmail(String email) {

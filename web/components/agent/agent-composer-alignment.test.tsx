@@ -45,7 +45,7 @@ vi.mock("@/lib/zhiying/studio-agent/client", () => ({
   deliverApproval: agentApi.deliverApproval,
 }));
 vi.mock("@/lib/zhiying/studio-agent/sse-client", () => ({ subscribeRunEvents: vi.fn(() => ({ close: vi.fn() })) }));
-vi.mock("@/lib/auth/auth-client", () => ({ api: vi.fn(async () => ({ items: [], nextCursor: null, hasMore: false })), getAccessToken: vi.fn(() => null), ensureSession: vi.fn(async () => undefined) }));
+vi.mock("@/lib/auth/auth-client", () => ({ api: vi.fn(async () => ({ items: [], nextCursor: null, hasMore: false })), getAccessToken: vi.fn(() => null), ensureSession: vi.fn(async () => undefined), getStoredUser: vi.fn(() => null) }));
 
 import { api } from "@/lib/auth/auth-client";
 import { AgentPanelComposer } from "./agent-panel-composer";
