@@ -43,14 +43,9 @@ public class StudioAgentController {
     private final IStudioAgentCase studioAgentService;
     private final IComposerGenerationCase composerService;
     private final AgentRunEventBus runEventBus;
-    // one delivery thread per open SSE stream; daemon so it never blocks shutdown
-    private final ExecutorService streamWorkers = Executors.newCachedThreadPool(runnable -> {
-        Thread thread = new Thread(runnable, "agent-sse-" + SEQ.incrementAndGet());
-        thread.setDaemon(true);
-        return thread;
-    });
-    private static final java.util.concurrent.atomic.AtomicInteger SEQ =
-            new java.util.concurrent.atomic.AtomicInteger();
+    // one virtual delivery thread per open SSE stream (inherently daemon, never blocks shutdown)
+    private final ExecutorService streamWorkers = Executors.newThreadPerTaskExecutor(
+            Thread.ofVirtual().name("agent-sse-", 1).factory());
 
     public StudioAgentController(IStudioAgentCase studioAgentService,
                                  IComposerGenerationCase composerService,

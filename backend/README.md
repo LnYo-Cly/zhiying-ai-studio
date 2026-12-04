@@ -19,15 +19,15 @@ backend/
 
 依赖方向固定为 `Trigger → API → Case → Domain ← Infrastructure`，`App` 只负责启动、配置、装配和 Flyway。业务上下文为 `identity`、`studio`、`library`、`story`、`generation`、`agent`、`billing`、`operations`；`production` 在出现真实能力前不创建空代码。
 
-新增或修改后端代码前，先读取 `C:\Users\1\.codex\skills\xfg-ddd-skills\SKILL.md` 和 `backend/AGENTS.md`。Domain 不得依赖框架，Case/Trigger 不得直接访问 DAO/PO，禁止新增 `persistent`、`platform`、`common` 包。Java 文件超过 500 行要登记原因，超过 600 行由架构门禁失败。
+新增或修改后端代码前，先读取 `~/.codex/skills/xfg-ddd-skills/SKILL.md` 和 `backend/AGENTS.md`。Domain 不得依赖框架，Case/Trigger 不得直接访问 DAO/PO，禁止新增 `persistent`、`platform`、`common` 包。Java 文件超过 500 行要登记原因，超过 600 行由架构门禁失败。
 
 ## 技术选型
 
 | 层 | 版本/选型 | 决策依据 |
 | --- | --- | --- |
-| Java | 17 | 仓库 D-014 已锁定；本机实测为 JDK 17.0.9，Spring Boot 3 的最低运行线也覆盖该版本。 |
+| Java | 25 LTS (Temurin) | 升级至 JDK 25 LTS 并默认开启虚拟线程（`spring.threads.virtual.enabled=true`）；容器镜像采用 `eclipse-temurin:25-jre-noble`。 |
 | 构建 | Maven 3.9.x | D-014 已锁定；本机实测 Maven 3.9.5，和 ai4j 的 Maven 发布方式一致。 |
-| Web | Spring Boot 3.5.3 | 继续沿用 D-014 的 Boot 3 边界，避免在当前业务切片引入 Boot 4 迁移面。3.5.3 是本任务采用的稳定 3.x 基线，不把 starter 的旧构建基线误当成消费方限制。 |
+| Web | Spring Boot 3.5.16 | 保持 Spring Boot 3.5.x LTS 边界（支持 JDK 25 与虚拟线程），暂不引入 Boot 4 迁移面；不把 starter 的旧构建基线误当成消费方限制。 |
 | 数据库 | PostgreSQL | 角色/场景/分镜/任务有强关系，同时需要 JSONB、事务、幂等约束和后续 pgvector；不引入 MySQL 双主库。 |
 | 迁移 | Flyway（由 Boot BOM 管理） | SQL 迁移进入 Git，冷启动和环境升级可重复；PostgreSQL 适配使用 `flyway-database-postgresql`。 |
 | 数据访问 | MyBatis-Plus 3.5.17 | 它是 MyBatis 增强层，不隐藏 SQL；适合任务状态锁、幂等 UPSERT、PostgreSQL JSONB 和后续复杂查询。版本取当前 Maven Central 可解析的 3.5.x 发布线。 |

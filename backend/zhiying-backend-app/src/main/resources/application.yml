@@ -8,6 +8,9 @@
 spring:
   application:
     name: zhiying-backend
+  threads:
+    virtual:
+      enabled: ${SPRING_THREADS_VIRTUAL_ENABLED:true}
   config:
     # spring-boot:run -pl 时 cwd 在模块目录，顺带吃上级 backend/.env
     import: optional:file:.env[.properties],optional:file:../.env[.properties]
