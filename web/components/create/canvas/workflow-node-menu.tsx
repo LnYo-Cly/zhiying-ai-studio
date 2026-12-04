@@ -1,9 +1,10 @@
 "use client";
 
-import { Folder, History, Plus, Upload, X } from "lucide-react";
+import { Folder, History, Plus, RefreshCw, Sparkles, Upload, X } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
-import { workflowNodeTemplates, type WorkflowNodeKind, type WorkflowPoint } from "@/lib/zhiying/workflow-model";
+import { workflowNodeTemplates, type WorkflowNode, type WorkflowNodeKind, type WorkflowPoint } from "@/lib/zhiying/workflow-model";
 import { CANVAS_CREATABLE_NODE_KINDS, nodeKindMeta } from "./canvas-types";
+import { NODE_RESHOOT_EVENT } from "../hooks/canvas-node-reshoot";
 import { Popover, PopoverContent } from "@/components/ui/popover";
 import { Command, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 
@@ -30,24 +31,58 @@ export const NODE_MENU_GROUPS: ReadonlyArray<{ id: string; label: string; kinds:
   { id: "organize", label: "组织", kinds: ["frame", "batch-table", "config"] },
 ];
 
+/** 判定锚定节点是否支持「新节点重拍」：已完成的图片/视频节点（非生成中且已有结果）。 */
+export function canRerenderNodeInMenu(
+  node: Pick<WorkflowNode, "kind" | "status" | "content"> | null | undefined,
+): boolean {
+  if (!node || (node.kind !== "image" && node.kind !== "video")) return false;
+  if (node.status === "generating") return false;
+  const content = node.content;
+  if (!content) return false;
+  if (content.kind === "image") {
+    return Boolean(content.url || content.base64 || content.assetIds?.length || (Array.isArray(content.urls) && content.urls.length > 0));
+  }
+  if (content.kind === "video") {
+    return Boolean(content.videoUrl || content.assetIds?.length);
+  }
+  return false;
+}
+
 export function WorkflowNodeMenu({
   anchorLabel,
+  anchorNode,
   position,
   onClose,
   onPick,
   onPickResource,
+  onRerenderAsNewNode,
 }: {
   anchorLabel: string | null;
+  /** 可选：锚定节点（已完成的图片/视频节点展示「新节点重拍」非破坏迭代入口）。 */
+  anchorNode?: Pick<WorkflowNode, "id" | "kind" | "status" | "content"> | null;
   position: WorkflowPoint | null;
   onClose: () => void;
   /** folder=true 时建 frame 并写入 content.data.folder（K11 文件夹）。 */
   onPick: (kind: WorkflowNodeKind, options?: { folder?: boolean }) => void;
   /** 资源组动作（§三.01 添加资源）。 */
   onPickResource: (action: "upload" | "history") => void;
+  /** 可选：非破坏重拍回调（保留原稿与入边参考，派生新节点重新生成）；缺省对已完成节点派发 NODE_RESHOOT_EVENT。 */
+  onRerenderAsNewNode?: () => void;
 }) {
   const [query, setQuery] = useState("");
   const anchorRef = useRef<HTMLSpanElement | null>(null);
   const normalizedQuery = query.trim().toLowerCase();
+  const canRerender = (anchorNode ? canRerenderNodeInMenu(anchorNode) : Boolean(onRerenderAsNewNode))
+    && (Boolean(onRerenderAsNewNode) || Boolean(anchorNode?.id));
+  const rerenderVisible = canRerender && (!normalizedQuery || "新节点重拍 保留原稿与参考 重渲 重新生成 rerender".includes(normalizedQuery));
+  const handleRerender = () => {
+    if (onRerenderAsNewNode) {
+      onRerenderAsNewNode();
+    } else if (anchorNode?.id) {
+      window.dispatchEvent(new CustomEvent(NODE_RESHOOT_EVENT, { detail: { nodeId: anchorNode.id } }));
+    }
+    onClose();
+  };
   // Keep the creation surface explicit and unique. The template registry also
   // contains legacy compatibility entries, which must never leak into menus.
   // 无搜索时按家族分组；有搜索时打平（分组标题隐藏，只剩匹配项）。
@@ -108,6 +143,26 @@ export function WorkflowNodeMenu({
               ) : null}
             </div>
             <CommandList className="max-h-[308px] p-1">
+              {rerenderVisible ? (
+                <div className="mb-1 border-b border-line-soft pb-1.5" data-menu-rerender-section>
+                  <div className="px-2 pb-1 pt-0.5 text-[10px] font-black text-ink-floor">非破坏重拍</div>
+                  <CommandItem
+                    value="__rerender-new-node"
+                    data-menu-action="rerender-new-node"
+                    onSelect={handleRerender}
+                    className="group w-full items-center gap-2 rounded-lg border border-line-soft bg-surface-panel/85 px-2 py-2 text-xs transition hover:border-line-strong data-selected:bg-surface-card data-selected:text-ink [&>svg:last-child]:hidden"
+                  >
+                    <span className="grid size-6 shrink-0 place-items-center rounded-md bg-accent-info-tint text-accent-info">
+                      <RefreshCw className="size-3.5" aria-hidden="true" />
+                    </span>
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="truncate font-semibold text-ink">新节点重拍</span>
+                      <span className="truncate text-[10px] text-ink-muted">保留原稿与参考</span>
+                    </span>
+                    <Sparkles className="size-3 shrink-0 text-ink-floor transition group-hover:text-canvas-emphasis" aria-hidden="true" />
+                  </CommandItem>
+                </div>
+              ) : null}
               {visibleCount ? (
                 <div className="py-1">
                   {visibleGroups.map((group) => (

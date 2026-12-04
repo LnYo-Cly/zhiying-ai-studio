@@ -322,3 +322,113 @@ test("移除参考图后 reference 来源回退 Auto", async () => {
   });
   expect(container?.querySelector<HTMLButtonElement>('[aria-label="参数"]')?.textContent).toContain("Auto");
 });
+
+const VIDEO_MODELS: ModelCatalogItem[] = [
+  { id: "video-pro", modality: "video", providerId: "chatfire", protocol: "provider_native", displayName: "Seedance Pro", supportsVision: true, supportsTools: false, enabled: true, creditCost: 24 },
+  { id: "video-lite", modality: "video", providerId: "chatfire", protocol: "provider_native", displayName: "Seedance Lite", supportsVision: true, supportsTools: false, enabled: true, creditCost: 4 },
+];
+
+test("视频 Composer 底栏渲染「草稿试拍」开关，开启后降至 480P 并展示低耗预览徽标", () => {
+  const created = addWorkflowNode(createEmptyWorkflow(), "video", { x: 0, y: 0 });
+  const node = {
+    ...created.workflow.nodes.find((candidate) => candidate.id === created.nodeId)!,
+    content: { kind: "video" as const, prompt: "雨夜奔跑", settings: { ratio: "16:9", quality: "1080p", durationSeconds: 5, generateAudio: true, count: 1 } },
+  };
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+
+  act(() => {
+    root?.render(
+      <NodeLocalComposer
+        node={node}
+        models={VIDEO_MODELS}
+        currentModel="video-pro"
+        onClose={vi.fn()}
+        onOpenTextEditor={vi.fn()}
+        onPromptCommit={vi.fn()}
+        onSwitchModel={vi.fn()}
+      />,
+    );
+  });
+
+  const switchEl = container.querySelector<HTMLElement>('[data-draft-mode-pill] [role="switch"]');
+  assert(switchEl);
+  expect(container.querySelector("[data-draft-preview-badge]")).toBeNull();
+  expect(container.querySelector('[aria-label="参数"]')?.textContent).toContain("1080P");
+
+  act(() => { switchEl.click(); });
+  expect(container.querySelector("[data-draft-preview-badge]")?.textContent).toBe("草稿 · 低耗预览");
+  expect(container.querySelector('[aria-label="参数"]')?.textContent).toContain("480P");
+});
+
+test("已完成草稿视频节点展示「满意 · 一键生成正片」横幅并保留提示词/参考升级正片", () => {
+  const created = addWorkflowNode(createEmptyWorkflow(), "video", { x: 0, y: 0 });
+  const node = {
+    ...created.workflow.nodes.find((candidate) => candidate.id === created.nodeId)!,
+    status: "success" as const,
+    content: {
+      kind: "video" as const,
+      prompt: "林晚转身看向霓虹街头",
+      videoUrl: "https://cdn.example/draft.mp4",
+      draft: true,
+      finalModelId: "video-pro",
+      finalQuality: "1080p",
+      settings: { ratio: "16:9", quality: "480p", durationSeconds: 5, generateAudio: true, count: 1 },
+    },
+  };
+  const onPromoteDraft = vi.fn();
+  const charNode = {
+    id: "node_char", kind: "character" as const, title: "林晚", preview: { caption: "", text: "", assets: [] },
+    content: { kind: "character" as const, profile: { name: "林晚", appearance: "黑长直、红色风衣", personality: "", voiceRef: "", referenceImages: [] } },
+  } as unknown as WorkflowNode;
+  const charRef: ComposerReferenceCard = {
+    referenceId: "edge:c1", sourceNodeId: "node_char", sourceNodeKind: "text", nodeKind: "character",
+    edgeId: "c1", slot: "text", ordinal: 1, sourceTitle: "林晚", sourceKindLabel: "文本", tokenLabel: "文本1",
+  };
+
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+
+  act(() => {
+    root?.render(
+      <NodeLocalComposer
+        node={node}
+        references={[charRef]}
+        pickableNodes={[charNode]}
+        models={VIDEO_MODELS}
+        currentModel="video-lite"
+        onClose={vi.fn()}
+        onOpenTextEditor={vi.fn()}
+        onPromptCommit={vi.fn()}
+        onSwitchModel={vi.fn()}
+        onPromoteDraft={onPromoteDraft}
+      />,
+    );
+  });
+
+  // 视觉参考锚点条默认启用 1/1，可点击暂屏蔽
+  expect(container.querySelector("[data-visual-anchor-count]")?.textContent).toBe("1/1");
+  const anchorChip = container.querySelector<HTMLButtonElement>('[data-visual-anchor-chip="anchor:node_char"]');
+  assert(anchorChip);
+
+  const promoteBtn = container.querySelector<HTMLButtonElement>("[data-draft-promote-button]");
+  assert(promoteBtn);
+  act(() => { promoteBtn.click(); });
+
+  expect(onPromoteDraft).toHaveBeenCalledTimes(1);
+  const promoted = onPromoteDraft.mock.calls[0]![0];
+  expect(promoted.modelId).toBe("video-pro");
+  expect(promoted.parameters.draft).toBeUndefined();
+  expect(promoted.parameters.draftMode).toBeUndefined();
+  expect((promoted.parameters.video as { quality: string }).quality).toBe("1080p");
+  expect(promoted.prompt).toContain("视觉锚点：角色「林晚」外貌锁定：黑长直、红色风衣");
+  expect(promoted.prompt).toContain("林晚转身看向霓虹街头");
+
+  // 屏蔽角色锚点后再点正片，不再注入该锚点约束
+  act(() => { anchorChip.click(); });
+  expect(container.querySelector("[data-visual-anchor-count]")?.textContent).toBe("0/1");
+  act(() => { promoteBtn.click(); });
+  expect(onPromoteDraft.mock.calls[1]![0].prompt).not.toContain("视觉锚点：");
+});

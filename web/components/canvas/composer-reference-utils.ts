@@ -6,6 +6,7 @@ import type { VideoGenerationType } from "@/lib/zhiying/workflow-model";
 import type { ComposerEdgeToken } from "./composer-mention-extension";
 import { displayNodeText } from "@/lib/zhiying/display-nodes";
 import type { ComposerReferenceCard } from "./composer-reference-cards";
+import { composeAnchoredPrompt, type VisualAnchorItem } from "./visual-anchor-summary";
 
 const KIND_LABELS: Record<ComposerModality, string> = { text: "文本", image: "图片", video: "视频", audio: "音频" };
 
@@ -60,6 +61,12 @@ export function getPreviewUrl(node: WorkflowNode | undefined) {
     return getImageContentAssets(node.content.urls)[node.content.selectedIndex ?? 0]?.url || node.content.url || node.content.base64;
   }
   if (node?.content?.kind === "video") return node.content.thumbnailUrl;
+  if (node?.content?.kind === "character") {
+    return node.content.profile.previewUrl || node.content.profile.referenceImages?.[0] || node.preview.assets?.[0];
+  }
+  if (node?.content?.kind === "scene") {
+    return node.content.profile.referenceImages?.[0] || node.preview.assets?.[0];
+  }
   return undefined;
 }
 
@@ -209,4 +216,14 @@ export function withMaterialSummary(prompt: string | undefined, references: Mate
   const body = prompt?.trim();
   if (!summary) return body || undefined;
   return body ? `${summary}\n${body}` : summary;
+}
+
+/** 先按视觉参考锚点去重注入一致性约束，再前置入边素材摘要；无锚点时与 withMaterialSummary 完全等价。 */
+export function withMaterialAndAnchors(
+  prompt: string | undefined,
+  references: MaterialSource[],
+  activeAnchors: readonly VisualAnchorItem[] = [],
+): string | undefined {
+  const anchored = composeAnchoredPrompt(prompt, activeAnchors);
+  return withMaterialSummary(anchored, references);
 }

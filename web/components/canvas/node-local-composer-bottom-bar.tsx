@@ -9,6 +9,7 @@ import type { VideoGenerationType } from "@/lib/zhiying/workflow-model";
 import { ImageSettingsPopup, VideoSettingsPopup } from "./node-local-composer-popups";
 import { ModelPicker } from "../model-picker/model-picker";
 import { ComposerControls, ComposerIconButton, ComposerSelectorButton, ComposerSendButton } from "./composer-shell";
+import { DraftModePill } from "./draft-mode-pill";
 import { ModelCostOrVersionBadge } from "./model-cost-badge";
 
 export function ComposerBottomBar({
@@ -17,6 +18,7 @@ export function ComposerBottomBar({
   imageSettings, setImageSettings, videoSettings, setVideoSettings, genType, setGenType,
   settingsLabel, onSend, onSendToNewNode, onTranslate, onOptimize, quote, submission, estimatedCredits, canSubmit, generationTypes,
   advanced, onAdvancedChange, modelIgnoresSize = false, imageOptions,
+  draftMode = false, onDraftModeChange, draftModelName, finalCredits,
 }: {
   isImage: boolean; isVideo: boolean; isAudio: boolean; prompt: string;
   models: ModelCatalogItem[]; currentModel: string; onSwitchModel: (modelId: string) => void;
@@ -37,6 +39,11 @@ export function ComposerBottomBar({
   generationTypes: typeof GEN_TYPES;
   advanced?: { autoValidateAssets: boolean; autoLinkReferences: boolean };
   onAdvancedChange?: (next: { autoValidateAssets: boolean; autoLinkReferences: boolean }) => void;
+  /** 视频草稿两段式试拍开关（低分辨率/低成本预览）。 */
+  draftMode?: boolean;
+  onDraftModeChange?: (checked: boolean) => void;
+  draftModelName?: string;
+  finalCredits?: number | null;
 }) {
   const currentModelItem = models.find((model) => model.id === currentModel);
   const creditLabel = estimatedCredits != null ? String(estimatedCredits) : quote.status === "ready" ? String(quote.data.estimatedCredits) : "—";
@@ -67,6 +74,16 @@ export function ComposerBottomBar({
           {isVideo ? <VideoSettingsPopup settings={videoSettings} onChange={setVideoSettings} advanced={advanced} onAdvancedChange={onAdvancedChange} /> : null}
         </PopoverContent>
       </Popover> : null}
+      {isVideo && onDraftModeChange ? (
+        <DraftModePill
+          checked={draftMode}
+          onCheckedChange={onDraftModeChange}
+          draftModelName={draftModelName}
+          draftCredits={estimatedCredits}
+          finalCredits={finalCredits}
+          disabled={active}
+        />
+      ) : null}
       {isAudio ? <span className="shrink-0 text-[10px] tabular-nums text-ink-floor">{prompt.length}/50000</span> : null}
       <div className="min-w-0 flex-1" />
       {quote.status === "error" ? <span className="max-w-32 truncate text-[10px] text-accent-danger" role="status">{quote.error}</span> : null}

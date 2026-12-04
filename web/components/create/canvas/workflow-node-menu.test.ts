@@ -18,7 +18,8 @@ import { afterEach, test, vi } from "vitest";
 import { isRetiredNodeKind, workflowNodeTemplates, type WorkflowNodeKind } from "@/lib/zhiying/workflow-model";
 import { CANVAS_CREATABLE_NODE_KINDS } from "./canvas-types";
 import { isCanvasFloatingOverlayTarget } from "../hooks/use-canvas-interactions";
-import { NODE_MENU_GROUPS, WorkflowNodeMenu } from "./workflow-node-menu";
+import { NODE_RESHOOT_EVENT } from "../hooks/canvas-node-reshoot";
+import { canRerenderNodeInMenu, NODE_MENU_GROUPS, WorkflowNodeMenu } from "./workflow-node-menu";
 
 // Radix Popover / floating-ui 依赖 ResizeObserver，cmdk 依赖 scrollIntoView；jsdom 均未实现。
 if (typeof globalThis.ResizeObserver !== "function") {
@@ -237,4 +238,62 @@ test("有搜索时分组标题隐藏，结果打平", () => {
   });
   assert.equal(document.querySelectorAll("[data-menu-group]").length, 0);
   assert.ok(document.querySelectorAll("[data-menu-item]").length >= 1);
+});
+
+test("canRerenderNodeInMenu 仅对已完成且有结果的 image/video 节点返回 true", () => {
+  assert.equal(canRerenderNodeInMenu({ kind: "image", status: "success", content: { kind: "image", url: "https://cdn.example/a.png" } }), true);
+  assert.equal(canRerenderNodeInMenu({ kind: "video", status: "success", content: { kind: "video", videoUrl: "https://cdn.example/v.mp4" } }), true);
+  assert.equal(canRerenderNodeInMenu({ kind: "video", status: "generating", content: { kind: "video", videoUrl: "https://cdn.example/v.mp4" } }), false);
+  assert.equal(canRerenderNodeInMenu({ kind: "image", status: "default", content: { kind: "image" } }), false);
+  assert.equal(canRerenderNodeInMenu({ kind: "text", status: "success", content: { kind: "text", body: "hello" } }), false);
+});
+
+test("已完成媒体节点打开菜单展示「新节点重拍（保留原稿与参考）」并触发回调或 reshoot 事件", () => {
+  const onClose = vi.fn();
+  const onRerenderAsNewNode = vi.fn();
+  render(createElement(WorkflowNodeMenu, {
+    anchorLabel: "镜头 01",
+    anchorNode: { id: "node_v1", kind: "video", status: "success", content: { kind: "video", videoUrl: "https://cdn.example/v.mp4" } },
+    position: { x: 120, y: 80 },
+    onClose,
+    onPick: vi.fn(),
+    onPickResource: vi.fn(),
+    onRerenderAsNewNode,
+  }));
+
+  const action = document.querySelector<HTMLElement>('[data-menu-action="rerender-new-node"]');
+  assert.ok(action, "已完成视频节点应展示新节点重拍入口");
+  assert.match(action.textContent ?? "", /新节点重拍/);
+  assert.match(action.textContent ?? "", /保留原稿与参考/);
+
+  act(() => { action.click(); });
+  assert.equal(onRerenderAsNewNode.mock.calls.length, 1);
+  assert.equal(onClose.mock.calls.length, 1);
+});
+
+test("未传 onRerenderAsNewNode 时对已完成媒体节点优雅回退派发 NODE_RESHOOT_EVENT", () => {
+  const events: string[] = [];
+  const listener = (event: Event) => {
+    const id = (event as CustomEvent<{ nodeId?: string }>).detail?.nodeId;
+    if (id) events.push(id);
+  };
+  window.addEventListener(NODE_RESHOOT_EVENT, listener);
+  try {
+    const onClose = vi.fn();
+    render(createElement(WorkflowNodeMenu, {
+      anchorLabel: "剧照 01",
+      anchorNode: { id: "node_img1", kind: "image", status: "success", content: { kind: "image", url: "https://cdn.example/a.png" } },
+      position: { x: 120, y: 80 },
+      onClose,
+      onPick: vi.fn(),
+      onPickResource: vi.fn(),
+    }));
+    const action = document.querySelector<HTMLElement>('[data-menu-action="rerender-new-node"]');
+    assert.ok(action);
+    act(() => { action.click(); });
+    assert.deepEqual(events, ["node_img1"]);
+    assert.equal(onClose.mock.calls.length, 1);
+  } finally {
+    window.removeEventListener(NODE_RESHOOT_EVENT, listener);
+  }
 });
