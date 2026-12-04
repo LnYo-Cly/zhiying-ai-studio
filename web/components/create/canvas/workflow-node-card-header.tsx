@@ -2,9 +2,24 @@
 
 import { useEffect, useState } from "react";
 import { AlertCircle, CheckCircle2, Download, Maximize2, Pencil } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import type { WorkflowNodeId } from "@/lib/zhiying/workflow-model";
 import { SHOT_PROGRESS_LABELS, type ShotClaim } from "@/lib/zhiying/shot-claim";
 import { TextFontToolbar } from "./text-font-toolbar";
+
+/** 草稿视频节点标题行紧凑徽标（双主题语义色，高辨识低干扰）。 */
+export function NodeDraftBadge() {
+  return (
+    <Badge
+      variant="outline"
+      data-node-draft-badge
+      title="草稿试拍结果（可在节点内一键升级正片）"
+      className="h-4 shrink-0 border-accent-warning/40 bg-accent-warning-tint px-1.5 text-[9px] font-semibold leading-none text-accent-warning"
+    >
+      草稿
+    </Badge>
+  );
+}
 
 export function NodeTitleDisplay({
   nodeId,
@@ -13,6 +28,7 @@ export function NodeTitleDisplay({
   meta,
   active,
   claim,
+  draft: isDraft = false,
 }: {
   nodeId: WorkflowNodeId;
   title: string;
@@ -23,6 +39,8 @@ export function NodeTitleDisplay({
   active?: boolean;
   /** C4 镜头认领：有认领时在旁标渲染 @成员 · 进度 胶囊。 */
   claim?: ShotClaim | null;
+  /** G14 草稿试拍结果：标题旁渲染紧凑「草稿」徽标。 */
+  draft?: boolean;
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(title);
@@ -67,6 +85,7 @@ export function NodeTitleDisplay({
       >
         {title}
       </span>
+      {isDraft ? <NodeDraftBadge /> : null}
       {meta ? <span className="shrink-0 whitespace-nowrap text-[9px] font-medium tabular-nums" style={{ color: "var(--canvas-node-muted)" }}>{meta}</span> : null}
       {claim ? (
         <span

@@ -333,3 +333,50 @@ test("persisted auto-allow skips the confirm gate and submits straight through",
   expect(submitComposer).toHaveBeenCalledTimes(1);
   expect(container.querySelector("output:not([data-pending])")?.textContent).toBe("queued");
 });
+
+test("visualAnchors enriches submitted prompt without duplicating and submit(overrideDraft) forwards the override draft", async () => {
+  window.localStorage.setItem(GENERATION_AUTO_ALLOW_KEY, "1");
+  vi.mocked(quoteComposer).mockResolvedValue(quote("anchor_quote"));
+  vi.mocked(submitComposer).mockResolvedValue({
+    submissionId: "submission_anchor",
+    status: "queued",
+    modality: "video",
+    reservedCredits: 12,
+    progress: 0,
+  });
+  const onSubmissionChange = vi.fn();
+  const anchors = [
+    { id: "anchor:c1", kind: "character" as const, label: "林晚", constraintText: "角色「林晚」外貌锁定：黑长直" },
+  ];
+  const productionDraft: Omit<ComposerDraft, "clientRequestId"> = {
+    ...draft("林晚走向雨夜巷口"),
+    nodeKind: "video",
+    modality: "video",
+    modelId: "video-pro",
+    parameters: { video: { quality: "1080p" } },
+  };
+
+  function Harness() {
+    const state = useComposerGeneration({
+      draft: draft("草稿画面"),
+      visualAnchors: anchors,
+      onSubmissionChange,
+    });
+    return <button type="button" onClick={() => void state.submit(productionDraft)}>promote</button>;
+  }
+
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+  await act(async () => { root?.render(<Harness />); await flush(); });
+  await act(async () => { container?.querySelector("button")?.click(); await flush(); });
+
+  expect(quoteComposer).toHaveBeenCalledTimes(1);
+  const quoted = vi.mocked(quoteComposer).mock.calls[0]?.[0];
+  expect(quoted?.modelId).toBe("video-pro");
+  expect(quoted?.prompt).toBe("视觉锚点：角色「林晚」外貌锁定：黑长直\n林晚走向雨夜巷口");
+  expect(onSubmissionChange).toHaveBeenCalledWith(
+    expect.objectContaining({ submissionId: "submission_anchor" }),
+    expect.objectContaining({ modelId: "video-pro" }),
+  );
+});

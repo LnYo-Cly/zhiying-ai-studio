@@ -1,17 +1,53 @@
-import type { ComposerDraft, ComposerModality, ComposerReference, ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
+import type { CSSProperties } from "react";
+import type { ComposerDraft, ComposerModality, ComposerReference, ComposerSubmission, ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
 import type { CreativeCatalogItem } from "@/lib/zhiying/creative-catalog-api";
+import type { AssetLibrary } from "@/lib/zhiying/asset-model";
 import {
   getImageContentUrls,
   getTextContentPlainText,
   nodeCapability,
   type NodeContent,
   type WorkflowNode,
+  type WorkflowNodeId,
   type VideoGenerationType,
 } from "@/lib/zhiying/workflow-model";
-import { withMaterialSummary } from "./composer-reference-utils";
+import { withMaterialAndAnchors } from "./composer-reference-utils";
+import type { ComposerReferenceCard } from "./composer-reference-cards";
+import type { VisualAnchorItem } from "./visual-anchor-summary";
 import { isTaskComposerNode } from "./node-task-composer-types";
 
 export type PromptTarget = "image" | "video" | "audio";
+
+export interface NodeLocalComposerProps {
+  node: WorkflowNode;
+  projectId?: string;
+  models: ModelCatalogItem[];
+  currentModel: string;
+  references?: ComposerReferenceCard[];
+  pickableNodes?: WorkflowNode[];
+  assetLibrary?: AssetLibrary | null;
+  onRemoveReference?: (edgeId: string) => void;
+  onAddReferenceFromNode?: (sourceNodeId: WorkflowNodeId) => void;
+  /** CMP-01: asset library / character pick → spawn image node + reference edge. */
+  onAddReferenceFromAsset?: (item: { assetId: string; label: string; previewUrl?: string }) => void;
+  onReferencePickModeChange?: (active: boolean) => void;
+  onClose: () => void;
+  onOpenTextEditor: () => void;
+  onExpandTextEditor?: () => void;
+  /** @deprecated Media submission now stays on the current node via Composer v1. */
+  onCreateOutput?: (target: PromptTarget, prompt: string) => void;
+  onPromptCommit: (prompt: string) => void;
+  onSwitchModel: (modelId: string) => void;
+  onSubmissionChange?: (submission: ComposerSubmission, prompt: string, draft: Omit<ComposerDraft, "clientRequestId">, options?: { deriveToNewNode?: boolean }) => void;
+  /** 可选覆盖：草稿一键升级正片回调；缺省沿用 deriveToNewNode 派生提交链路。 */
+  onPromoteDraft?: (draft: Omit<ComposerDraft, "clientRequestId">) => void;
+  /** I 引用语法：点引用卡/行内 token → 高亮对应上游节点与边。 */
+  onTokenFocus?: (token: { nodeId?: string; edgeId?: string }) => void;
+  /** 面板/@ 参数 token 改动 → 宿主落节点 content（content 是打组运行/重试的参数真源）。 */
+  onSettingsCommit?: (patch: ComposerSettingsPatch) => void;
+  screenWidth?: number;
+  style?: CSSProperties;
+}
 
 export interface ImageSettings {
   ratio: string;
@@ -62,6 +98,19 @@ function validCount(value: unknown): value is ImageSettings["count"] {
 export function applyImageRatioChoice(current: ImageSettings, next: ImageSettings): ImageSettings {
   if (next.ratio === current.ratio) return next;
   return { ...next, ratioSource: next.ratio === "Auto" ? "default" : "user" };
+}
+
+/** 工作台预设应用到图片参数：只覆盖预设显式声明的字段。 */
+export function applyWorkbenchImagePreset(
+  current: ImageSettings,
+  preset?: { ratio?: string; resolution?: "1k" | "2k" | "4k"; count?: 1 | 2 | 3 | 4 },
+): ImageSettings | null {
+  if (!preset) return null;
+  const next = { ...current };
+  if (preset.ratio) { next.ratio = preset.ratio; next.ratioSource = preset.ratio === "Auto" ? "default" : "user"; }
+  if (preset.resolution) next.resolution = preset.resolution;
+  if (preset.count) next.count = preset.count;
+  return next;
 }
 export const DEFAULT_VIDEO_SETTINGS: VideoSettings = { ratio: "16:9", quality: "720p", durationSeconds: 5, generateAudio: true, count: 1 };
 export const IMAGE_RATIOS = ["Auto", "16:9", "9:16", "1:1", "3:4", "4:3"] as const;
@@ -188,12 +237,15 @@ export function buildComposerDraft(args: {
   /** G14 草稿模式：走低档模型 + 最低分辨率；payload 记 draft 与正片模型。 */
   draftMode?: boolean;
   draftModelId?: string;
+  /** 已启用的视觉参考锚点：去重注入一致性约束并记录锚点 id。 */
+  visualAnchors?: readonly VisualAnchorItem[];
 }): Omit<ComposerDraft, "clientRequestId"> {
   const { node, modality } = args;
   const isImage = modality === "image";
   const isVideo = modality === "video";
   const draftMode = args.draftMode === true && isVideo;
   const { ratioSource: _ratioSource, ...imageParameters } = args.imageSettings;
+  const visualAnchors = args.visualAnchors ?? [];
   return {
     schemaVersion: "1",
     projectId: args.projectId ?? "local-canvas",
@@ -201,8 +253,8 @@ export function buildComposerDraft(args: {
     nodeKind: modality,
     modality,
     operation: "generate",
-    // G9：入边素材摘要前置一行（类型+标题），显式 @ 引用仍在 references 中。
-    prompt: withMaterialSummary(args.prompt, args.references),
+    // G9 + 视觉锚点：先按启用锚点去重注入视觉约束，再前置入边素材摘要。
+    prompt: withMaterialAndAnchors(args.prompt, args.references, visualAnchors),
     references: args.references,
     modelId: draftMode ? (args.draftModelId ?? args.modelId) : args.modelId,
     parameters: {
@@ -216,8 +268,10 @@ export function buildComposerDraft(args: {
         : undefined,
       video: isVideo ? (draftMode ? { ...args.videoSettings, quality: DRAFT_VIDEO_QUALITY } : args.videoSettings) : undefined,
       draft: draftMode || undefined,
+      draftMode: draftMode || undefined,
       finalModelId: draftMode ? args.modelId : undefined,
       finalQuality: draftMode ? args.videoSettings.quality : undefined,
+      visualAnchorIds: visualAnchors.length ? visualAnchors.map((item) => item.id) : undefined,
       autoValidateAssets: args.advanced.autoValidateAssets,
       autoLinkReferences: args.advanced.autoLinkReferences,
       marks: args.markOn ? args.marks.map(({ referenceId, x, y, w, h }) => ({ referenceId, x, y, w, h })) : undefined,
