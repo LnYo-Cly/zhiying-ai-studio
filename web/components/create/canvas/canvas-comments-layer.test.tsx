@@ -52,7 +52,8 @@ beforeEach(() => {
   listMock.mockReset().mockResolvedValue([comment("c1", 100, 50), comment("c2", 10, 10, true)]);
   addMock.mockReset().mockResolvedValue(comment("c3", 200, 120));
   resolveMock.mockReset().mockResolvedValue(undefined);
-  membersMock.mockReset().mockResolvedValue({ projectId: "prj_1", members: [] });
+  membersMock.mockReset().mockResolvedValue({ projectId: "prj_1", members: [],
+    policy: { editorCanApproveAgent: true, editorCanGenerateVideo: true } });
 });
 
 type Props = Parameters<typeof CanvasCommentsLayer>[0];
@@ -153,7 +154,7 @@ test("评论模式下有锚点显示新建输入，发送门槛与提交行为�
 test("新建根评论可直接选择指派人并随提交一起发送", async () => {
   membersMock.mockResolvedValue({ projectId: "prj_1", members: [
     { userId: "usr_assignee", email: "assignee@example.com", displayName: "小李", role: "editor", createdAt: "" },
-  ] });
+  ], policy: { editorCanApproveAgent: true, editorCanGenerateVideo: true } });
   const { host } = mount({ commentMode: true, pendingAnchor: { x: 200, y: 120, nodeId: null } });
   await flush();
   const composer = host.querySelector("[data-comment-composer]")!;

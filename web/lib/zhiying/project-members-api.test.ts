@@ -16,10 +16,14 @@ vi.mock("@/lib/auth/auth-client", () => ({
 
 const {
   addProjectMember,
+  agentApprovalRestricted,
+  DEFAULT_PROJECT_ACTION_POLICY,
   loadProjectMembers,
   removeProjectMember,
   roleOfUser,
+  updateProjectActionPolicy,
   updateProjectMemberRole,
+  videoGenerationRestricted,
 } = await import("./project-members-api");
 const { disableProjectShare, enableProjectShare, redeemProjectShare } = await import("./project-share-api");
 
@@ -89,13 +93,55 @@ test("removeProjectMember 用 DELETE", async () => {
 
 test("roleOfUser 在缺列表或缺 userId 时返回 null", () => {
   assert.equal(roleOfUser(null, "usr_a"), null);
-  assert.equal(roleOfUser({ projectId: "p", members: [] }, undefined), null);
+  assert.equal(roleOfUser({ projectId: "p", members: [], policy: DEFAULT_PROJECT_ACTION_POLICY }, undefined), null);
 });
 
 test("roleOfUser 找不到成员返回 null，找到返回其角色", () => {
-  const list = { projectId: "p", members: [{ ...memberPayload, userId: "usr_a", role: "owner" as const }] };
+  const list = {
+    projectId: "p",
+    policy: DEFAULT_PROJECT_ACTION_POLICY,
+    members: [{ ...memberPayload, userId: "usr_a", role: "owner" as const }],
+  };
   assert.equal(roleOfUser(list, "usr_a"), "owner");
   assert.equal(roleOfUser(list, "usr_missing"), null);
+});
+
+// ---------- C3：项目动作策略 ----------
+
+test("成员列表缺失 policy 时按放行解析（存量响应兼容）", async () => {
+  apiMock.mockResolvedValue({ projectId: "p", members: [memberPayload] });
+  const list = await loadProjectMembers("p");
+  assert.deepEqual(list.policy, { editorCanApproveAgent: true, editorCanGenerateVideo: true });
+});
+
+test("成员列表带 policy 时逐字段解析，非布尔字段回落放行", async () => {
+  apiMock.mockResolvedValue({
+    projectId: "p",
+    members: [memberPayload],
+    policy: { editorCanApproveAgent: false, editorCanGenerateVideo: "no" },
+  });
+  const list = await loadProjectMembers("p");
+  assert.deepEqual(list.policy, { editorCanApproveAgent: false, editorCanGenerateVideo: true });
+});
+
+test("updateProjectActionPolicy 走 PATCH /members/policy 且原样提交部分字段", async () => {
+  apiMock.mockResolvedValue({ editorCanApproveAgent: true, editorCanGenerateVideo: false });
+  const next = await updateProjectActionPolicy("prj 1", { editorCanGenerateVideo: false });
+  const [path, init] = apiMock.mock.calls[0]!;
+  assert.equal(path, "/api/v1/projects/prj%201/members/policy");
+  assert.equal(init?.method, "PATCH");
+  assert.deepEqual(init?.body, { editorCanGenerateVideo: false });
+  assert.deepEqual(next, { editorCanApproveAgent: true, editorCanGenerateVideo: false });
+});
+
+test("受限判定只约束 editor：owner/viewer/未知角色不受前端策略阻断", () => {
+  const restricted = { editorCanApproveAgent: false, editorCanGenerateVideo: false };
+  assert.equal(agentApprovalRestricted("editor", restricted), true);
+  assert.equal(videoGenerationRestricted("editor", restricted), true);
+  assert.equal(agentApprovalRestricted("owner", restricted), false);
+  assert.equal(videoGenerationRestricted("viewer", restricted), false);
+  assert.equal(agentApprovalRestricted(null, restricted), false);
+  assert.equal(agentApprovalRestricted("editor", DEFAULT_PROJECT_ACTION_POLICY), false);
 });
 
 // ---------- 分享 ----------

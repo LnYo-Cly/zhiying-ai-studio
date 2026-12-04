@@ -2,7 +2,9 @@ package io.github.lnyocly.zhiying.trigger.http.studio;
 
 import io.github.lnyocly.zhiying.api.studio.dto.ProjectMemberDTOs.AddProjectMemberRequestDTO;
 import io.github.lnyocly.zhiying.api.studio.dto.ProjectMemberDTOs.Item;
+import io.github.lnyocly.zhiying.api.studio.dto.ProjectMemberDTOs.ProjectActionPolicyDTO;
 import io.github.lnyocly.zhiying.api.studio.dto.ProjectMemberDTOs.ProjectMemberListResponseDTO;
+import io.github.lnyocly.zhiying.api.studio.dto.ProjectMemberDTOs.UpdateProjectActionPolicyRequestDTO;
 import io.github.lnyocly.zhiying.api.studio.dto.ProjectMemberDTOs.UpdateProjectMemberRoleRequestDTO;
 import io.github.lnyocly.zhiying.cases.studio.IProjectMemberCase;
 import org.springframework.http.HttpStatus;
@@ -29,6 +31,13 @@ public class ProjectMemberController {
     @GetMapping
     public ProjectMemberListResponseDTO list(@PathVariable String projectId) {
         return members.list(projectId);
+    }
+
+    /** C3：项目级高成本动作策略（仅 owner 可写，支持部分字段）。 */
+    @PatchMapping("/policy")
+    public ProjectActionPolicyDTO updatePolicy(@PathVariable String projectId,
+                                               @RequestBody UpdateProjectActionPolicyRequestDTO request) {
+        return members.updatePolicy(projectId, request);
     }
 
     @PostMapping

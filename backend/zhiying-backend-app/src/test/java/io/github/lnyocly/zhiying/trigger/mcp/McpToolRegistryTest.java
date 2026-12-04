@@ -35,6 +35,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -197,6 +198,20 @@ class McpToolRegistryTest {
         assertEquals("gen_1", payload.get("taskId"));
         assertEquals("queued", payload.get("status"));
         assertFalse(payload.containsKey("providerTaskId"), "内部 provider 句柄不透出");
+    }
+
+    @Test
+    void generationQueueSurfacesRestrictedVideoPolicyBeforeCreatingATask() {
+        doThrow(new ApiProblem(HttpStatus.FORBIDDEN, "project_action_restricted",
+                "当前项目限制了协作者触发视频生成", false))
+                .when(accessGuard).requireVideoGenerationAllowed("prj_1");
+
+        CallToolResult result = call("generation.queue", Map.of(
+                "projectId", "prj_1", "prompt", "一镜", "idempotencyKey", "idem_1"));
+
+        assertTrue(Boolean.TRUE.equals(result.isError()));
+        assertEquals("project_action_restricted", errorCode(result));
+        verify(generations, never()).createFromAgentIntent(anyString(), any(), anyString(), any(), anyString());
     }
 
     @Test

@@ -4,10 +4,12 @@ import io.github.lnyocly.zhiying.api.error.ApiProblem;
 import io.github.lnyocly.zhiying.api.studio.dto.ProjectMemberDTOs.AddProjectMemberRequestDTO;
 import io.github.lnyocly.zhiying.api.studio.dto.ProjectMemberDTOs.Item;
 import io.github.lnyocly.zhiying.api.studio.dto.ProjectMemberDTOs.ProjectMemberListResponseDTO;
+import io.github.lnyocly.zhiying.api.studio.dto.ProjectMemberDTOs.UpdateProjectActionPolicyRequestDTO;
 import io.github.lnyocly.zhiying.domain.identity.adapter.repository.UserRepository;
 import io.github.lnyocly.zhiying.domain.identity.model.entity.UserEntity;
 import io.github.lnyocly.zhiying.domain.studio.adapter.repository.ProjectMemberRepository;
 import io.github.lnyocly.zhiying.domain.studio.adapter.repository.ProjectRepository;
+import io.github.lnyocly.zhiying.domain.studio.model.ProjectActionPolicy;
 import io.github.lnyocly.zhiying.domain.studio.model.entity.ProjectEntity;
 import io.github.lnyocly.zhiying.domain.studio.model.entity.ProjectMemberEntity;
 import org.junit.jupiter.api.Test;
@@ -20,8 +22,10 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** 协作 P0：成员管理——owner 专属写、邀请幂等、owner 行不可改。 */
 class ProjectMemberCaseTest {
@@ -110,9 +114,41 @@ class ProjectMemberCaseTest {
         assertEquals(0, members.rows.size());
     }
 
+    // ---- C3：项目级高成本动作策略 ----
+
+    @Test
+    void listCarriesDefaultAllowAllPolicyWithinTheSameRequest() {
+        ProjectMemberListResponseDTO list = service.list(PROJECT);
+
+        assertTrue(list.policy().editorCanApproveAgent());
+        assertTrue(list.policy().editorCanGenerateVideo());
+    }
+
+    @Test
+    void ownerPatchUpdatesOnlyTheProvidedFields() {
+        service.updatePolicy(PROJECT, new UpdateProjectActionPolicyRequestDTO(null, false));
+
+        ProjectMemberListResponseDTO list = service.list(PROJECT);
+        assertTrue(list.policy().editorCanApproveAgent(), "缺省字段保持当前值");
+        assertFalse(list.policy().editorCanGenerateVideo());
+    }
+
+    @Test
+    void editorCannotChangePolicy() {
+        actingUser = "usr_mate";
+        projects.roles.put("usr_mate", ProjectRepository.ROLE_EDITOR);
+
+        ApiProblem denied = assertThrows(ApiProblem.class, () -> service.updatePolicy(PROJECT,
+                new UpdateProjectActionPolicyRequestDTO(false, false)));
+
+        assertEquals(HttpStatus.FORBIDDEN.value(), denied.status().value());
+        assertEquals("project_forbidden", denied.code());
+    }
+
     private static final class FakeProjects implements ProjectRepository {
         private final Map<String, ProjectEntity> byId = new HashMap<>();
         private final Map<String, String> roles = new HashMap<>();
+        private ProjectActionPolicy policy = ProjectActionPolicy.ALLOW_ALL;
 
         public List<ProjectEntity> listByOwner(String ownerUserId) { return List.of(); }
 
@@ -136,6 +172,13 @@ class ProjectMemberCaseTest {
                 return ROLE_OWNER;
             }
             return roles.get(userId);
+        }
+
+        public ProjectActionPolicy findActionPolicy(String projectId) { return policy; }
+
+        public int updateActionPolicy(String projectId, ProjectActionPolicy next) {
+            policy = next;
+            return 1;
         }
     }
 

@@ -10,6 +10,7 @@ import org.apache.ibatis.annotations.Update;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 
 @Mapper
 public interface IProjectDao {
@@ -59,6 +60,27 @@ public interface IProjectDao {
     int updateAgentMemoryEnabled(@Param("projectId") String projectId,
                                  @Param("enabled") boolean enabled,
                                  @Param("updatedAt") Instant updatedAt);
+
+    /** C3：项目级高成本动作策略（两列同表，一行查全）。 */
+    @Select("""
+            select editor_can_approve_agent, editor_can_generate_video
+            from studio_project
+            where id = #{projectId} and deleted_at is null
+            """)
+    Map<String, Object> findActionPolicy(@Param("projectId") String projectId);
+
+    @Update("""
+            update studio_project
+            set editor_can_approve_agent = #{editorCanApproveAgent},
+                editor_can_generate_video = #{editorCanGenerateVideo},
+                updated_at = #{updatedAt}
+            where id = #{projectId}
+              and deleted_at is null
+            """)
+    int updateActionPolicy(@Param("projectId") String projectId,
+                           @Param("editorCanApproveAgent") boolean editorCanApproveAgent,
+                           @Param("editorCanGenerateVideo") boolean editorCanGenerateVideo,
+                           @Param("updatedAt") Instant updatedAt);
 
     @Insert("""
             insert into studio_project (id, owner_user_id, title, description, status, deleted_at, created_at, updated_at)

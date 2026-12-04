@@ -12,22 +12,31 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, test, vi } from "vitest";
 
-import type { ProjectMember, ProjectRole } from "@/lib/zhiying/project-members-api";
+import type { ProjectActionPolicy, ProjectMember, ProjectRole } from "@/lib/zhiying/project-members-api";
 
-const loadMock = vi.fn<() => Promise<{ members: ProjectMember[] }>>();
+const loadMock = vi.fn<() => Promise<{ members: ProjectMember[]; policy: ProjectActionPolicy }>>();
 const addMock = vi.fn<() => Promise<void>>();
 const removeMock = vi.fn<() => Promise<void>>();
 const updateRoleMock = vi.fn<() => Promise<void>>();
+const updatePolicyMock = vi.fn<(patch: Partial<ProjectActionPolicy>) => Promise<ProjectActionPolicy>>();
 const enableShareMock = vi.fn<() => Promise<string>>();
 const disableShareMock = vi.fn<() => Promise<void>>();
 
+const allowAllPolicy: ProjectActionPolicy = { editorCanApproveAgent: true, editorCanGenerateVideo: true };
+
 vi.mock("@/lib/zhiying/project-members-api", () => ({
+  DEFAULT_PROJECT_ACTION_POLICY: { editorCanApproveAgent: true, editorCanGenerateVideo: true },
   loadProjectMembers: () => loadMock(),
   addProjectMember: () => addMock(),
   removeProjectMember: () => removeMock(),
   updateProjectMemberRole: () => updateRoleMock(),
+  updateProjectActionPolicy: (_projectId: string, patch: Partial<ProjectActionPolicy>) => updatePolicyMock(patch),
   roleOfUser: (list: { members: ProjectMember[] }, userId?: string) =>
     list.members.find((member) => member.userId === userId)?.role ?? null,
+  agentApprovalRestricted: (role: ProjectRole | null, policy: ProjectActionPolicy) =>
+    role === "editor" && !policy.editorCanApproveAgent,
+  videoGenerationRestricted: (role: ProjectRole | null, policy: ProjectActionPolicy) =>
+    role === "editor" && !policy.editorCanGenerateVideo,
 }));
 vi.mock("@/lib/zhiying/project-share-api", () => ({
   enableProjectShare: () => enableShareMock(),
@@ -59,10 +68,11 @@ const member = (userId: string, role: ProjectRole, email = `${userId}@example.te
   ({ userId, role, email, displayName: userId } as ProjectMember);
 
 beforeEach(() => {
-  loadMock.mockReset().mockResolvedValue({ members: [member("usr_me", "owner"), member("usr_b", "editor")] });
+  loadMock.mockReset().mockResolvedValue({ members: [member("usr_me", "owner"), member("usr_b", "editor")], policy: allowAllPolicy });
   addMock.mockReset().mockResolvedValue(undefined);
   removeMock.mockReset().mockResolvedValue(undefined);
   updateRoleMock.mockReset().mockResolvedValue(undefined);
+  updatePolicyMock.mockReset().mockImplementation(async (patch) => ({ ...allowAllPolicy, ...patch }));
   enableShareMock.mockReset().mockResolvedValue("tok_123");
   disableShareMock.mockReset().mockResolvedValue(undefined);
   Object.assign(navigator, { clipboard: { writeText: vi.fn().mockResolvedValue(undefined) } });
@@ -99,7 +109,7 @@ test("owner 视图提供角色切换与移除；只读成员无管理动作", as
 });
 
 test("非 owner 只见只读角色文字，无移除按钮", async () => {
-  loadMock.mockResolvedValue({ members: [member("usr_owner", "owner"), member("usr_me", "viewer")] });
+  loadMock.mockResolvedValue({ members: [member("usr_owner", "owner"), member("usr_me", "viewer")], policy: allowAllPolicy });
   await openMenu();
   assert.match(text(), /项目成员（只读）/);
   assert.equal(byLabel("移除 usr_owner@example.test"), null, "只读成员不应有移除入口");
@@ -157,4 +167,46 @@ test("开启分享写入提示，关闭分享也有对应文案", async () => {
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
   assert.equal(disableShareMock.mock.calls.length, 1);
   assert.match(text(), /已关闭分享/);
+});
+
+// ---------- C3：项目级高成本动作策略 ----------
+
+test("owner 看到两个策略开关，点击后用 PATCH 收紧并回显状态", async () => {
+  await openMenu();
+  const approveSwitch = document.querySelector('[data-policy="editorCanApproveAgent"]') as HTMLButtonElement;
+  const videoSwitch = document.querySelector('[data-policy="editorCanGenerateVideo"]') as HTMLButtonElement;
+  assert.ok(approveSwitch, "owner 应看到批准开关");
+  assert.equal(approveSwitch.getAttribute("aria-checked"), "true");
+  assert.equal(videoSwitch.getAttribute("aria-checked"), "true");
+
+  await act(async () => { videoSwitch.click(); });
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+
+  assert.deepEqual(updatePolicyMock.mock.calls[0], [{ editorCanGenerateVideo: false }]);
+  assert.match(text(), /协作者权限已更新/);
+  assert.equal(
+    (document.querySelector('[data-policy="editorCanGenerateVideo"]') as HTMLButtonElement).getAttribute("aria-checked"),
+    "false",
+  );
+});
+
+test("受限 editor 只看到只读策略提示，没有策略开关", async () => {
+  loadMock.mockResolvedValue({
+    members: [member("usr_owner", "owner"), member("usr_me", "editor")],
+    policy: { editorCanApproveAgent: false, editorCanGenerateVideo: false },
+  });
+  await openMenu();
+
+  assert.equal(document.querySelector("[data-member-policy]"), null, "editor 不得看到策略开关");
+  const hint = document.querySelector("[data-policy-hint]");
+  assert.ok(hint, "受限 editor 应看到只读策略提示");
+  assert.match(hint!.textContent ?? "", /Agent 操作需项目所有者批准/);
+  assert.match(hint!.textContent ?? "", /视频生成仅项目所有者可发起/);
+});
+
+test("策略全开的 editor 不显示受限提示", async () => {
+  loadMock.mockResolvedValue({ members: [member("usr_owner", "owner"), member("usr_me", "editor")], policy: allowAllPolicy });
+  await openMenu();
+
+  assert.equal(document.querySelector("[data-policy-hint]"), null);
 });
