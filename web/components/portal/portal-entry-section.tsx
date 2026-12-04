@@ -11,15 +11,18 @@ export function PortalEntrySection({ state, banners, onAction, onCreateCanvas }:
   return (
     <section aria-label="只需一张画布 连接你的多种创意想法" className="flex w-full flex-col gap-6">
       <div className="flex flex-col gap-3">
-        <div className="relative overflow-hidden rounded-3xl min-[768px]:bg-surface-panel min-[768px]:p-3">
+        <div className="relative overflow-hidden rounded-3xl min-[768px]:border min-[768px]:border-line-soft min-[768px]:bg-surface-panel min-[768px]:p-3 min-[768px]:shadow-card">
           <div className="flex flex-col gap-3 min-[768px]:grid min-[768px]:grid-cols-4 min-[768px]:gap-2">
-            <div className="flex min-h-40 min-w-0 items-center min-[768px]:col-span-1 min-[768px]:h-full min-[768px]:min-h-0 min-[768px]:py-0 min-[768px]:pr-0 min-[768px]:pl-10">
+            <div className="flex min-h-40 min-w-0 items-center min-[768px]:col-span-1 min-[768px]:h-full min-[768px]:min-h-0 min-[768px]:py-0 min-[768px]:pr-0 min-[768px]:pl-8 lg:pl-10">
               <div className="flex w-full flex-col items-start">
-                <h1 className="m-0 flex flex-col gap-1.5 text-[20px] font-semibold leading-7 text-ink">
+                <span className="mb-3 inline-flex items-center rounded-full border border-line-soft bg-surface-card px-2.5 py-0.5 text-[11px] font-medium text-ink-muted">
+                  节点式 AI 影视工作台
+                </span>
+                <h1 className="m-0 flex flex-col gap-1 text-[20px] font-semibold leading-7 tracking-[-0.015em] text-ink lg:text-[22px] lg:leading-8">
                   <span>只需一张画布</span>
                   <span>连接你的多种创意想法</span>
                 </h1>
-                <button type="button" onClick={onCreateCanvas} className="mt-7 flex h-12 w-full items-center justify-center gap-0.5 rounded-xl bg-[var(--brand)] px-4 text-[14px] font-medium leading-[22px] text-[var(--brand-foreground)] transition-[background-color,transform] duration-150 hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong active:scale-[0.99] min-[768px]:w-auto min-[768px]:min-w-36">
+                <button type="button" onClick={onCreateCanvas} className="mt-6 flex h-11 w-full items-center justify-center gap-1 rounded-xl bg-[var(--brand)] px-4 text-[14px] font-medium leading-[22px] text-[var(--brand-foreground)] shadow-sm transition-[background-color,filter,transform] duration-150 hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong active:scale-[0.98] min-[768px]:w-auto min-[768px]:min-w-36">
                   <Plus className="size-[18px]" />
                   新建画布创作
                 </button>

@@ -111,6 +111,7 @@ test("draft mode routes through the draft model at the lowest quality and record
   }));
   expect(draft.modelId).toBe("video-lite");
   expect(draft.parameters.draft).toBe(true);
+  expect(draft.parameters.draftMode).toBe(true);
   expect(draft.parameters.finalModelId).toBe("video-hd");
   expect(draft.parameters.finalQuality).toBe("1080p");
   expect((draft.parameters.video as { quality: string }).quality).toBe(DRAFT_VIDEO_QUALITY);
@@ -120,8 +121,20 @@ test("draft mode routes through the draft model at the lowest quality and record
 test("non-draft submissions carry no draft fields", () => {
   const draft = buildComposerDraft(draftArgs({ node: nodeOf("video"), modality: "video" }));
   expect(draft.parameters.draft).toBeUndefined();
+  expect(draft.parameters.draftMode).toBeUndefined();
   expect(draft.parameters.finalModelId).toBeUndefined();
   expect(draft.parameters.finalQuality).toBeUndefined();
+});
+
+test("visualAnchors injects deduplicated constraints into prompt and records visualAnchorIds", () => {
+  const draft = buildComposerDraft(draftArgs({
+    prompt: "雨夜回头",
+    visualAnchors: [
+      { id: "anchor:c1", kind: "character", label: "林晚", constraintText: "角色「林晚」外貌锁定：黑长直、红风衣" },
+    ],
+  }));
+  expect(draft.prompt).toBe("视觉锚点：角色「林晚」外貌锁定：黑长直、红风衣\n雨夜回头");
+  expect(draft.parameters.visualAnchorIds).toEqual(["anchor:c1"]);
 });
 
 test("面板/@ 参数改动落 content：图片节点写画幅/清晰度/张数/参考强度", () => {
