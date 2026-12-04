@@ -27,24 +27,31 @@ export function EntryCardSkeleton() {
 /** 作品流卡骨架：封面比例位 + 标题 + 作者 + 指标行。 */
 export function WorkCardSkeleton() {
   return (
-    <div aria-hidden="true">
-      <Skeleton className="aspect-[1.34] rounded-xl" />
+    <div className="overflow-hidden rounded-2xl border border-line-soft bg-surface-card" aria-hidden="true">
+      <Skeleton className="aspect-[4/3] rounded-none" />
       <div className="flex flex-col gap-2 p-3">
         <Skeleton className="h-[14px] w-4/5 rounded" />
-        <Skeleton className="h-[12px] w-2/5 rounded" />
-        <Skeleton className="h-[11px] w-3/5 rounded" />
+        <div className="flex items-center justify-between gap-2 pt-1">
+          <Skeleton className="h-[12px] w-2/5 rounded" />
+          <Skeleton className="h-[11px] w-1/4 rounded" />
+        </div>
       </div>
     </div>
   );
 }
 
-/** 项目卡骨架：标题行 + 两行列表。 */
+/** 项目卡骨架：封面缩略位 + 标题行 + 时间/操作行。 */
 export function ShelfCardSkeleton() {
   return (
-    <div className="flex flex-col gap-2 rounded-2xl p-3" aria-hidden="true">
-      <Skeleton className="h-[13px] w-1/2 rounded" />
-      <Skeleton className="h-[38px] w-full rounded-xl" />
-      <Skeleton className="h-[38px] w-full rounded-xl" />
+    <div className="flex min-h-[128px] flex-col gap-3 rounded-2xl border border-line-soft bg-surface-card p-3.5" aria-hidden="true">
+      <div className="flex items-center justify-between gap-2">
+        <Skeleton className="h-[14px] w-3/5 rounded" />
+        <Skeleton className="h-5 w-12 rounded-full" />
+      </div>
+      <div className="mt-auto flex items-center justify-between gap-2">
+        <Skeleton className="h-[12px] w-1/3 rounded" />
+        <Skeleton className="h-5 w-16 rounded-full" />
+      </div>
     </div>
   );
 }

@@ -232,3 +232,81 @@ test("浅色主题面上不再出现硬编码白字/白边", async () => {
   expect(card?.className).toContain("border-line-soft");
   expect(card?.textContent).toContain("夜色短片");
 });
+
+test("导航栏提供 BYOK 密钥配置快捷入口指向 /settings", async () => {
+  renderPage();
+  await act(async () => { await Promise.resolve(); });
+
+  const settingsLinks = Array.from(container?.querySelectorAll<HTMLAnchorElement>('a[href="/settings"]') ?? []);
+  expect(settingsLinks.length).toBeGreaterThanOrEqual(2);
+  expect(container?.querySelector('[data-portal-byok-link="true"]')?.textContent).toContain("BYOK 密钥");
+});
+
+test("已登录用户首屏将「最近项目」排在「灵感广场」上方，未登录访客仅展示作品流", async () => {
+  mocks.usePortalData.mockReturnValue({
+    ...mocks.usePortalData(),
+    summary: {
+      ...summary(),
+      recentProjects: [{ id: "prj_recent", name: "雨夜分镜草稿", updatedAt: "2026-12-04T06:00:00.000Z", status: "active" }],
+    },
+    works: [{ id: "w1", projectId: "prj_pub", title: "赛博霓虹", workType: "short-film", authorDisplayName: "林晚", metrics: { views: 880 }, processAvailable: true }],
+    worksState: "ready",
+  });
+
+  // 匿名访客不展示最近项目区
+  renderPage();
+  await act(async () => { await Promise.resolve(); });
+  expect(container?.querySelector("#projects")).toBeNull();
+  expect(container?.querySelector("#works")).not.toBeNull();
+
+  act(() => root?.unmount());
+  mocks.ensureSession.mockResolvedValue({ userId: "u1", email: "a@b.c", displayName: "A", roles: ["user"] });
+  renderPage();
+  await act(async () => { await Promise.resolve(); });
+  await act(async () => { await Promise.resolve(); });
+
+  const projects = container?.querySelector("#projects");
+  const works = container?.querySelector("#works");
+  expect(projects).not.toBeNull();
+  expect(works).not.toBeNull();
+  expect(projects!.compareDocumentPosition(works!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+test("灵感广场卡片支持「做同款」带灵感新建画布与「查看画布」只读预览", async () => {
+  mocks.usePortalData.mockReturnValue({
+    ...mocks.usePortalData(),
+    works: [
+      { id: "w1", projectId: "prj_pub_1", title: "雨夜霓虹预告", workType: "short-film", authorDisplayName: "林晚", metrics: { views: 1200, likes: 48 }, processAvailable: true },
+      { id: "w2", title: "无关联项目作品", workType: "animation", authorDisplayName: "周叙", metrics: {}, processAvailable: true },
+    ],
+    worksState: "ready",
+  });
+
+  // 未登录点「做同款」走登录关卡
+  renderPage();
+  await act(async () => { await Promise.resolve(); });
+  const guestRemix = container?.querySelector<HTMLButtonElement>('button[aria-label="做同款：雨夜霓虹预告"]');
+  expect(guestRemix).toBeTruthy();
+  act(() => guestRemix!.click());
+  await act(async () => { await Promise.resolve(); });
+  expect(findLoginDialog()).toBeTruthy();
+  expect(mocks.push).not.toHaveBeenCalled();
+
+  // 无 projectId 时不渲染「查看画布」
+  expect(container?.querySelector('button[aria-label="查看画布：无关联项目作品"]')).toBeNull();
+
+  // 已登录点「做同款」与「查看画布」分别正确跳转
+  act(() => root?.unmount());
+  mocks.push.mockReset();
+  mocks.ensureSession.mockResolvedValue({ userId: "u1", email: "a@b.c", displayName: "A", roles: ["user"] });
+  renderPage();
+  await act(async () => { await Promise.resolve(); });
+  await act(async () => { await Promise.resolve(); });
+
+  act(() => container?.querySelector<HTMLButtonElement>('button[aria-label="做同款：雨夜霓虹预告"]')?.click());
+  expect(mocks.push).toHaveBeenCalledWith(`/canvas?new=1&prompt=${encodeURIComponent("雨夜霓虹预告")}`);
+
+  mocks.push.mockReset();
+  act(() => container?.querySelector<HTMLButtonElement>('button[aria-label="查看画布：雨夜霓虹预告"]')?.click());
+  expect(mocks.push).toHaveBeenCalledWith("/canvas?projectId=prj_pub_1&readonly=1");
+});
