@@ -463,3 +463,31 @@ test("空态不渲染批量生图键", () => {
   const host = render(<ScriptNodeLeaf node={makeScriptNode({ kind: "script", scenes: [] })} onTryAction={noop} />);
   assert.equal([...host.querySelectorAll("button")].filter((b) => b.textContent?.includes("批量生图")).length, 0);
 });
+
+test("删镜后展示一键撤销条，点击撤销或 Ctrl+Z 精确复原镜头", () => {
+  const initialContent: ScriptNodeContentV2 = {
+    kind: "script",
+    scenes: [{
+      id: "sc_1", heading: "场", synopsis: "", body: "", characterRefs: [],
+      shots: [shot("sh_1", 1, "雨夜开场"), shot("sh_2", 2, "人物登场")],
+    }],
+  };
+  const node = makeScriptNode(initialContent);
+  const host = render(<ScriptNodeLeaf node={node} onTryAction={noop} />);
+
+  const deleteEvents = collectBoardEvents(() => {
+    act(() => { (host.querySelector('[aria-label="删除第 1 镜"]') as HTMLButtonElement).click(); });
+  });
+  assert.equal(deleteEvents.length, 1);
+  assert.ok(host.querySelector("[data-shot-undo-banner]")?.textContent?.includes("已删除镜头 #1"));
+
+  const undoEvents = collectBoardEvents(() => {
+    act(() => { (host.querySelector("[data-shot-undo-action]") as HTMLButtonElement).click(); });
+  });
+  assert.equal(undoEvents.length, 1);
+  assert.deepEqual(
+    undoEvents[0].content.scenes[0].shots.map((s) => [s.id, s.number, s.visual]),
+    [["sh_1", 1, "雨夜开场"], ["sh_2", 2, "人物登场"]],
+  );
+  assert.equal(host.querySelector("[data-shot-undo-banner]"), null);
+});

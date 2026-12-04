@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { AudioLines, ChevronLeft, ChevronRight, ImagePlus, Maximize2, MoreHorizontal, RefreshCw, TriangleAlert, Wand2, X, Grid2x2 } from "lucide-react";
+import { AudioLines, ChevronLeft, ChevronRight, ImagePlus, Maximize2, MoreHorizontal, RefreshCw, Trash2, TriangleAlert, Wand2, X, Grid2x2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -37,7 +37,7 @@ export function ShotCard({
   onGenerateVideo,  onGenerateVoice,
   onLocalEdit,  onSelectCandidate,
   onMakeVariant,  previewPrompt,
-  currentAssetIds,
+  currentAssetIds,  onDelete,
 }: {
   shot: StoryboardShot;  scene: SceneSection | undefined;
   /** AI 润色入参（透传提示词块）。 */
@@ -75,6 +75,8 @@ export function ShotCard({
   previewPrompt?: string;
   /** 当前将用的源资产列表（G6：与 shot.lastGenAssetIds 对比标「引用已变」）。 */
   currentAssetIds?: string[];
+  /** 删除镜头（由 ShotsTab 挂接一键撤销条）。 */
+  onDelete?: () => void;
 }) {
   const [advanced, setAdvanced] = useState(false);
   const [previewIdx, setPreviewIdx] = useState<number | null>(null);
@@ -175,7 +177,7 @@ export function ShotCard({
             placeholder="画面描述（景别构图、动作、氛围…）"
             aria-label={`镜头 ${shot.number} 画面`}
           />
-          {/* 参考聚合区（角色/构图，@ 形态） */}
+          {/* 参考聚合区（角色/构图，首参考权重徽标 + 拖拽排序） */}
           <ShotRefsBlock
             shot={shot}
             scene={scene}
@@ -183,6 +185,11 @@ export function ShotCard({
             compositionImages={compositionImages}
             directorCaptures={directorCaptures}
             onPatch={onPatch}
+            onReorder={(group, nextIds) => onPatch(
+              group === "characters"
+                ? { characterRefs: nextIds }
+                : { compositionRefNodeIds: nextIds.length ? nextIds : undefined },
+            )}
           />
           {/* 台词行（有台词 violet 高亮 + 说话人前缀；SFX 收进高级区） */}
           <div className={`flex items-center gap-1 rounded px-1.5 ${hasDialogue ? "bg-violet-400/10 ring-1 ring-violet-400/25" : ""}`}>
@@ -246,6 +253,11 @@ export function ShotCard({
           </PopoverContent>
         </Popover>
         <div className="min-w-0 flex-1" />
+        {onDelete ? (
+          <Button type="button" variant="ghost" size="icon-sm" className="text-ink-floor hover:text-accent-danger" aria-label={`删除镜头 #${shot.number}`} title="删除镜头（可撤销）" onClick={onDelete} data-shot-delete>
+            <Trash2 className="size-3.5" />
+          </Button>
+        ) : null}
         <Button type="button" variant="ghost" size="icon-sm" aria-label="高级选项" aria-expanded={advanced} onClick={() => setAdvanced((v) => !v)}>
           <MoreHorizontal className="size-3.5" />
         </Button>

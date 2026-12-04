@@ -1,14 +1,17 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { ArrowLeft, ArrowRight, Check, Loader2, Wand2 } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { ArrowLeft, ArrowRight, AudioLines, Check, Loader2, Wand2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { toast } from "@/components/ui/toast";
+import { voiceBindingLabel } from "@/lib/zhiying/character-studio";
 import { collectGuideRefs, type GuideRefsStatus } from "@/lib/zhiying/script-guide";
-import type { ScriptNodeContentV2, WorkflowNode } from "@/lib/zhiying/workflow-types";
+import type { CharacterVoiceBinding, ScriptNodeContentV2, WorkflowNode } from "@/lib/zhiying/workflow-types";
 import type { ReferenceOption } from "./style-ref-slot";
 import { DeliveryImage } from "@/components/canvas/asset-delivery-media";
+import { BatchCharacterVoiceDialog } from "./batch-character-voice-dialog";
+import { persistCharacterVoiceBindings, type BatchVoiceCharacterItem } from "./batch-character-voice-utils";
 
 /**
  * 资产准备面板（状态条缺图段 / 就绪 badge 打开，Esc 或返回关闭）：
@@ -71,15 +74,53 @@ export function resolveGuideRefs(content: ScriptNodeContentV2, characterNodes: W
   return { refs, urlOf };
 }
 
-export function AssetsPrepareView({ assets, urlOf, onClose, onNext }: {
+export function AssetsPrepareView({
+  assets, urlOf, onClose, onNext, projectId, voiceCharacters, onApplyVoiceBindings,
+}: {
   assets: GuideAsset[];
   urlOf: (nodeId: string) => string | undefined;
   onClose: () => void;
   onNext: () => void;
+  projectId?: string;
+  /** 可选角色声线清单（由 ScriptPanel 注入；缺省时由 assets 中的角色项自动派生）。 */
+  voiceCharacters?: BatchVoiceCharacterItem[];
+  /** 批量应用角色声线绑定回调（缺省时走本地覆写 + 写回事件）。 */
+  onApplyVoiceBindings?: (bindings: Record<string, CharacterVoiceBinding>) => Promise<void> | void;
 }) {
   const missing = assets.filter((a) => !a.hasImage);
   // 假反馈：dispatch 后行内 spinner 3s，真实完成由节点状态/hasImage 随 workflow 重渲染反映。
   const [pending, setPending] = useState<Record<string, boolean>>({});
+  const [voiceOpen, setVoiceOpen] = useState(false);
+  const [localBindings, setLocalBindings] = useState<Record<string, CharacterVoiceBinding>>({});
+
+  const effectiveCharacters = useMemo<BatchVoiceCharacterItem[]>(() => {
+    const base = voiceCharacters ?? assets
+      .filter((a) => a.kind === "character")
+      .map((a) => ({
+        nodeId: a.nodeId,
+        name: a.label,
+        previewUrl: urlOf(a.nodeId),
+        defaultAuditionLine: `你好，我是${a.label}，很高兴见到你。`,
+      }));
+    return base.map((item) => (
+      localBindings[item.nodeId] ? { ...item, currentBinding: localBindings[item.nodeId] } : item
+    ));
+  }, [voiceCharacters, assets, urlOf, localBindings]);
+
+  const voiceByNodeId = useMemo(
+    () => new Map(effectiveCharacters.map((c) => [c.nodeId, c.currentBinding])),
+    [effectiveCharacters],
+  );
+
+  const handleApplyVoiceBindings = async (bindings: Record<string, CharacterVoiceBinding>) => {
+    setLocalBindings((prev) => ({ ...prev, ...bindings }));
+    if (onApplyVoiceBindings) {
+      await onApplyVoiceBindings(bindings);
+    } else {
+      await persistCharacterVoiceBindings({ projectId, characters: effectiveCharacters, bindings });
+    }
+  };
+
   const markPending = (nodeId: string) => {
     setPending((current) => ({ ...current, [nodeId]: true }));
     window.setTimeout(() => setPending((current) => ({ ...current, [nodeId]: false })), 3000);
@@ -96,10 +137,10 @@ export function AssetsPrepareView({ assets, urlOf, onClose, onNext }: {
   };
 
   useEffect(() => {
-    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape" && !voiceOpen) onClose(); };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [onClose, voiceOpen]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-assets-prepare>
@@ -110,6 +151,17 @@ export function AssetsPrepareView({ assets, urlOf, onClose, onNext }: {
         <p className="text-sm font-bold text-ink">资产准备</p>
         <span className="text-[11px] tabular-nums text-ink-muted" data-assets-ready>{assets.length - missing.length}/{assets.length} 就绪</span>
         <div className="min-w-0 flex-1" />
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="h-6 gap-1 px-2 text-[11px]"
+          disabled={effectiveCharacters.length === 0}
+          onClick={() => setVoiceOpen(true)}
+          data-assets-batch-voice
+        >
+          <AudioLines className="size-3" />批量配声线
+        </Button>
         <Button type="button" size="sm" variant="outline" className="h-6 gap-1 px-2 text-[11px]" disabled={missing.length === 0} onClick={() => generateAll(missing)} data-assets-generate-all>
           <Wand2 className="size-3" />一键补全缺失
         </Button>
@@ -131,7 +183,14 @@ export function AssetsPrepareView({ assets, urlOf, onClose, onNext }: {
               )}
               <div className="min-w-0 flex-1">
                 <p className="truncate text-[12px] font-bold text-ink">{asset.label}</p>
-                <span className={`mt-0.5 inline-block rounded px-1 py-px text-[9px] ${badge.cls}`}>{badge.label}</span>
+                <div className="mt-0.5 flex flex-wrap items-center gap-1">
+                  <span className={`inline-block rounded px-1 py-px text-[9px] ${badge.cls}`}>{badge.label}</span>
+                  {asset.kind === "character" && voiceByNodeId.get(asset.nodeId) ? (
+                    <span className="inline-block rounded bg-accent-success/10 px-1 py-px text-[9px] text-accent-success" data-asset-voice-badge={asset.nodeId}>
+                      声线 · {voiceBindingLabel(voiceByNodeId.get(asset.nodeId))}
+                    </span>
+                  ) : null}
+                </div>
               </div>
               {!asset.hasImage ? (
                 pending[asset.nodeId] ? (
@@ -157,6 +216,14 @@ export function AssetsPrepareView({ assets, urlOf, onClose, onNext }: {
           <p className="mt-1 text-center text-[10px] text-ink-floor">到分镜 Tab 选中镜头后用「AI 合成提示词」</p>
         </div>
       ) : null}
+
+      <BatchCharacterVoiceDialog
+        open={voiceOpen}
+        projectId={projectId}
+        characters={effectiveCharacters}
+        onApplyBindings={handleApplyVoiceBindings}
+        onClose={() => setVoiceOpen(false)}
+      />
     </div>
   );
 }

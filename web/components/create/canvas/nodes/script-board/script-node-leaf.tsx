@@ -17,6 +17,7 @@ import {
 import type { SceneSection, ScriptNodeContentV2, StoryboardShot } from "@/lib/zhiying/workflow-types";
 import { mapBreakdownScenes, type RawBreakdownScene } from "@/components/canvas/script/script-panel-extras";
 import { ScriptReviewOverlay } from "@/components/canvas/script/script-review-overlay";
+import { ShotUndoBanner, useShotDeleteUndo } from "@/components/canvas/script/shot-undo-banner";
 import { dispatchScriptDetailOpen } from "@/components/create/hooks/canvas-script-detail";
 import { dispatchScriptCastEnrich } from "@/components/create/hooks/canvas-script-cast";
 import { dispatchScriptBatch } from "@/components/create/hooks/canvas-script-batch";
@@ -40,6 +41,7 @@ export function ScriptNodeLeaf({ node }: WorkflowNodeLeafProps) {
   const [review, setReview] = useState<SceneSection[] | null>(null);
 
   const emit = (next: ScriptNodeContentV2) => dispatchScriptBoardContent(node.id, next);
+  const undo = useShotDeleteUndo(content, emit);
   const totalSeconds = content.scenes.reduce(
     (sum, scene) => sum + scene.shots.reduce((s, shot) => s + (shot.durationSeconds || 0), 0),
     0,
@@ -87,14 +89,8 @@ export function ScriptNodeLeaf({ node }: WorkflowNodeLeafProps) {
   };
 
   const deleteShot = (sceneId: string, shotId: string) => {
-    emit({
-      ...content,
-      scenes: renumberShots(
-        content.scenes.map((scene) =>
-          scene.id === sceneId ? { ...scene, shots: scene.shots.filter((shot) => shot.id !== shotId) } : scene,
-        ),
-      ),
-    });
+    const res = undo.recordDelete(sceneId, shotId);
+    if (res) emit(res.next);
   };
 
   const addShot = (sceneId: string) => {
@@ -150,6 +146,12 @@ export function ScriptNodeLeaf({ node }: WorkflowNodeLeafProps) {
           </Button>
         </div>
       </div>
+
+      {undo.latest ? (
+        <div className="shrink-0 border-b border-line-soft bg-surface-node/40 px-2.5 py-1.5">
+          <ShotUndoBanner record={undo.latest} stackDepth={undo.depth} onUndo={undo.undo} onDismiss={undo.dismiss} />
+        </div>
+      ) : null}
 
       {review ? (
         <ScriptReviewOverlay

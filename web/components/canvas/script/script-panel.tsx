@@ -7,7 +7,8 @@ import {
   newShotId, readScriptContent, renumberShots, scriptProgress,
 } from "@/lib/zhiying/script-storyboard";
 import { docMarkdownOf, type ScriptAgentBridge } from "@/lib/zhiying/script-doc";
-import type { SceneSection, ScriptNodeContentV2, StoryboardShot, WorkflowNode } from "@/lib/zhiying/workflow-types";
+import { applyImportedStoryboard } from "@/lib/zhiying/storyboard-import";
+import type { CharacterVoiceBinding, SceneSection, ScriptNodeContentV2, StoryboardShot, WorkflowNode } from "@/lib/zhiying/workflow-types";
 import type { ShotQueueControls } from "@/components/create/hooks/use-shot-queue";
 import { ScreenplayTab } from "./screenplay-tab";
 import { ScriptDocEditor } from "./script-doc-editor";
@@ -21,6 +22,7 @@ import type { DirectorCaptureOption } from "./composition-slot";
 import { StyleRefSlot, type ReferenceOption } from "./style-ref-slot";
 import { ScriptProgressBar } from "./script-progress-bar";
 import { AssetsPrepareView, resolveGuideRefs } from "./assets-prepare-view";
+import { buildBatchVoiceCharacters, persistCharacterVoiceBindings } from "./batch-character-voice-utils";
 import { ScriptPanelExtrasContext, buildAtMentionCandidates, buildCharacterOptions, buildCompositionImages, type VideoNodeOption } from "./script-panel-extras";
 import { AspectRatioPicker } from "./aspect-ratio-picker";
 import { emitWithUndo } from "./script-undo";
@@ -140,8 +142,11 @@ export function ScriptPanel({ node, projectId, shotQueue, worldbookStyle, onCont
   /** 单镜生成组装与批量/预览共用（prompt override 优先、场景/构图参考并入、参考点名）。 */
   const spawnInputOf = useCallback((scene: SceneSection | undefined, shot: StoryboardShot, kind: "image" | "video" | "audio") =>
     buildShotSpawnInput(shot, scene, { kind, assetIdOfNode, labelOfNode, styleTitle: styleLabel }), [assetIdOfNode, labelOfNode, styleLabel]);
-  // 台词配音音色：角色卡 profile.voice（造型工作室绑定）经 spawn 透传 parameters.audio
-  const voiceBindingOfNode = useMemo(() => characterVoiceBindingOfNode(characterNodes), [characterNodes]);
+  // 台词配音音色：角色卡 profile.voice + 批量配声线本会话绑定，经 spawn 透传 parameters.audio
+  const [voiceOverrides, setVoiceOverrides] = useState<Record<string, CharacterVoiceBinding>>({});
+  const voiceBindingOfNode = useMemo(() => { const base = characterVoiceBindingOfNode(characterNodes); return (id: string) => voiceOverrides[id] ?? base(id); }, [characterNodes, voiceOverrides]);
+  const voiceCharacters = useMemo(() => buildBatchVoiceCharacters(content, guideRefs.requiredAssets, characterNodes, guideUrlOf, voiceOverrides), [content, guideRefs.requiredAssets, characterNodes, guideUrlOf, voiceOverrides]);
+  const applyVoiceBindings = useCallback(async (bindings: Record<string, CharacterVoiceBinding>) => { setVoiceOverrides((prev) => ({ ...prev, ...bindings })); await persistCharacterVoiceBindings({ projectId, characters: voiceCharacters, bindings }); }, [projectId, voiceCharacters]);
   const { pending, generateFirstFrame, generateVideo, localEdit, generateVoice } = useScriptGenerate({
     styleTitle: styleLabel,
     labelOfNode,
@@ -278,7 +283,7 @@ export function ScriptPanel({ node, projectId, shotQueue, worldbookStyle, onCont
 
       {/* 资产准备面板 / 预审浮层 / 三 Tab 内容（互斥视口） */}
       {guideAssetsOpen ? (
-        <AssetsPrepareView assets={guideRefs.requiredAssets} urlOf={guideUrlOf} onClose={() => setGuideAssetsOpen(false)} onNext={() => { setGuideAssetsOpen(false); setTab("shots"); }} />
+        <AssetsPrepareView assets={guideRefs.requiredAssets} urlOf={guideUrlOf} projectId={projectId} voiceCharacters={voiceCharacters} onApplyVoiceBindings={applyVoiceBindings} onClose={() => setGuideAssetsOpen(false)} onNext={() => { setGuideAssetsOpen(false); setTab("shots"); }} />
       ) : review ? (
         <ScriptReviewOverlay
           review={review}
@@ -347,6 +352,8 @@ export function ScriptPanel({ node, projectId, shotQueue, worldbookStyle, onCont
             void (async () => { if (!(await preflight(shot, scene, "image"))) return; void localEdit(shot, [ffAsset], instruction); })();
           }}
           onModalLockChange={setQuoteModalLock}
+          onImportShots={(shots, mode) => { emit(applyImportedStoryboard(content, shots, mode, characterNodes)); toast.add({ title: `已导入 ${shots.length} 个镜头` }); }}
+          onRestoreContent={emit}
         />
       )}
     </div>
