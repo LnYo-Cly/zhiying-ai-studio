@@ -4,8 +4,8 @@ import { useMemo, useRef, useState } from "react";
 import type { NodeGroupKind, WorkflowNode } from "@/lib/zhiying/workflow-model";
 import type { WorkflowDocument } from "@/lib/zhiying/workflow-model";
 import { collectSelectionMedia, downloadMediaItems, saveMediaItemsToLibrary } from "@/lib/zhiying/node-media-export";
-import { countRunnableNodes, runSelectionGeneration } from "./run-selection-generation";
-import type { ComposerSubmission } from "@/lib/zhiying/studio-agent/types";
+import { countPromotableDraftNodes, countRunnableNodes, promoteSelectedDraftVideos, runSelectionGeneration } from "./run-selection-generation";
+import type { ComposerDraft, ComposerSubmission } from "@/lib/zhiying/studio-agent/types";
 
 /** 多选栏 props + 保存/下载动作（压 workspace-view 行数）。 */
 export function useSelectionMediaActions(args: {
@@ -21,7 +21,12 @@ export function useSelectionMediaActions(args: {
   sendSelectionToChat: (ids: string[]) => void;
   /** 打组运行依赖：完整 workflow + 提交回写。 */
   workflow: WorkflowDocument;
-  applyComposerSubmission: (nodeId: string, submission: ComposerSubmission, prompt: string) => void;
+  applyComposerSubmission: (
+    nodeId: string,
+    submission: ComposerSubmission,
+    prompt: string,
+    options?: { imageIndex?: number; draft?: Omit<ComposerDraft, "clientRequestId">; deriveToNewNode?: boolean },
+  ) => void;
 }) {
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
@@ -32,12 +37,24 @@ export function useSelectionMediaActions(args: {
   );
 
   const runnableCount = countRunnableNodes(args.workflow, ids);
+  const promotableDraftCount = countPromotableDraftNodes(args.workflow, ids);
   async function runGeneration() {
     if (busyRef.current) return;
     busyRef.current = true;
     setBusy(true);
     try {
       await runSelectionGeneration({ workflow: args.workflow, projectId: args.projectId, setBanner: args.setBanner, applyComposerSubmission: args.applyComposerSubmission }, ids);
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  }
+  async function runPromoteDrafts() {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true);
+    try {
+      await promoteSelectedDraftVideos({ workflow: args.workflow, projectId: args.projectId, setBanner: args.setBanner, applyComposerSubmission: args.applyComposerSubmission }, ids);
     } finally {
       busyRef.current = false;
       setBusy(false);
@@ -94,6 +111,8 @@ export function useSelectionMediaActions(args: {
       onBatchDownloadSelection: () => { void run("download"); },
       onRunSelection: () => { void runGeneration(); },
       runnableSelectionCount: runnableCount,
+      onPromoteDraftSelection: () => { void runPromoteDrafts(); },
+      promotableDraftSelectionCount: promotableDraftCount,
     },
   };
 }

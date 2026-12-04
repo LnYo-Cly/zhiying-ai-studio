@@ -66,6 +66,7 @@ export type CanvasStageNodeLayerProps = {
   legalOutputIds: Set<WorkflowNodeId>;
   multiSelectNodes: WorkflowNode[];
   runnableSelectionCount: number;
+  promotableDraftSelectionCount?: number;
   multiSelectBusy: boolean;
   assetLibrary?: import("@/lib/zhiying/asset-model").AssetLibrary | null;
   onReferencePickModeChange: (active: boolean) => void;
@@ -109,6 +110,7 @@ export type CanvasStageNodeLayerProps = {
   onSaveSelectionToAssets?: () => void;
   onBatchDownloadSelection?: () => void;
   onRunSelection?: () => void;
+  onPromoteDraftSelection?: () => void;
   onCloseMenu: () => void;
   onPickMenu: (kind: WorkflowNodeKind, options?: { folder?: boolean }) => void;
   onPickMenuResource: (action: "upload" | "history") => void;
@@ -122,7 +124,7 @@ export function CanvasStageNodeLayer({
   selectedNodeIds, highlightedNodeIds, connectionDraft, connectionPreview, dragDraft, multiDragDraft,
   selectedNode, composerNodeId, editingTextNodeId, canvasZoom, canvasPan, projectId, modelCatalog,
   currentModel, referencePickActive, menuOpen, menuAnchorLabel, menuPosition, quickConnect, quickConnectOptions,
-  legalInputIds, legalOutputIds, multiSelectNodes, runnableSelectionCount, multiSelectBusy, assetLibrary,
+  legalInputIds, legalOutputIds, multiSelectNodes, runnableSelectionCount, promotableDraftSelectionCount = 0, multiSelectBusy, assetLibrary,
   onReferencePickModeChange, onSelectEdge, onSelectNode, onFocusAgent,
   onOpenDirector, onDownloadText, onPortClick, onPortPointerDown, onDragStart, onResizeStart, onTryAction,
   onMediaDimensions, onGroupFrameDragStart, onGroupAction, onTitleRename, onOpenTextEditor, onInlineContentChange,
@@ -130,7 +132,7 @@ export function CanvasStageNodeLayer({
   onSubmitNodeTask, onSwitchModel, onRemoveComposerReference, onAddComposerReference,
   onAddComposerReferenceFromAsset, onComposerSubmission, onArrangeSelection, onDuplicateSelection,
   onGroupSelection, onGroupStoryboardSelection, onGroupReferenceSelection, onBatchConnectSelection,
-  onAddSelectionToChat, onSaveSelectionToAssets, onBatchDownloadSelection, onRunSelection,
+  onAddSelectionToChat, onSaveSelectionToAssets, onBatchDownloadSelection, onRunSelection, onPromoteDraftSelection,
   onCloseMenu, onPickMenu, onPickMenuResource, getNodeTitle, onCloseQuickConnect, onPickQuickConnect,
 }: CanvasStageNodeLayerProps) {
   const composerTargetId = selectedNode && composerNodeId === selectedNode.id ? selectedNode.id : null;
@@ -255,6 +257,8 @@ export function CanvasStageNodeLayer({
         onBatchDownload={onBatchDownloadSelection}
         onRunSelection={onRunSelection}
         runnableCount={runnableSelectionCount}
+        onPromoteDrafts={onPromoteDraftSelection}
+        promotableDraftCount={promotableDraftSelectionCount}
         zoom={canvasZoom}
         pan={canvasPan}
       />

@@ -2,7 +2,8 @@ import { listComposerModels, quoteComposer, submitComposer } from "@/lib/zhiying
 import type { ComposerDraft, ComposerModality, ComposerSubmission } from "@/lib/zhiying/studio-agent/types";
 import type { WorkflowDocument, WorkflowNode, WorkflowNodeId } from "@/lib/zhiying/workflow-model";
 import { getIncomingComposerReferences, withMaterialSummary } from "@/components/canvas/composer-reference-utils";
-import { resolveEditSources } from "@/components/canvas/node-local-composer-types";
+import { isCompletedDraftVideoNode, resolvePromoteTarget } from "@/components/canvas/draft-promote-banner";
+import { resolveEditSources, VIDEO_QUALITIES, type VideoSettings } from "@/components/canvas/node-local-composer-types";
 
 /**
  * 打组运行（LibTV §11.22.5 多选栏「运行」）：不打开 Composer，按节点现状
@@ -21,7 +22,7 @@ type Args = {
     nodeId: WorkflowNodeId,
     submission: ComposerSubmission,
     prompt: string,
-    options?: { imageIndex?: number; draft?: Omit<ComposerDraft, "clientRequestId"> },
+    options?: { imageIndex?: number; draft?: Omit<ComposerDraft, "clientRequestId">; deriveToNewNode?: boolean },
   ) => void;
 };
 
@@ -157,6 +158,70 @@ export async function runSelectionGeneration(
 /** 预检：选中集合里有多少节点可被「运行」命中（用于按钮置灰与提示）。 */
 export function countRunnableNodes(workflow: WorkflowDocument, nodeIds: string[]): number {
   return workflow.nodes.filter((node) => RUNNABLE_KINDS.has(node.kind) && node.status !== "generating" && nodeIds.includes(node.id) && promptOf(node).trim()).length;
+}
+
+/** 预检：选中集合里有多少已完成的草稿视频节点可一键批量升级为正片。 */
+export function countPromotableDraftNodes(workflow: WorkflowDocument, nodeIds: string[]): number {
+  return workflow.nodes.filter((node) => nodeIds.includes(node.id) && isCompletedDraftVideoNode(node)).length;
+}
+
+/**
+ * 批量草稿升正片：选中多个已完成草稿视频后，一键以原提示词/参考边与正片清晰度派生新节点，
+ * 原草稿全部保留，不破坏已有预览。
+ */
+export async function promoteSelectedDraftVideos(
+  { workflow, projectId, setBanner, applyComposerSubmission }: Args,
+  nodeIds: string[],
+) {
+  const targets = workflow.nodes.filter((node) => nodeIds.includes(node.id) && isCompletedDraftVideoNode(node));
+  if (!targets.length) {
+    setBanner("选中节点中没有可升级的已完成草稿视频。");
+    return;
+  }
+  const effectiveProjectId = projectId && projectId !== "local-canvas" ? projectId : "local-canvas";
+  let videoModels: Awaited<ReturnType<typeof listComposerModels>> = [];
+  try { videoModels = await listComposerModels("video"); } catch { /* 沿用节点记录模型 */ }
+  const defaultVideoModel = videoModels.find((item) => item.enabled);
+  let submitted = 0;
+  const failures: string[] = [];
+  for (const node of targets) {
+    const videoContent = node.content?.kind === "video" ? node.content : null;
+    const rawQuality = videoContent?.settings?.quality;
+    const currentQuality: VideoSettings["quality"] = rawQuality && (VIDEO_QUALITIES as readonly string[]).includes(rawQuality) ? (rawQuality as VideoSettings["quality"]) : "1080p";
+    const target = resolvePromoteTarget(node, { quality: currentQuality }, videoModels, defaultVideoModel);
+    if (!target) continue;
+    const base = buildDraft(node, workflow, effectiveProjectId, target.modelId ?? defaultVideoModel?.id);
+    if (!base) continue;
+    const finalDraft: ComposerDraft = {
+      ...base,
+      modelId: target.modelId ?? base.modelId,
+      parameters: {
+        ...base.parameters,
+        draft: false,
+        finalModelId: undefined,
+        finalQuality: undefined,
+        video: {
+          ratio: videoContent?.settings?.ratio ?? "16:9",
+          quality: target.quality,
+          durationSeconds: videoContent?.settings?.durationSeconds ?? 5,
+          generateAudio: videoContent?.settings?.generateAudio ?? true,
+          count: videoContent?.settings?.count ?? 1,
+        },
+      },
+      clientRequestId: `promote_${node.id}_${typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : Date.now()}`,
+    };
+    try {
+      const quote = await quoteComposer(finalDraft);
+      const result = await submitComposer(quote.quoteId, finalDraft);
+      applyComposerSubmission(node.id as WorkflowNodeId, result, finalDraft.prompt ?? "", { draft: finalDraft, deriveToNewNode: true });
+      submitted += 1;
+    } catch (error) {
+      failures.push(`${node.title}: ${error instanceof Error && error.message ? error.message : "提交失败"}`);
+    }
+  }
+  if (submitted && failures.length) setBanner(`已提交 ${submitted} 个草稿升正片（原草稿已保留）；${failures.length} 个失败（${failures[0]}）。`);
+  else if (submitted) setBanner(`已将 ${submitted} 个草稿视频提交升级为正片（原草稿已保留）。`);
+  else setBanner(failures[0] ?? "没有可升级的草稿视频。");
 }
 
 /**
