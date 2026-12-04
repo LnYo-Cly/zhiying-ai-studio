@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { MutableRefObject } from "react";
-import { AlertTriangle, CircleHelp, Download, PanelRight, Redo2, Scissors, ScrollText, Undo2 } from "lucide-react";
+import { AlertTriangle, CircleHelp, Download, Maximize2, PanelRight, Redo2, Scissors, ScrollText, Undo2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -13,7 +13,7 @@ import { TimelineInspector } from "./timeline-inspector";
 import { TimelineSwitcher, type TimelineListItem } from "./timeline-switcher";
 import { TimelineBgmPicker } from "./timeline-bgm-picker";
 import { TimelineTranscriptOverlay, transcriptAssetIdOf } from "./timeline-transcript-overlay";
-import { timelineDuration, type TimelineProject, type TimelineSelection } from "./timeline-model";
+import { computeFitZoom, timelineDuration, type TimelineProject, type TimelineSelection } from "./timeline-model";
 import {
   EMPTY_TIMELINE_HISTORY, pushTimelineHistory, redoTimeline, removeClips, setBgmClip, splitClipsAt, undoTimeline,
   type TimelineHistory,
@@ -178,6 +178,7 @@ export function TimelineEditor({ project, timelines, activeTimelineId, storyboar
         e.preventDefault();
         return;
       }
+      if (key === "f" && !e.altKey) { setZoom(computeFitZoom(timelineDuration(projectRef.current), typeof window !== "undefined" ? window.innerWidth : 1000)); e.preventDefault(); return; }
       if (key === "j") { previewControlsRef.current?.step(-1); e.preventDefault(); return; }
       if (key === "k") { previewControlsRef.current?.toggle(); e.preventDefault(); return; }
       if (key === "l") { previewControlsRef.current?.step(1); e.preventDefault(); }
@@ -220,6 +221,9 @@ export function TimelineEditor({ project, timelines, activeTimelineId, storyboar
         </Button>
         <Button type="button" size="sm" variant="ghost" className="size-7 p-0" disabled={readOnly} onClick={splitAtPlayhead} aria-label="在播放头切分" title="在播放头处切分（S）">
           <Scissors className="size-3.5" />
+        </Button>
+        <Button type="button" size="sm" variant="ghost" className="size-7 p-0" disabled={duration <= 0} onClick={() => setZoom(computeFitZoom(duration, typeof window !== "undefined" ? window.innerWidth : 1000))} aria-label="适配全片" title="一键缩放适配全片时长（F）" data-timeline-fit-zoom>
+          <Maximize2 className="size-3.5" />
         </Button>
         <div className="min-w-0 flex-1" />
         {storyboardStale ? (

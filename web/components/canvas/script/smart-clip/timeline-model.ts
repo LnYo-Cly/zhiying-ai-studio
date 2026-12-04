@@ -115,6 +115,13 @@ export function trackClipCount(project: TimelineProject): number {
   return project.tracks.reduce((count, track) => count + track.clips.length, 0);
 }
 
+/** 计算适配当前视口宽度的全片缩放比例（px/s），留出轨道头与尾部呼吸空间并限制在 [20, 180]。 */
+export function computeFitZoom(durationSeconds: number, viewportWidthPx: number): number {
+  if (!Number.isFinite(durationSeconds) || durationSeconds <= 0) return 60;
+  const usable = Math.max(240, viewportWidthPx - 160);
+  return Math.round(Math.max(20, Math.min(180, usable / durationSeconds)));
+}
+
 /** t 时刻某轨可见 clip 与透明度：cut 边界单 clip；dissolve 重叠窗内双 clip 交叉（p 与 1−p）。 */
 export function visibleAt(clips: TrackClip[], t: number): { index: number; opacity: number }[] {
   const visible: { index: number; opacity: number }[] = [];

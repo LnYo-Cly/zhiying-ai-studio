@@ -3,6 +3,7 @@
 import { readString } from "./director-desk-utils";
 import { CanvasWorkspaceView } from "./canvas-workspace-view";
 import { canvasHelp } from "./canvas-types";
+import { buildDramaWorkflowTemplate, type DramaTemplateId } from "@/lib/zhiying/drama-workflow-templates";
 import { buildImageAssetWorkflow, IMAGE_ASSET_PRESETS } from "@/lib/zhiying/image-asset-draft";
 import { buildOpeningDraft } from "@/lib/zhiying/opening-draft";
 import { createDefaultWorldbook } from "@/lib/zhiying/worldbook-model";
@@ -45,6 +46,13 @@ export function CanvasWorkspace({ launch }: { launch: CanvasLaunchParams }) {
       const prompt = setup.workflow.prompt.trim() || launch.prompt.trim() || EMPTY_OPENING_PROMPT;
       const draft = buildOpeningDraft({ ...launch, prompt, hasPrompt: true, projectId: setup.workflow.projectId });
       applyTemplate(draft.workflow, draft.worldbook, "已载入剧本 → 分镜 → 视频模板。");
+      return;
+    }
+    if (flow.startsWith("drama:")) {
+      const templateId = flow.slice("drama:".length) as DramaTemplateId;
+      const built = buildDramaWorkflowTemplate(templateId, setup.workflow.projectId);
+      if (!built) return;
+      applyTemplate(built.workflow, built.worldbook, `已载入「${built.meta.label}」模板。`);
       return;
     }
     if (flow.startsWith("image-assets:")) {
