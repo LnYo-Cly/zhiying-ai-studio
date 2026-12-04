@@ -47,14 +47,14 @@ export function StoryboardView({ workflow, onAddToChat, onOpenDetails, currentUs
 
   return (
     <section className="flex size-full min-h-0 flex-col bg-surface-canvas text-ink" aria-label="故事板视图" data-storyboard-view>
-      <div className="min-h-0 flex-1 overflow-auto px-4 pb-8 pt-20 pe-[calc(1rem_+_var(--agent-overlay-w,0px))] lg:px-6 lg:pe-[calc(1.5rem_+_var(--agent-overlay-w,0px))]">
+      <div className="min-h-0 flex-1 overflow-auto px-4 pb-8 pt-20 pe-[calc(1rem_+_var(--agent-overlay-w,0px))] lg:pe-[calc(1.5rem_+_var(--agent-overlay-w,0px))] lg:ps-16">
         {columns.length ? (
           <>
             <StoryboardClaimFilterBar filter={filter} onFilterChange={setFilter} summary={summary} />
             {visibleColumns.length ? (
               <div
-                className="grid min-h-full min-w-[280px] gap-4"
-                style={{ gridTemplateColumns: `repeat(${visibleColumns.length}, minmax(280px, 1fr))` }}
+                className="grid min-h-full min-w-[280px] gap-6"
+                style={{ gridTemplateColumns: `repeat(${visibleColumns.length}, minmax(260px, 520px))` }}
               >
                 {visibleColumns.map((column) => (
                   <StoryboardColumn key={column.kind} kind={column.kind} label={column.label} items={column.items} onAddToChat={onAddToChat} onOpenDetails={onOpenDetails} controls={controls} />
@@ -93,15 +93,14 @@ function StoryboardColumn({ kind, label, items, onAddToChat, onOpenDetails, cont
   controls: StoryboardClaimControls;
 }) {
   return (
-    <section className="flex min-h-[calc(100dvh-7rem)] flex-col overflow-hidden rounded-xl border border-line-soft bg-surface-panel/85" aria-label={`${label}列`} data-storyboard-column={kind}>
-      <header className="flex shrink-0 items-center justify-between border-b border-line-soft px-4 py-3">
-        <div className="flex items-center gap-2">
-          <h2 className="text-sm font-bold text-ink">{label}</h2>
-          <span className="rounded-full bg-surface-hover px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-ink-muted">{items.length}</span>
+    <section className="flex min-h-[calc(100dvh-10rem)] flex-col" aria-label={`${label}列`} data-storyboard-column={kind}>
+      <header className="flex shrink-0 items-baseline justify-between border-b border-line-soft pb-2.5">
+        <div className="flex items-baseline gap-2">
+          <h2 className="text-sm font-bold tracking-tight text-ink">{label}</h2>
+          <span className="text-[11px] font-medium tabular-nums text-ink-floor">{items.length}</span>
         </div>
-        <span className="text-[10px] font-medium tracking-[0.08em] text-ink-floor">媒体资产</span>
       </header>
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
+      <div className="min-h-0 flex-1 divide-y divide-line-soft/70 overflow-y-auto pt-3">
         {items.map((item) => (
           <StoryboardItemCard key={item.id} item={item} onAddToChat={onAddToChat} onOpenDetails={onOpenDetails} controls={controls} />
         ))}
@@ -117,26 +116,32 @@ function StoryboardItemCard({ item, onAddToChat, onOpenDetails, controls }: {
   controls: StoryboardClaimControls;
 }) {
   return (
-    <article className="overflow-hidden rounded-lg border border-line-soft bg-surface-node shadow-card" data-storyboard-item={item.id} data-node-id={item.nodeId}>
-      {item.kind === "text" ? <TextPreview item={item} /> : <MediaPreview item={item} />}
-      <div className="space-y-2.5 p-3">
-        <div className="flex items-center gap-1.5">
-          {item.shotNumber ? <span className="shrink-0 rounded-full border border-line-soft bg-surface-hover px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-ink-muted">镜头 {item.shotNumber}</span> : null}
+    <article className="group py-4 first:pt-0" data-storyboard-item={item.id} data-node-id={item.nodeId}>
+      <div className="overflow-hidden rounded-lg ring-1 ring-inset ring-line-soft/60">
+        {item.kind === "text" ? <TextPreview item={item} /> : <MediaPreview item={item} />}
+      </div>
+      <div className="mt-2.5 space-y-2">
+        <div className="flex items-baseline gap-2">
+          {item.shotNumber ? (
+            <span className="shrink-0 font-mono text-[11px] font-semibold tabular-nums text-ink-muted">
+              镜头 {item.shotNumber}
+            </span>
+          ) : null}
           <h3 className="truncate text-xs font-semibold text-ink" title={item.title}>{item.title}</h3>
         </div>
         {item.metadata.length ? (
-          <div className="flex flex-wrap gap-1.5" aria-label="资产元数据">
-            {item.metadata.map((value) => <span key={value} className="rounded-full border border-line-soft bg-surface-hover px-2 py-0.5 text-[10px] tabular-nums text-ink-muted">{value}</span>)}
-          </div>
+          <p className="truncate text-[11px] tabular-nums text-ink-muted" aria-label="资产元数据">
+            {item.metadata.join(" · ")}
+          </p>
         ) : null}
         <StoryboardItemClaimRow item={item} controls={controls} />
-        <div className="flex items-center gap-1.5 border-t border-line-soft pt-2">
-          <Button type="button" variant="ghost" size="sm" className="h-7 min-w-0 flex-1 gap-1 px-2 text-[11px] text-ink-muted hover:text-ink" onClick={() => onAddToChat(item)} aria-label={`添加到对话：${item.title}`}>
-            <MessageSquarePlus className="size-3.5" />
+        <div className="flex items-center gap-1 pt-0.5">
+          <Button type="button" variant="ghost" size="sm" className="h-6 gap-1 px-1.5 text-[11px] text-ink-muted hover:text-ink" onClick={() => onAddToChat(item)} aria-label={`添加到对话：${item.title}`}>
+            <MessageSquarePlus className="size-3" />
             <span className="truncate">添加到对话</span>
           </Button>
-          <Button type="button" variant="ghost" size="sm" className="h-7 min-w-0 flex-1 gap-1 px-2 text-[11px] text-ink-muted hover:text-ink" onClick={() => onOpenDetails(item.nodeId)} aria-label={`查看详情：${item.title}`}>
-            <PanelTopOpen className="size-3.5" />
+          <Button type="button" variant="ghost" size="sm" className="h-6 gap-1 px-1.5 text-[11px] text-ink-muted hover:text-ink" onClick={() => onOpenDetails(item.nodeId)} aria-label={`查看详情：${item.title}`}>
+            <PanelTopOpen className="size-3" />
             <span className="truncate">查看详情</span>
           </Button>
         </div>
@@ -147,8 +152,8 @@ function StoryboardItemCard({ item, onAddToChat, onOpenDetails, controls }: {
 
 function TextPreview({ item }: { item: StoryboardItem }) {
   return (
-    <div className="flex min-h-28 items-start gap-3 bg-surface-deep/70 p-3">
-      <span className="grid size-8 shrink-0 place-items-center rounded-md border border-line-soft bg-surface-hover text-ink-muted"><FileText className="size-4" aria-hidden="true" /></span>
+    <div className="flex min-h-24 items-start gap-2.5 bg-surface-deep/40 p-3">
+      <FileText className="mt-0.5 size-3.5 shrink-0 text-ink-muted" aria-hidden="true" />
       <p className="line-clamp-5 min-w-0 text-xs leading-5 text-ink-soft">{item.text || "待确认后生成"}</p>
     </div>
   );

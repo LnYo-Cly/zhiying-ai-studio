@@ -35,7 +35,7 @@ export function StoryboardClaimFilterBar({ filter, onFilterChange, summary }: {
   summary: ShotClaimSummary;
 }) {
   return (
-    <div data-storyboard-claim-bar className="mb-4 flex flex-wrap items-center gap-x-2 gap-y-1.5 rounded-xl border border-line-soft bg-surface-panel/85 px-3 py-2">
+    <div data-storyboard-claim-bar className="mb-5 flex flex-wrap items-center gap-x-2 gap-y-1.5 border-b border-line-soft pb-3">
       <div className="flex flex-wrap items-center gap-1" role="group" aria-label="按归属筛选镜头">
         {OWNER_FILTERS.map((option) => (
           <Chip
@@ -84,22 +84,23 @@ export function StoryboardItemClaimRow({ item, controls }: { item: StoryboardIte
   return (
     <div
       data-storyboard-claim-row={item.nodeId}
-      className="flex flex-wrap items-center gap-1.5 rounded-md border border-line-soft bg-surface-hover/40 px-2 py-1.5"
+      className="flex flex-wrap items-center gap-1.5 pt-0.5"
     >
       <span
         data-claim-badge
-        className={`max-w-[9rem] truncate rounded-full border px-1.5 py-0.5 text-[10px] font-semibold ${mine ? "border-canvas-emphasis/45 bg-canvas-emphasis/15 text-ink" : assigneeLabel ? "border-line-soft bg-surface-hover text-ink" : "border-dashed border-line-soft text-ink-floor"}`}
+        className={`max-w-[9rem] truncate text-[11px] font-semibold ${mine ? "text-accent-info" : assigneeLabel ? "text-ink" : "text-ink-floor"}`}
         title={assigneeLabel ? `认领人：${assigneeLabel}` : "未认领"}
       >
         {assigneeLabel ? `@${assigneeLabel}` : "未认领"}
       </span>
-      <span className="rounded-full bg-surface-hover px-1.5 py-0.5 text-[10px] font-medium text-ink-muted">
+      <span className="text-[11px] text-ink-floor" aria-hidden="true">·</span>
+      <span className="text-[11px] font-medium text-ink-muted">
         {SHOT_PROGRESS_LABELS[claim?.status ?? "todo"]}
       </span>
       {me && !claim?.assigneeId ? (
         <Button
           type="button" size="sm" variant="ghost" data-claim-action="take"
-          className="h-6 px-1.5 text-[10px] text-ink-muted hover:text-ink"
+          className="h-6 px-1.5 text-[11px] text-ink-muted hover:text-ink"
           aria-label={`认领镜头：${item.title}`} disabled={disabled}
           onClick={() => patch(takeShotClaimPatch(claim, me))}
         >认领</Button>
@@ -107,7 +108,7 @@ export function StoryboardItemClaimRow({ item, controls }: { item: StoryboardIte
       {mine ? (
         <Button
           type="button" size="sm" variant="ghost" data-claim-action="release"
-          className="h-6 px-1.5 text-[10px] text-ink-muted hover:text-ink"
+          className="h-6 px-1.5 text-[11px] text-ink-muted hover:text-ink"
           aria-label={`释放镜头：${item.title}`} disabled={disabled}
           onClick={() => patch({ assigneeId: null, assigneeName: null })}
         >释放</Button>
@@ -115,7 +116,7 @@ export function StoryboardItemClaimRow({ item, controls }: { item: StoryboardIte
       {claimable.length ? (
         <select
           aria-label="指派成员" data-claim-assignee disabled={disabled}
-          className="h-6 max-w-[8rem] shrink rounded border border-line-soft bg-surface-input px-1 text-[10px] text-ink outline-none disabled:opacity-60"
+          className="h-6 max-w-[8rem] shrink rounded border border-line-soft bg-surface-input px-1 text-[11px] text-ink outline-none disabled:opacity-60"
           value={claim?.assigneeId ?? ""}
           onChange={(event) => {
             const member = claimable.find((item) => item.userId === event.target.value);
@@ -130,7 +131,7 @@ export function StoryboardItemClaimRow({ item, controls }: { item: StoryboardIte
       ) : null}
       <select
         aria-label="镜头进度" data-claim-status-select disabled={disabled}
-        className="ml-auto h-6 shrink-0 rounded border border-line-soft bg-surface-input px-1 text-[10px] text-ink outline-none disabled:opacity-60"
+        className="ml-auto h-6 shrink-0 rounded border border-line-soft bg-surface-input px-1 text-[11px] text-ink outline-none disabled:opacity-60"
         value={claim?.status ?? "todo"}
         onChange={(event) => patch({ status: event.target.value as ShotProgressStatus })}
       >
@@ -148,7 +149,7 @@ function Chip({ active, onClick, children, ...rest }: {
   return (
     <Button
       type="button" size="sm" variant={active ? "secondary" : "ghost"} aria-pressed={active}
-      className="h-6 rounded-full px-2 text-[10px] font-semibold text-ink-muted aria-pressed:text-ink"
+      className="h-6 rounded-full px-2 text-[11px] font-semibold text-ink-muted aria-pressed:text-ink"
       onClick={onClick} {...rest}
     >{children}</Button>
   );

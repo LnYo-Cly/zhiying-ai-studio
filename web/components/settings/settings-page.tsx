@@ -84,9 +84,11 @@ export function SettingsPage({ linked = false }: { linked?: boolean }) {
     }
   }
 
+  const configuredCount = state.status === "ok" ? state.rows.filter((row) => row.configured).length : 0;
+
   return (
     <div className="min-h-screen bg-surface-app text-ink">
-      <header className="sticky top-0 z-20 flex h-[50px] items-center gap-3 border-b border-line-soft bg-surface-app px-4">
+      <header className="sticky top-0 z-20 flex h-[50px] items-center gap-3 border-b border-line-soft bg-surface-app/90 px-4 backdrop-blur-md">
         <Link
           href="/canvas"
           aria-label="返回工作台"
@@ -94,49 +96,57 @@ export function SettingsPage({ linked = false }: { linked?: boolean }) {
         >
           <ArrowLeft className="size-4" />
         </Link>
-        <h1 className="text-sm font-bold">设置</h1>
+        <h1 className="text-sm font-bold tracking-tight">设置</h1>
       </header>
 
-      <main className="mx-auto w-full max-w-3xl px-4 py-8">
+      <main className="mx-auto w-full max-w-3xl divide-y divide-line-soft px-6 py-8">
         <BillingSection />
 
         <LoginMethodsSection linked={linked} />
 
-        <section aria-labelledby="byok-heading">
-          <div className="flex items-center gap-2">
-            <KeyRound className="size-4 text-ink-muted" />
-            <h2 id="byok-heading" className="text-base font-bold">模型凭据（BYOK）</h2>
+        <section aria-labelledby="byok-heading" className="py-8">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <KeyRound className="size-4 text-ink-muted" />
+              <h2 id="byok-heading" className="text-base font-bold tracking-tight">模型凭据（BYOK）</h2>
+            </div>
+            {!byokDenied && state.status === "ok" ? (
+              <span className="text-xs tabular-nums text-ink-muted">
+                已配置 {configuredCount} / {state.rows.length}
+              </span>
+            ) : null}
           </div>
-          <p className="mt-2 text-xs leading-relaxed text-ink-muted">
+          <p className="mt-1.5 text-xs leading-relaxed text-ink-muted">
             为各模型平台配置你自己的 API Key。启用后，该平台下的生成调用将使用你的凭据；未配置的平台继续使用平台默认通道。
           </p>
 
           {actionError ? (
-            <div className="mt-4 flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3.5 py-3 text-xs text-destructive">
+            <div className="mt-4 flex items-start gap-2 border-l-2 border-destructive bg-destructive/5 px-3 py-2 text-xs text-destructive">
               <AlertCircle className="mt-0.5 size-4 shrink-0" />
               {actionError}
             </div>
           ) : null}
 
-          <div className="mt-5 space-y-3">
+          <div className="mt-5">
             {byokDenied ? (
-              <div className="rounded-xl border border-line-soft bg-surface-card px-4 py-6 text-xs leading-relaxed text-ink-muted">
+              <p className="border-y border-line-soft py-5 text-xs leading-relaxed text-ink-muted">
                 当前套餐未开放自有密钥（BYOK）——升级套餐后可在此配置各模型平台的 API Key。
-              </div>
+              </p>
             ) : null}
             {!byokDenied && state.status === "loading" ? (
-              <div className="flex items-center gap-2 rounded-xl border border-line-soft bg-surface-card px-4 py-6 text-xs text-ink-muted">
+              <div className="flex items-center gap-2 border-y border-line-soft py-5 text-xs text-ink-muted">
                 <LoaderCircle className="size-4 animate-spin" /> 加载中…
               </div>
             ) : null}
             {!byokDenied && state.status === "error" ? (
-              <div className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-6 text-xs text-destructive">
-                {state.message}
-                <Button variant="outline" size="sm" className="ml-3" onClick={load}>重试</Button>
+              <div className="flex items-center justify-between gap-3 border-y border-destructive/30 py-4 text-xs text-destructive">
+                <span>{state.message}</span>
+                <Button variant="outline" size="sm" onClick={load}>重试</Button>
               </div>
             ) : null}
-            {!byokDenied && state.status === "ok"
-              ? state.rows.map((row) => (
+            {!byokDenied && state.status === "ok" ? (
+              <div className="divide-y divide-line-soft border-y border-line-soft">
+                {state.rows.map((row) => (
                   <CredentialRow
                     key={row.platformCode}
                     row={row}
@@ -145,8 +155,9 @@ export function SettingsPage({ linked = false }: { linked?: boolean }) {
                     onToggle={() => void handleToggle(row)}
                     onDelete={() => setDeleteTarget(row.platformCode)}
                   />
-                ))
-              : null}
+                ))}
+              </div>
+            ) : null}
           </div>
         </section>
       </main>
@@ -185,19 +196,23 @@ function CredentialRow({
   onDelete: () => void;
 }) {
   return (
-    <div className="flex items-center gap-3 rounded-xl border border-line-soft bg-surface-card px-4 py-3.5">
+    <div className="flex items-center gap-4 px-2 py-3.5 transition-colors hover:bg-surface-hover/40">
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
-          <span className="truncate text-sm font-bold">{row.platformName}</span>
+          <span
+            className={`size-1.5 shrink-0 rounded-full ${row.configured && row.enabled ? "bg-emerald-500" : row.configured ? "bg-amber-400" : "bg-line-strong"}`}
+            aria-hidden="true"
+          />
+          <span className="truncate text-sm font-semibold">{row.platformName}</span>
           {row.configured ? (
-            <Badge variant={row.enabled ? "secondary" : "outline"}>
+            <Badge variant={row.enabled ? "secondary" : "outline"} className="h-5 px-1.5 text-[11px]">
               {row.enabled ? "已启用" : "已停用"}
             </Badge>
           ) : (
-            <Badge variant="outline">未配置</Badge>
+            <span className="text-[11px] text-ink-floor">未配置</span>
           )}
         </div>
-        <p className="mt-1 truncate text-[11px] text-ink-muted">
+        <p className="mt-0.5 truncate pl-3.5 font-mono text-[11px] text-ink-muted">
           {row.configured
             ? `····${row.secretLast4 ?? "????"}${row.baseUrl ? ` · ${row.baseUrl}` : ""}`
             : "使用平台默认通道"}
@@ -213,7 +228,13 @@ function CredentialRow({
           {row.configured ? "编辑" : "配置"}
         </Button>
         {row.configured ? (
-          <Button variant="destructive" size="icon-sm" onClick={onDelete} aria-label={`删除 ${row.platformName} 凭据`}>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="text-ink-muted hover:bg-destructive/10 hover:text-destructive"
+            onClick={onDelete}
+            aria-label={`删除 ${row.platformName} 凭据`}
+          >
             <Trash2 className="size-3.5" />
           </Button>
         ) : null}
