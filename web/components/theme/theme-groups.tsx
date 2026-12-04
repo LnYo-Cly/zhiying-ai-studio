@@ -26,8 +26,8 @@ export function ThemeModeGroup({ mode, onChange }: { mode: ThemeMode; onChange: 
       <div className="px-1 pb-1.5 text-[11px] font-semibold text-ink-muted">主题模式</div>
       <div className="flex rounded-md border border-line-soft bg-surface-node p-0.5" role="group" aria-label="主题模式">
         {THEME_MODE_OPTIONS.map((item) => (
-          <button key={item.id} type="button" aria-pressed={mode === item.id} onClick={() => onChange(item.id)} className={`${OPTION_CLASS} inline-flex flex-1 items-center justify-center gap-1 ${mode === item.id ? "bg-surface-hover text-ink" : "text-ink-floor hover:text-ink-muted"}`}>
-            <item.Icon className="size-3" aria-hidden="true" />
+          <button key={item.id} type="button" aria-pressed={mode === item.id} onClick={() => onChange(item.id)} className={`${OPTION_CLASS} inline-flex flex-1 items-center justify-center gap-1 whitespace-nowrap ${mode === item.id ? "bg-surface-hover text-ink" : "text-ink-floor hover:text-ink-muted"}`}>
+            <item.Icon className="size-3 shrink-0" aria-hidden="true" />
             {item.label}
           </button>
         ))}

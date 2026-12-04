@@ -192,7 +192,7 @@ export function CanvasWorkflowSurface(props: Record<string, any> & { onStageBack
       <CanvasToolbar
         visibleNodes={stageVisibleNodes}
         selectedNodeId={selectedNodeId}
-        miniMapOpen={canvasMiniMapOpen}
+        miniMapOpen={canvasMiniMapOpen && !isCanvasEmpty}
         zoomMenuOpen={zoomMenuOpen}
         panel={canvasPanel}
         hideEdges={hideEdges}

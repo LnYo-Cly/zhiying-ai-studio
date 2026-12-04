@@ -110,7 +110,7 @@ export function ModelPicker({ models, currentModel, onSelect, disabled }: ModelP
 
   const trigger = (
     <ComposerSelectorButton
-      className="min-w-0 max-w-44 shrink px-1.5"
+      className="min-w-[88px] max-w-44 shrink px-1.5"
       aria-label="选择模型"
       title={current ? `${current.providerId} · ${current.displayName}` : "选择模型"}
       disabled={disabled}

@@ -24,7 +24,7 @@ export function CanvasEmptyState({
   }
 
   return (
-    <div className="pointer-events-none absolute inset-0 z-10 grid place-items-center px-4 py-6 sm:px-6" data-canvas-empty-guide>
+    <div className="pointer-events-none absolute inset-0 z-10 grid place-items-center px-4 pt-16 pb-20 sm:px-6" data-canvas-empty-guide>
       <CanvasQuickstartGuide onOpenMenu={onOpenMenu} onEmptyTemplate={onEmptyTemplate} />
     </div>
   );

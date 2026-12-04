@@ -8,15 +8,26 @@
 
 ---
 
+## 界面预览
+
+| 工作台门户与项目货架 | 3 步新画布冷启动引导 |
+| :---: | :---: |
+| ![工作台门户与项目货架](./docs/screenshots/portal-workbench.png) | ![3 步新画布冷启动引导](./docs/screenshots/canvas-quickstart.png) |
+| **低废片工作流：草稿试拍 + 视觉参考锚点 + 参考图排序** | **漫剧/短剧工坊：CSV / JSON / Markdown 保真导入分镜** |
+| ![低废片视频试拍与参考锁定](./docs/screenshots/canvas-low-waste.png) | ![保真导入分镜实时预览](./docs/screenshots/drama-storyboard-import.png) |
+
+---
+
 ## 核心特性
 
-- **无限节点画布与批量生产（Infinite Node Canvas & Batch Production）**：支持角色卡、场景卡、分镜剧本板、文本/图片/视频/音频与格式转换节点，具备语义连线、多选对齐排布、批量分镜生成、候选对比与局部精修能力。
+- **无限节点画布与 3 步冷启动（Infinite Node Canvas & Quickstart）**：支持角色卡、场景卡、分镜剧本板、文本/图片/视频/音频与格式转换节点，提供 4 套一键起手模板与 3 步引导（选模板 → 配 BYOK → 草稿试拍转正片）、语义连线、多选对齐排布与专注模式。
+- **低废片生成闭环（Low-Waste Generation Loop）**：视频生成内置**草稿试拍**（480P 低耗预览 → 一键升级正片）、**视觉参考锚点锁定**（首帧/尾帧/角色/风格可视开关）、**参考图拖拽排序**（`#1 首参考` 权重置顶）与任意节点**新节点重拍**对比。
+- **短剧 / 漫剧全链路工坊（Short-Drama & Comic-Drama Studio）**：支持 **CSV / TSV / JSON / Markdown 表格保真导入分镜**（实时预览与追加/替换）、镜头删清 10 秒安全撤销、角色批量声线绑定与跨镜头一致性复用。
 - **模型中立多模态路由（Model-Neutral Multimodal Routing）**：依托 [`ai4j`](https://github.com/LnYo-Cly/ai4j) 统一封装文本、图像、视频、音频、TTS 与 ASR 能力；核心资产模型与底层 Provider 协议解耦，可在后台动态管理模型目录与路由。
 - **BYOK 自有密钥与积分计费对账（BYOK & Credit Ledger）**：用户可在 `/settings` 配置自有 API Key（经 AES-GCM 主密钥静态加密存储）；平台侧内置预留冻结、终态结算、失败退款（`freeze / settle / refund`）账本与自动对账兜底。
 - **Agent 批量审批、跨会话记忆与技能包（Studio Agent）**：内置创作 Agent，支持跨会话记忆、可复用技能包（Skills）、批量生成单次审批及审批时切换模型与规格、制作进度看板和长上下文压缩。
 - **3D 导演台与 FFmpeg 成片拼接（3D Director Stage & FFmpeg Assembly）**：内置 Three.js 3D 机位与构图导演台，配合后端 FFmpeg 能力完成音频提取、字幕转写与多镜头成片合成。
-- **团队协作与高成本视频权限管控（Collaboration & C3 Guard）**：支持项目级成员协作（`owner / editor / viewer`）、画布实时协同同步，以及针对高成本视频生成场景的权限与消耗管控。
-- **标准 OIDC / SSO 与管理后台（OIDC / SSO & Admin Console）**：支持标准 OIDC（Authorization Code + PKCE）企业单点登录、邮箱域强制 SSO 策略、RBAC 权限管理，以及覆盖模型、Provider、任务、用量、SSO 与审计日志的 `/admin` 管理后台。
+- **团队协作、OIDC / SSO 与管理后台（Collaboration, OIDC & Admin Console）**：支持项目级成员协作（`owner / editor / viewer`）、画布实时协同、标准 OIDC（Authorization Code + PKCE）企业单点登录与 RBAC `/admin` 管理后台。
 
 ---
 
