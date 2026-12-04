@@ -5,12 +5,13 @@ import type { MutableRefObject, PointerEvent as ReactPointerEvent, RefObject } f
 import { ListPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { toast } from "@/components/ui/toast";
 import { formatTimecode } from "../film-tab";
 import { TimelineClipBlock } from "./timeline-clip-block";
 import { useTimelineGesture } from "./use-timeline-gesture";
 import { TimelineTrackHeader, TRACK_HEADER_WIDTH } from "./timeline-track-header";
 import { TimelineTransitionMark } from "./timeline-transition-mark";
-import { addCaptionAt } from "./timeline-caption-actions";
+import { addCaptionAt, importSrtCaptions, serializeCaptionTrackSrt } from "./timeline-caption-actions";
 import {
   clipEnd, timelineDuration, TRACK_KIND_LABELS,
   type TimelineProject, type TimelineSelection, type TimelineTrack, type TrackKind,
@@ -167,10 +168,26 @@ export function TimelineCanvas({ project, pxPerSec, selection, readOnly, playhea
                 track={track}
                 height={height}
                 readOnly={readOnly}
+                hasCaptions={track.kind === "caption" && track.clips.length > 0}
                 onFlag={(patch) => onCommit((p) => setTrackFlag(p, track.id, patch), `flag:${track.id}`)}
                 onResizeStart={(e, base) => startTrackResize(track, base)(e)}
                 onRemove={() => { onSelect(null); onCommit((p) => removeTrack(p, track.id)); }}
                 onAddCaption={track.kind === "caption" ? () => addCaptionAt(onCommit, onSelect, playheadTRef.current, track.id) : undefined}
+                onImportSrt={track.kind === "caption" ? (srtText) => {
+                  const count = importSrtCaptions(onCommit, onSelect, srtText, track.id);
+                  toast.add({ title: count > 0 ? `已导入 ${count} 条字幕到「${track.name}」` : "未识别到有效的 SRT 字幕段" });
+                } : undefined}
+                onExportSrt={track.kind === "caption" ? () => {
+                  const srt = serializeCaptionTrackSrt(project, track.id);
+                  if (!srt) { toast.add({ title: "当前字幕轨暂无可导出的字幕" }); return; }
+                  const url = URL.createObjectURL(new Blob([srt], { type: "text/plain;charset=utf-8" }));
+                  const anchor = document.createElement("a");
+                  anchor.href = url;
+                  anchor.download = `${track.name.replace(/[\\/:*?"<>|]+/gu, "-") || "subtitles"}.srt`;
+                  anchor.click();
+                  URL.revokeObjectURL(url);
+                  toast.add({ title: `已导出「${track.name}」.srt 字幕` });
+                } : undefined}
               />
               <div
                 className={`relative flex-1 ${track.hidden ? "opacity-45" : ""}`}

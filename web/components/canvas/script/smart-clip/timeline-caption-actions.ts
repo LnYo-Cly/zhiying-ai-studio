@@ -1,5 +1,6 @@
+import { parseSrt, serializeSrt } from "@/lib/zhiying/srt";
 import { addCaptionItem } from "./timeline-ops";
-import type { TimelineProject, TimelineSelection } from "./timeline-model";
+import { clipEnd, MIN_CLIP_SECONDS, type TimelineProject, type TimelineSelection } from "./timeline-model";
 
 export type TimelineCommit = (mutate: (project: TimelineProject) => TimelineProject, tag?: string) => void;
 
@@ -17,4 +18,54 @@ export function addCaptionAt(commit: TimelineCommit, onSelect: (selection: Timel
     return next;
   });
   if (addedId) onSelect({ kind: "clip", ids: [addedId] });
+}
+
+/**
+ * 批量导入 .srt 字幕到指定字幕轨（或首条字幕轨）：
+ * 全部落位合并为单次 commit（一步 Ctrl+Z 可整体撤销），并选中新导入的字幕片段。
+ */
+export function importSrtCaptions(
+  commit: TimelineCommit,
+  onSelect: (selection: TimelineSelection) => void,
+  srtText: string,
+  trackId?: string,
+): number {
+  const segments = parseSrt(srtText);
+  if (!segments.length) return 0;
+
+  let addedIds: string[] = [];
+  commit((project) => {
+    const before = new Set(project.tracks.flatMap((track) => track.clips.map((item) => item.id)));
+    let next = project;
+    for (const seg of segments) {
+      const duration = Math.max(MIN_CLIP_SECONDS, seg.end - seg.start);
+      const firstLine = seg.text.split("\n")[0]?.trim() || "字幕";
+      next = addCaptionItem(
+        next,
+        { start: seg.start, duration, text: seg.text, title: firstLine.slice(0, 16) },
+        trackId,
+      );
+    }
+    addedIds = next.tracks.flatMap((track) => track.clips).filter((item) => !before.has(item.id)).map((item) => item.id);
+    return next;
+  });
+
+  if (addedIds.length) onSelect({ kind: "clip", ids: addedIds });
+  return addedIds.length;
+}
+
+/** 将指定字幕轨（缺省则合并全部字幕轨）导出为标准 .srt 文本。 */
+export function serializeCaptionTrackSrt(project: TimelineProject, trackId?: string): string {
+  const tracks = project.tracks.filter((track) => track.kind === "caption" && (!trackId || track.id === trackId));
+  const clips = tracks
+    .flatMap((track) => track.clips)
+    .map((clip) => ({
+      id: clip.id,
+      start: clip.start,
+      end: clipEnd(clip),
+      text: (clip.text?.trim() || clip.title.trim()),
+    }))
+    .filter((seg) => seg.text.length > 0 && seg.end > seg.start)
+    .sort((a, b) => a.start - b.start);
+  return serializeSrt(clips);
 }

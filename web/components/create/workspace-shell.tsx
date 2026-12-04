@@ -47,6 +47,7 @@ export function WorkspaceShell({
   projectId,
   presenceAvatars,
   onExportWorkflow,
+  onImportWorkflow,
   onClearCanvas,
   onOpenHistory,
   commentMode,
@@ -76,6 +77,7 @@ export function WorkspaceShell({
   /** 协作 P2：presence 头像列（follow 入口）。 */
   presenceAvatars?: ReactNode;
   onExportWorkflow: () => void;
+  onImportWorkflow?: (file: File) => void;
   onClearCanvas: () => void;
   onOpenHistory: () => void;
   commentMode: boolean;
@@ -202,6 +204,7 @@ export function WorkspaceShell({
         onToggleAgent={onToggleAgent}
         presenceAvatars={presenceAvatars}
         onExportWorkflow={onExportWorkflow}
+        onImportWorkflow={onImportWorkflow}
         onClearCanvas={onClearCanvas}
         onOpenHistory={onOpenHistory}
         commentMode={commentMode}

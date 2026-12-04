@@ -15,6 +15,7 @@ import { ShotsCompactList } from "./shots-compact-list";
 import { ShotsPromptTable } from "./shots-prompt-table";
 import { ShotsComposeButton } from "./shots-compose-button";
 import { StoryboardImportButton, type StoryboardImportMode } from "./storyboard-import-dialog";
+import { StoryboardExportMenu } from "./storyboard-export-menu";
 import { ShotUndoBanner, useShotDeleteUndo } from "./shot-undo-banner";
 import { BatchQuoteDialog, type QuoteRow } from "./batch-quote-dialog";
 import { FIRST_FRAME_MOTION_HINT, isImageDrivenVideoMode, type ShotVideoMode } from "./shot-video-mode";
@@ -192,6 +193,7 @@ export function ShotsTab({
           </Button>
           <ShotsComposeButton projectId={projectId} scenes={activeScenes} styleContext={composeStyleContext} onApply={onApplyPrompts} />
           {onImportShots ? <StoryboardImportButton existingShotCount={wholeFilmItems.length} onImport={onImportShots} onOpenChange={setImportOpen} /> : null}
+          <StoryboardExportMenu content={content} />
           {shotQueue && shotQueue.snapshot.pending.length + shotQueue.snapshot.running.length > 0 ? (
             <>
               <span className="text-[11px] tabular-nums text-ink-muted" data-shot-queue-count>
