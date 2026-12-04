@@ -1,0 +1,29 @@
+# OIDC 本地联调独立编排（docs/design/oidc-login.md §8）。
+# 与 backend/docker-compose.yml 的常驻 postgres/redis 分离，仅在验证浏览器 OIDC 跳转链路时按需拉起：
+#   docker compose -f backend/docker-compose.sso-dev.yml up -d
+#
+# 配套步骤：
+# 1. 打开 http://localhost:8180（初始管理员 admin / admin），新建 realm（如 zhiying-dev），
+#    创建 confidential client（Client authentication = On，Standard flow = On），
+#    Valid redirect URIs 填精确回调地址（Keycloak 仅支持末尾通配符 *，不支持中间段 /*/callback）：
+#      http://localhost:3000/api/backend/api/v1/auth/oidc/<provider-code>/callback
+#    （例如 code 为 keycloak-dev 时填 .../oidc/keycloak-dev/callback；本地开发亦可临时填 .../oidc/*）
+# 2. 启动后端时显式打开本地回环 HTTP 调试开关（生产环境严禁开启）：
+#      ZY_AUTH_COOKIE_SECURE=false
+#      ZY_AUTH_OIDC_ALLOW_INSECURE_ISSUER=true
+#      ZY_AUTH_OIDC_REDIRECT_BASE_URL=http://localhost:3000/api/backend
+# 3. 登录管理后台 /admin/sso 新增提供方：
+#      issuer = http://localhost:8180/realms/zhiying-dev
+# 4. 联调结束后释放容器：
+#      docker compose -f backend/docker-compose.sso-dev.yml down -v
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0
+    command:
+      - start-dev
+      - --http-port=8080
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KC_BOOTSTRAP_ADMIN_USERNAME:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_BOOTSTRAP_ADMIN_PASSWORD:-admin}
+    ports:
+      - "127.0.0.1:8180:8080"

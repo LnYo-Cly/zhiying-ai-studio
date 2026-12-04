@@ -1,5 +1,7 @@
 package io.github.lnyocly.zhiying.cases.identity.oidc;
 
+import io.github.lnyocly.zhiying.api.identity.dto.OidcProviderRequestDTO;
+import io.github.lnyocly.zhiying.api.identity.dto.OidcProviderResponseDTO;
 import io.github.lnyocly.zhiying.domain.identity.adapter.repository.ExternalAccountRepository;
 import io.github.lnyocly.zhiying.domain.identity.adapter.repository.OidcProviderRepository;
 import io.github.lnyocly.zhiying.domain.identity.model.entity.ExternalAccountEntity;
@@ -40,6 +42,9 @@ class OidcProviderDbTest {
     OidcProviderRepository providers;
 
     @Autowired
+    OidcProviderAdminCaseImpl providerAdminCase;
+
+    @Autowired
     ExternalAccountRepository externalAccounts;
 
     @Autowired
@@ -49,7 +54,7 @@ class OidcProviderDbTest {
     void cleanup() {
         jdbc.update("delete from identity_external_account where provider_id = ?", PROVIDER);
         jdbc.update("delete from identity_external_account where user_id = ?", USER);
-        jdbc.update("delete from identity_oidc_provider where id = ?", PROVIDER);
+        jdbc.update("delete from identity_oidc_provider where id = ? or code = 'v76-case-corp'", PROVIDER);
         jdbc.update("delete from identity_user where id = ?", USER);
         jdbc.update("""
                 insert into identity_user (id, email, email_normalized, display_name, status, created_at, updated_at)
@@ -130,6 +135,20 @@ class OidcProviderDbTest {
         assertEquals(1L, externalAccounts.countByUserIdAndIssuerNot(USER, ISSUER));
         assertEquals(1, externalAccounts.deleteById("ext_v76_u1"));
         assertEquals(1, externalAccounts.findByUserId(USER).size());
+    }
+
+    @Test
+    void adminCaseCreatePersistsGeneratedIdOnRealPostgres() {
+        OidcProviderResponseDTO created = providerAdminCase.create(new OidcProviderRequestDTO(
+                "v76-case-corp", "V76 Case IdP", "https://idp.example.test/v76-case",
+                "v76-client", "test-secret", null, "RS256",
+                null, null, false, "manual", "user", false, false));
+
+        assertNotNull(created.id());
+        assertTrue(created.id().startsWith("oidp_"));
+        assertTrue(created.id().length() <= 40);
+        assertNotNull(providers.findById(created.id()));
+        providerAdminCase.delete(created.id());
     }
 
     private static OidcProviderEntity provider() {
