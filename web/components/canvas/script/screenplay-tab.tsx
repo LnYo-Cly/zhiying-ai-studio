@@ -124,7 +124,7 @@ export function ScreenplayTab({
     <div className="flex size-full min-h-0 gap-0">
       {/* 大纲栏 */}
       <aside className="flex w-40 shrink-0 flex-col border-r border-line-soft bg-surface-deep/40" data-screenplay-outline>
-        <div className="px-2.5 py-2 text-[10px] font-bold uppercase tracking-wider text-ink-floor">场序</div>
+        <div className="px-2.5 py-2 text-[11px] font-semibold text-ink-floor">场序</div>
         <div className="min-h-0 flex-1 overflow-y-auto p-1">
           {scenes.map((scene, i) => (
             <OutlineRow
@@ -138,7 +138,7 @@ export function ScreenplayTab({
             />
           ))}
         </div>
-        <div className="border-t border-line-soft px-2.5 py-1.5 text-[10px] tabular-nums text-ink-floor" data-screenplay-outline-stats>
+        <div className="border-t border-line-soft px-2.5 py-1.5 text-[11px] tabular-nums text-ink-floor" data-screenplay-outline-stats>
           {scenes.length} 场 · {formatTotalRuntime(scenes)}
         </div>
         <div className="p-1">
@@ -164,7 +164,7 @@ export function ScreenplayTab({
               e.target.value = "";
             }}
           />
-          {notice ? <p className="px-2 pt-1 text-[10px] text-accent-success" role="status">{notice}</p> : null}
+          {notice ? <p className="px-2 pt-1 text-[11px] text-accent-success" role="status">{notice}</p> : null}
         </div>
       </aside>
 
@@ -223,7 +223,7 @@ export function ScreenplayTab({
   );
 }
 
-/** 空态入口卡片（LibTV 三步向导的引导感）：icon+标题+副文案+主按钮，hover 抬升/active 描边。 */
+/** 空态三入口：开放发丝线分栏，去卡片化投影与抬升。 */
 function EmptyEntryCard({ icon: Icon, tone, title, subtitle, children }: {
   icon: LucideIcon;
   tone: string;
@@ -232,10 +232,12 @@ function EmptyEntryCard({ icon: Icon, tone, title, subtitle, children }: {
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-col rounded-xl border border-line-soft bg-surface-node p-3 transition hover:-translate-y-0.5 hover:border-line-strong hover:shadow-pop active:border-accent-info/50" data-empty-card={title}>
-      <Icon className={`mb-2 size-4 ${tone}`} aria-hidden />
-      <p className="text-[13px] font-bold text-ink">{title}</p>
-      <p className="mb-2.5 mt-0.5 text-[11px] leading-4 text-ink-muted">{subtitle}</p>
+    <div className="flex flex-col border-t border-line-soft pt-3.5 transition-colors hover:border-line-strong" data-empty-card={title}>
+      <div className="mb-1.5 flex items-center gap-1.5">
+        <Icon className={`size-4 ${tone}`} aria-hidden />
+        <p className="text-sm font-bold text-ink">{title}</p>
+      </div>
+      <p className="mb-3 text-[11px] leading-4 text-ink-muted">{subtitle}</p>
       <div className="mt-auto">{children}</div>
     </div>
   );
@@ -255,16 +257,16 @@ function SceneBlock({
 }) {
   const head = parseHeading(scene.heading);
   return (
-    <section className="mb-2.5 overflow-hidden rounded-xl border border-line-soft bg-surface-node/60" data-scene-block={scene.id}>
+    <section className="mb-4 border-b border-line-soft pb-3.5 last:border-b-0" data-scene-block={scene.id}>
       {/* 场景头 */}
-      <div className="flex items-center gap-1.5 px-2.5 py-2">
+      <div className="flex items-center gap-1.5 py-1">
         <button type="button" onClick={onToggle} className="grid size-5 place-items-center rounded text-ink-muted hover:bg-surface-hover" aria-label={collapsed ? "展开" : "折叠"}>
           {collapsed ? <ChevronRight className="size-3.5" /> : <ChevronDown className="size-3.5" />}
         </button>
         <input
           value={scene.heading}
           onChange={(e) => onPatch(scene.id, { heading: e.target.value })}
-          className="min-w-0 flex-1 rounded bg-transparent px-1 py-0.5 text-[13px] font-bold text-ink outline-none hover:bg-surface-hover/50 focus:bg-surface-hover"
+          className="min-w-0 flex-1 rounded bg-transparent px-1 py-0.5 text-sm font-bold text-ink outline-none hover:bg-surface-hover/50 focus:bg-surface-hover"
           aria-label="场景头"
           placeholder="INT. 地点 - 时间"
         />
@@ -272,11 +274,11 @@ function SceneBlock({
           {/* B4：地点引用 chip 未设时才显示场头解析出的文本徽章，避免与 chip 重复 */}
           {!scene.locationRef ? (
             <>
-              {head.location ? <span className="rounded bg-accent-info/10 px-1.5 py-px text-[10px] text-accent-info">{head.location}</span> : null}
-              {head.time ? <span className="rounded bg-violet-400/10 px-1.5 py-px text-[10px] text-violet-300">{head.time}</span> : null}
+              {head.location ? <span className="rounded bg-accent-info/10 px-1.5 py-px text-[11px] text-accent-info">{head.location}</span> : null}
+              {head.time ? <span className="rounded bg-violet-400/10 px-1.5 py-px text-[11px] text-violet-300">{head.time}</span> : null}
             </>
           ) : null}
-          <span className="rounded bg-accent-success/10 px-1.5 py-px text-[10px] tabular-nums text-accent-success" title="时长预估（有镜头时为镜头时长和）">{sceneSecondsLabel(scene)}</span>
+          <span className="rounded bg-accent-success/10 px-1.5 py-px text-[11px] tabular-nums text-accent-success" title="时长预估（有镜头时为镜头时长和）">{sceneSecondsLabel(scene)}</span>
           <SceneLocationChip value={scene.locationRef} options={locationOptions} asReference={scene.locationRefAsReference} onPatch={(locationRef) => onPatch(scene.id, { locationRef })} onPatchReference={(asReference) => onPatch(scene.id, { locationRefAsReference: asReference })} />
           <button type="button" className="grid size-6 place-items-center rounded text-ink-floor hover:bg-surface-hover hover:text-ink" onClick={onRemove} aria-label="删除场次">
             <Trash2 className="size-3" />
@@ -285,7 +287,7 @@ function SceneBlock({
       </div>
       {/* 过期条 */}
       {scene.stale ? (
-        <div className="flex items-center justify-between gap-2 border-y border-amber-400/25 bg-accent-warning/10 px-3 py-1.5" role="status">
+        <div className="my-1.5 flex items-center justify-between gap-2 border-l-2 border-accent-warning bg-accent-warning/10 px-3 py-1.5" role="status">
           <span className="flex items-center gap-1.5 text-[11px] font-semibold text-accent-warning">
             <TriangleAlert className="size-3" /> 正文已修改，{scene.shots.length} 个镜头待重拆
           </span>
@@ -295,11 +297,11 @@ function SceneBlock({
         </div>
       ) : null}
       {!collapsed ? (
-        <div className="space-y-2 px-3 pb-3">
+        <div className="mt-1.5 space-y-1.5 pl-6">
           <textarea
             value={scene.body}
             onChange={(e) => onBody(scene.id, e.target.value)}
-            className="min-h-20 w-full resize-y rounded-lg bg-surface-input px-2.5 py-2 text-[13px] leading-6 text-ink outline-none ring-line-strong placeholder:text-ink-floor focus:ring-1"
+            className="min-h-20 w-full resize-y rounded-lg bg-surface-input/70 px-2.5 py-2 text-sm leading-6 text-ink outline-none ring-line-strong placeholder:text-ink-floor focus:ring-1"
             placeholder="本场正文：动作、对白、氛围…（自由文本）"
             aria-label={`${scene.heading} 正文`}
           />
