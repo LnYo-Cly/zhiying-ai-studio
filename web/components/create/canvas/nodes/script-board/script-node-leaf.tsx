@@ -24,7 +24,7 @@ import { dispatchScriptActionBoards } from "@/components/create/hooks/canvas-scr
 import { ScriptShotRow } from "./script-shot-row";
 
 /**
- * script 卡上编辑器（对照影策 canvas-script-node 的结构重实现，不搬代码）：
+ * script 卡上编辑器：
  * - 空态：提示词输入 + AI 生成分镜（structured 结果先进预审浮层，确认后落表；与抽屉同一件）；
  * - 内容态：场分组 + 镜行（10 列行内改/下拉、增删镜）+ 头部「N 镜 · Xs」+
  *   批量生图键（无首帧镜头进工作区批量队列）；

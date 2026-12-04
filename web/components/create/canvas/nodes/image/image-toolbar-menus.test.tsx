@@ -163,7 +163,7 @@ test("模型编辑菜单项派发 edit-prompt 动作串", async () => {
   assert.equal(onAction.mock.calls[0]![0], "edit-prompt|ai-panorama");
 });
 
-// ---------- ImageGridMenu（P1：影策 nine_grid 对照） ----------
+// ---------- ImageGridMenu（九宫格/三视图/推演组） ----------
 
 const GRID_LABELS: Array<[string, string]> = [
   ["多机位九宫格", "nine-grid"],

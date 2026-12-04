@@ -179,8 +179,10 @@
 
 ## 11. 本地参考
 
-- `G:\My_Project\python\gitlab\产品\zhiying\.codex-artifacts\xyq-canvas-page1.png`
-- `G:\My_Project\python\gitlab\产品\zhiying\.codex-artifacts\xyq-video-page.png`
-- `G:\My_Project\python\gitlab\产品\zhiying\.codex-artifacts\liblib-current-graph-5nodes.png`
-- `G:\My_Project\python\gitlab\产品\zhiying\.codex-artifacts\liblib-role-selected.png`
-- `G:\My_Project\python\gitlab\产品\zhiying\.codex-artifacts\liblib-video-selected.png`
+> 早期界面调研截图存放于本地未入仓目录 `.codex-artifacts/`：
+
+- `.codex-artifacts/xyq-canvas-page1.png`
+- `.codex-artifacts/xyq-video-page.png`
+- `.codex-artifacts/liblib-current-graph-5nodes.png`
+- `.codex-artifacts/liblib-role-selected.png`
+- `.codex-artifacts/liblib-video-selected.png`

@@ -3,7 +3,7 @@
 后端已经采用 `xfg-ddd-skills` 作为长期 DDD 与六边形架构规范。任何后端新增、修改、重构、接口接入或数据库适配前，必须先读取：
 
 ```text
-C:\Users\1\.codex\skills\xfg-ddd-skills\SKILL.md
+~/.codex/skills/xfg-ddd-skills/SKILL.md
 ```
 
 再按任务范围读取对应参考：

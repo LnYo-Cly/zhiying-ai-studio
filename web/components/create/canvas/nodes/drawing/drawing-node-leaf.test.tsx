@@ -1,8 +1,7 @@
 /** @vitest-environment jsdom */
 
 /**
- * 绘图卡面点击行为：空态与内容态点卡都直接开编辑器（对齐影策
- * handleSelectedNodeClick：点绘图节点直接开编辑器，不分态）。
+ * 绘图卡面点击行为：空态与内容态点卡都直接开编辑器（不分态）。
  * 内容态整区可点（预览按钮全覆盖 + 底部条 pointer-events-none，
  * 「再次编辑」键保留）。tldraw 本体 mock 掉；编辑器经 next/dynamic 懒加载，
  * 断言等待动态边界解析后编辑器弹层（保存键）真实挂载。

@@ -2,7 +2,7 @@ import { isRenderableNode } from "./workflow-graph";
 import type { WorkflowBox, WorkflowDocument, WorkflowNodeId, WorkflowPoint } from "./workflow-types";
 
 /**
- * 多选对齐/等距/行列网格（对齐影策 canvas-layout.ts 的 alignCanvasNodes/layoutCanvasNodes）：
+ * 多选对齐 / 等距分布 / 行列网格排布：
  * 纯几何——输入一组节点盒，输出各节点新左上角。对齐与等距都以**选中集合包围盒**为基准；
  * 行列/网格从选区左上角重排，固定 32px 间距；网格列数 = ceil(sqrt(n))，单元格取最大宽/高。
  * 容器折叠态不额外参与：被折叠容器收纳的隐藏子节点不可选，自然不会进调用方的 nodeIds。

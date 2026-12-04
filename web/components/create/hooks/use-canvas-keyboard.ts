@@ -29,7 +29,7 @@ type Args = {
   redoCanvasOp: () => void;
   organizeCanvas: () => void;
   resetCanvasZoom: () => void;
-  /** 影策契约也允许传选中节点 id 数组（+3 适配选中）；省略 = 适配全部。 */
+  /** 也允许传选中节点 id 数组（+3 适配选中）；省略 = 适配全部。 */
   fitCanvas: (target?: WorkflowDocument | readonly WorkflowNodeId[]) => void;
   selectAll: () => void;
   nudge: (dx: number, dy: number) => void;
@@ -88,7 +88,7 @@ export function useCanvasKeyboard({
         const dy = event.key === "ArrowUp" ? -step : event.key === "ArrowDown" ? step : 0;
         if (dx || dy) { event.preventDefault(); nudge(dx, dy); return; }
       }
-      // 影策视口契约：Ctrl/Cmd+0、Ctrl/Cmd+1 = 恢复 100%；Ctrl/Cmd+2 = 适配全部；Ctrl/Cmd+3 = 适配选中
+      // 视口快捷键契约：Ctrl/Cmd+0、Ctrl/Cmd+1 = 恢复 100%；Ctrl/Cmd+2 = 适配全部；Ctrl/Cmd+3 = 适配选中
       // （无选中时回落适配全部）。弹层/编辑器内不穿透：沿用滚轮同款忽略选择器（仅收视口键，不改 Escape/编辑键行为）。
       if (mod && !event.altKey && !event.shiftKey && !element?.closest("[data-menu], [role=\"menu\"], [data-node-local-composer], [data-quick-connect-panel]")) {
         if (event.key === "0" || event.key === "1") { event.preventDefault(); resetCanvasZoom(); return; }

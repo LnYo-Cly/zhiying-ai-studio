@@ -5,7 +5,7 @@ import type { WorkflowNode, WorkflowNodeId } from "./workflow-types";
 /**
  * 批量创作表节点（kind: "batch-table"）的数据模型与纯状态归约。
  * 持久化落在 node.content = { kind: "batch-table", data: <BatchTableData JSON> } ——
- * workflow-types.ts 影策对齐新增 kind 的最小内容分支原样往返批次私有 payload。
+ * workflow-types.ts 扩展 kind 的最小内容分支原样往返批次私有 payload。
  * 真实生成提交不走 generationMode（node-capability-registry 对 batch-table 置 null），
  * 由批次自己的提交通道消费 BATCH_TABLE_INTENT_EVENT 完成：宿主监听把 running 行
  * 各物化一个 image 载体节点，经 quote→submit→工作区轮询回写真实结果。

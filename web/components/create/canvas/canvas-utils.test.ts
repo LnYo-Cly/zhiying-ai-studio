@@ -214,7 +214,7 @@ test("findNodeCard 按 data-node-id 在 scope 内查找", () => {
   scope.remove();
 });
 
-// ---------- 视觉态映射（对齐影策） ----------
+// ---------- 节点五态视觉映射 ----------
 
 test("resolveNodeVisualState 优先级 focus > target > selected > related > idle", () => {
   const base = { focus: false, target: false, selected: false, related: false };

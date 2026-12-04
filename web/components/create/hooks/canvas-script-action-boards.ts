@@ -15,7 +15,7 @@ export function dispatchScriptActionBoards(nodeId: WorkflowNodeId) {
 const BOARD_MARKER = "actionBoardShotId";
 
 /**
- * 动作拆分 12 宫格提示词（影策 createScriptActionBoards 对照）：
+ * 动作拆分 12 宫格提示词：
  * 严格 3 列 4 行 + 本镜剧情 + 角色 + 时序动作要求。
  */
 export function assembleActionBoardPrompt(shot: StoryboardShot): string {
@@ -28,7 +28,7 @@ export function assembleActionBoardPrompt(shot: StoryboardShot): string {
 }
 
 /**
- * 动作拆分 12 宫格（影策对照之知影版）：每镜 spawn 图片节点 + 参考边回连。
+ * 动作拆分 12 宫格：每镜 spawn 图片节点 + 参考边回连。
  * 生成提交走各节点 Composer（知影无通用图片节点队列，不合流进 shotQueue）。
  */
 export function attachScriptActionBoardsListener(args: {

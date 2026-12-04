@@ -9,7 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { createCreativeCatalogStyle, type CreativeCatalogItem, type CreativeStyleDraft } from "@/lib/zhiying/creative-catalog-api";
 
 /**
- * 新建风格（影策 style-profile-editor 对照之精简版）：
+ * 新建风格弹窗：
  * 身份（名称/简介/封面/标签）+ 提示词（正/负），存入 promptPayload。
  */
 export function CreativeStyleEditorModal({

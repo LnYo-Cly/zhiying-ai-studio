@@ -24,7 +24,7 @@ function useViewportSize() {
   return size;
 }
 
-/** 点击节点弹窗的共用壳（对齐影策节点下展开）：视觉容器由 composer
+/** 点击节点弹窗的共用壳（节点下展开锚定）：视觉容器由 composer
  *  自带的卡片承担——壳只做锚点定位，不带 padding/背景/描边，避免卡片外多套一层。
  *
  *  行内 left/top/translate 覆盖 DialogContent 的居中底座（Tailwind v4 原生

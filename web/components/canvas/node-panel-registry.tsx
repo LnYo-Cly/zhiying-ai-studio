@@ -41,18 +41,13 @@ export type NodePanelContext = {
   agentBridge?: ScriptAgentBridge;
 };
 
-/** 契约分派表（canvas-agent-workspace.md §点击 dialog 分发表）：单击打开面板弹窗的
- *  kind。逐行对齐影策 project.tsx:1138 handleSelectedNodeClick：
+/** 契约分派表（canvas-agent-workspace.md §点击 dialog 分发表）：单击打开面板弹窗的 kind：
  *
- *  - batch-table / skill 在影策【不弹窗】——batch-table 卡上就是编辑器（默认卡
- *    1280×560，且 project.tsx:2905 渲染条件显式排除它）；skill 卡上已呈现完整只读
- *    快照，影策走共用提示词面板是因其 Skill 是可生成节点，我们的不是。
- *  - art-critique 在影策走自己的编辑器（artCritiqueNodeId），不走提示词弹窗；我们
- *    视觉链路未接入，故无弹窗。
+ *  - batch-table / skill 不弹窗——batch-table 卡上就是编辑器（默认卡 1280×560）；
+ *    skill 卡上已呈现完整只读快照，且自身不可生成，无需弹窗。
+ *  - art-critique 视觉分析链路未接入，故无弹窗。
  *  - drawing/frame/director/panorama/退役 kind 各有既定行为，不在内。
- *
- *  - script 在影策不弹窗（编辑器在卡上）：我方卡上编辑器 v1 落地后同样不弹窗，
- *    单击只选中；完整 ScriptPanel 退为详情抽屉（双击卡 / 卡上「完整编辑」键）。 */
+ *  - script 卡上编辑器 v1 落地后不弹窗，单击只选中；完整 ScriptPanel 退为详情抽屉（双击卡 / 卡上「完整编辑」键）。 */
 const PANEL_DIALOG_KINDS = new Set<string>([
   "character", "scene", "config",
 ]);
@@ -150,7 +145,7 @@ export function renderNodePanel(node: WorkflowNode, ctx: NodePanelContext) {
     case "scene":
       return <ScenePanel node={node} onContentChange={handleChange} />;
     case "config":
-      // 影策对齐（project.tsx:2182）：配置节点的编辑面在弹窗，内容是专属配置
+      // 配置节点的编辑面在弹窗，内容是专属配置
       // Composer（模式/渠道/参数 + 技能引用）。复用卡上同一实现，不另造一套。
       return <ConfigNodeLeaf node={node} projectId={workflow.projectId} onTryAction={noopTryAction} />;
     case "director":

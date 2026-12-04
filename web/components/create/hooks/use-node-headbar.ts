@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { WorkflowNode, WorkflowNodeId } from "@/lib/zhiying/workflow-model";
 
-/** 头条显隐（对齐影策 keep/hide）：悬停节点即现，离开后 120ms 消失；
+/** 头条显隐（keep/hide 定时）：悬停节点即现，离开后 120ms 消失；
  *  指针滑入条体取消计时；拖拽中不渲染。 */
 export function useNodeHeadbar(args: {
   nodeMap: Map<WorkflowNodeId, WorkflowNode>;

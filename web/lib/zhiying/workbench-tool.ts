@@ -66,7 +66,7 @@ export function countWorkbenchMedia(references: Array<{ sourceNodeKind: string }
 /**
  * 缺件判定的唯一实现（UI 只消费返回值）：
  * 按槽位声明顺序返回第一个原因；槽位都满足后再看 promptRequired。
- * 语义对齐影策只读实现：count < minCount，或 required 且 count === 0 视为缺件；count > maxCount 视为超限。
+ * 缺件规则：count < minCount，或 required 且 count === 0 视为缺件；count > maxCount 视为超限。
  */
 export function describeWorkbenchInputGap(
   payload: Pick<WorkbenchToolPayload, "inputContract"> | null | undefined,

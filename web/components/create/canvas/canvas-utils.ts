@@ -176,7 +176,7 @@ export function clearGroupFrameOffsets(scope: ParentNode) {
 }
 
 /**
- * 节点视觉态（对齐影策五态；优先级 focus > target > selected > related > idle）。
+ * 节点五态视觉映射（优先级 focus > target > selected > related > idle）。
  * focus=Agent/Composer 当前操作对象；target=连线起草悬停目标；
  * selected=选中；related=选中节点的上下游邻居。
  */

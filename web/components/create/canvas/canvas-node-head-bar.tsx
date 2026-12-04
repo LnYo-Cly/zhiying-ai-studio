@@ -14,7 +14,7 @@ export function emitNodeHeadbarAction(nodeId: string, action: string) {
   window.dispatchEvent(new CustomEvent(NODE_HEADBAR_ACTION_EVENT, { detail: { nodeId, action } }));
 }
 
-/** 页面级节点头条（对齐影策 hover 浮动条）：锚在节点顶边中点，工具条本体
+/** 页面级节点头条（hover 浮动工具条）：锚在节点顶边中点，工具条本体
  *  复用既有 pill（-58px 上置）；贴顶时调用方挂 flipped 翻到节点下方。 */
 export function CanvasNodeHeadBar({ node, flipped, editing, onKeep, onLeave }: {
   node: WorkflowNode;

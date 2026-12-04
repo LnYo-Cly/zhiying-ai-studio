@@ -6,7 +6,7 @@
 > 不在本文：SAML、SCIM 目录同步、社交登录（GitHub/Google 等公开 IdP 的个人账号场景）、用户侧 MCP 凭据（Y5）、团队/租户实体本身（另立任务）。
 > 硬约束：模型中立、厂商中立（不写死任何 IdP，不自造协议方言）；仓库将来公开，不出现私有主机、密钥或真实 client_id；面向企业团队，多租户与角色边界必须显式；认证面需人类评审，本文不含实现代码。
 
-本文的仓库引用都在写作时用 `grep -n` / `Select-String` 对照工作树核对过；核对输出和路径存在性检查见 `closeout.md`。上游影策只读副本的引用另标「上游」，未能读取的对象在 §2.1 明说。
+本文的仓库引用都在写作时用 `grep -n` / `Select-String` 对照工作树核对过。
 
 ---
 
@@ -157,40 +157,13 @@
 
 ---
 
-## 2. 上游对照（只读影策副本 `4045f1986`）
+## 2. 架构边界与分层原则
 
-### 2.1 证据边界
+本设计严格遵循 OIDC Core / RFC 7636（PKCE）标准以及本仓 Java + Sa-Token + DDD 分层架构，锁定以下三条边界：
 
-只读副本：`G:\My_Project\python\gitlab\products\zhiying\.harness\tmp\yingce-canvas-0b1d5073`（在仓库外，未纳入本仓）。读取时设置 `GIT_NO_LAZY_FETCH=1`，**未执行任何上游脚本**，未复制任何代码或文案。
-
-**读到的**（提交对象与树对象可读）：
-
-- 提交 `4045f1986a3a01cfa956e5143d4e39203b59ad33`，作者 `seth-shi`，2026-11-09，主题 `feat(auth): 登录 - 支持标准 OIDC 提供方 (#999)`。
-- 该提交改动的文件清单（`git diff-tree --name-status`，只到路径级）。**下面所有路径都在上游仓库，本仓不存在同名文件**，本文不为它们做本仓的 `test -f` 校验：
-  - 后端新增 `backend/internal/auth/oidc.go`、`backend/internal/handler/auth_oidc.go`；
-  - 后端修改 `backend/internal/auth/auth.go`、`internal/auth/linuxdo.go`、`internal/handler/auth.go`、`internal/app/auth_bridge.go`、`internal/app/admin_login_logs.go`、`internal/handler/openapi.yaml`，依赖清单 `backend/go.mod`/`go.sum`；
-  - 前端修改 `web/src/components/auth/auth-login-form.tsx`、`web/src/services/api/auth.ts`、`web/src/pages/admin/login-logs/login-log-display.ts`、`web/src/services/api/login-logs.ts`，以及 6 种语言的 i18n 文案表；
-  - 部署/文档：`.env.example`、`docker-compose.deploy.yml`、`docs/content/docs/backend/http-api.mdx`、`docs/content/docs/progress/pending-test.mdx`；
-  - 测试：`web/test/auth-registration-agreement.test.ts`。
-
-**未能读取的**（`GIT_NO_LAZY_FETCH=1` 下 promisor 对象缺失，`git cat-file` 报 `could not get object info`）：
-
-- `backend/internal/auth/oidc.go`、`backend/internal/handler/auth_oidc.go`、`.env.example`、`http-api.mdx` 以及本次提交里所有新增/修改 blob 的内容——**一个都没读到**。
-- 因此**上游的交互形态细节、配置项名字、验签方式、账号关联策略、错误码，全部未能读取**。本文不替上游补细节，也不把"改了哪些文件"当作"实现了什么"的证据。
-- 补充：该只读副本的 HEAD 是 `1dc4f7cd`（2026-10-22），**早于**这个提交（2026-11-09），所以工作树里也没有它的实现可对照。
-
-### 2.2 能说的只有路径级结论
-
-按文件清单能确认的，仅这三条（都属于"改动落在哪些面"，不是"怎么实现"）：
-
-1. 上游把 OIDC 的**协议实现**放在独立的 auth 模块文件里，**HTTP 出入口**放在独立的 handler 文件里，没有塞进已有登录 handler——分层上与本仓 `case`/`trigger` 分工同构。
-2. 上游 OIDC 是**配置驱动**的：新配置项进了 `.env.example` 和部署 compose，说明提供方参数走环境变量而非硬编码。
-3. 上游把 **OIDC 登录写进了登录日志**：改了 `admin_login_logs.go`、`login-logs.ts`、`login-log-display.ts` 和 i18n 文案——即"用哪种方式登录"在管理端可见。这条对本仓有直接借鉴价值（§4.3 审计要求）。
-
-### 2.3 本文不照搬上游的部分
-
-- 上游是 Go + 自建 auth 模块，本仓是 Java + Sa-Token + DDD 分层，**代码形态不可平移**，本文不引用其实现。
-- 上游的配置项名字、scope、账号关联策略、错误码**未能读取**，所以本设计不是"对齐上游"，而是"按 OIDC 标准 + 本仓现状重新设计"；两者一致或不一致都无从判断，评审时不要把本文当作上游等价物。
+1. **协议层独立收口**：OIDC 协议处理（discovery、JWKS 验签、PKCE 交换、账号关联）放在独立的认证领域/用例实现，HTTP 出入口由独立 Controller 承接，不与原有邮箱密码登录逻辑耦合成巨型处理器。
+2. **配置驱动与密文隔离**：IdP 提供方（issuer、client_id、client_secret、域名限制与强制 SSO 域等）通过数据库表 `identity_oidc_provider` 动态配置，敏感凭据复用现有 `ProviderSecretCipher` 静态加密，不在代码或公开配置中写死厂商信息。
+3. **审计可观测**：OIDC 登录、自动合并、主动绑定与解绑均落入统一审计日志，管理端可区分认证方式与失败原因，且绝不记录 token 或授权码原文。
 
 ---
 
@@ -644,8 +617,7 @@ PR1 是硬前置（表、端点、验签都在里面）。PR2 与 PR3 无相互�
 
 本文只交付设计，不写实现代码。写作时实际执行的核对：
 
-- 本仓代码引用：`grep -n` / `Select-String` 对照工作树；逐条输出见 `closeout.md`。
-- 文档引用的本仓路径：逐条 `test -f` 检查；输出见 `closeout.md`。
-- 上游只读副本：`GIT_NO_LAZY_FETCH=1 git cat-file` / `git diff-tree`；可读与不可读对象见 §2.1。**上游 OIDC 的实现文件一个 blob 都没读到**，因此 §2 只到路径级，不含任何交互细节。
+- 本仓代码引用：`grep -n` / `Select-String` 对照工作树核对。
+- 文档引用的本仓路径：逐条 `test -f` 检查。
 - 未执行：`mvn test`、`npm run build`、`npm run lint`（本任务没有代码改动；实现 PR 各自执行）。
 - 未核实：`nimbus-jose-jwt` 的传递依赖与确切体积（本机无法离线复核，实现 PR 用 `dependency:tree` 实证）；本仓部署拓扑里是否存在把 `/api/v1/**` 直连后端的网关路由（§3.3 的 A/B 方案取舍依赖它）；`identity_user` 之外是否还有别处写 `identity_user_credential` 的路径（本设计只核对了 `AuthCaseImpl` 与两个仓储接口）。

@@ -122,8 +122,8 @@ describe("整合接线：新 kind 走叶子渲染而非兜底", () => {
   });
 });
 
-describe("形态对齐：新 kind 默认尺寸与影策 NODE_DEFAULT_SIZE 一致", () => {
-  // 影策基准：.harness/tmp/yingce-canvas-0b1d5073 web/src/constant/canvas.ts
+describe("扩展节点默认尺寸契约与画布基准一致", () => {
+  // 各扩展节点 kind 的标准初始画布尺寸（宽 × 高）
   const REFERENCE_SIZE: Record<string, [number, number]> = {
     drawing: [440, 300], frame: [760, 520], markdown: [420, 320], svg: [420, 320],
     html: [520, 380], panorama: [520, 300], compare: [520, 320], chart: [480, 320],
@@ -131,7 +131,7 @@ describe("形态对齐：新 kind 默认尺寸与影策 NODE_DEFAULT_SIZE 一致
     skill: [360, 220], config: [480, 390], script: [920, 360],
   };
 
-  test.each(Object.entries(REFERENCE_SIZE))("%s 默认尺寸对齐影策", (kind, [width, height]) => {
+  test.each(Object.entries(REFERENCE_SIZE))("%s 默认尺寸符合画布模板基准", (kind, [width, height]) => {
     const template = getWorkflowNodeTemplate(kind as WorkflowNodeKind);
     expect(template, `${kind} 模板存在`).toBeDefined();
     const box = template?.box;

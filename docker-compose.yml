@@ -1,0 +1,145 @@
+# =============================================================================
+# 知影（Zhiying）一键本地启动编排（Docker Compose）
+#
+# 包含服务：
+#   - postgres  : PostgreSQL 17（主数据与 Flyway 自动迁移）
+#   - redis     : Redis 7（Sa-Token 会话、生成任务队列与实时进度）
+#   - backend   : Spring Boot 后端（单进程开发/试用模式，内嵌生成与合成 worker）
+#   - web       : Next.js 前端（standalone 输出，通过 /api/backend 代理后端）
+#   - rustfs    : 可选 S3 兼容对象存储（通过 `--profile s3` 按需开启）
+#
+# 使用前说明：
+#   1. 复制环境变量模板：cp .env.example .env
+#   2. 本地源码构建后端镜像前，先打包 JAR（backend/zhiying-backend-app/Dockerfile 读取 target/zhiying-backend-app.jar）：
+#        mvn -B -ntp -DskipTests package -f backend/pom.xml
+#      若使用已发布的预构建镜像，可在 .env 中设置 ZY_BACKEND_IMAGE 并直接 `docker compose up -d`。
+#   3. 一键启动：docker compose up -d --build
+#   4. 浏览器访问：http://localhost:3000 （首次使用在 /settings 配置 BYOK 密钥）
+#
+# 生产环境 API + Worker 分离拓扑请见：deploy/api-worker/docker-compose.yml
+# =============================================================================
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-zhiying}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - zhiying-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-postgres} -d $${POSTGRES_DB:-zhiying}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - zhiying-redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  rustfs:
+    profiles: ["s3"]
+    image: ${RUSTFS_IMAGE:-rustfs/rustfs:latest}
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+    environment:
+      RUSTFS_VOLUMES: /data
+      RUSTFS_ADDRESS: 0.0.0.0:9000
+      RUSTFS_CONSOLE_ADDRESS: 0.0.0.0:9001
+      RUSTFS_CONSOLE_ENABLE: "true"
+      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:-rustfsadmin}
+      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:-rustfsadmin}
+      RUSTFS_OBS_LOGGER_LEVEL: info
+    volumes:
+      - zhiying-rustfs-data:/data
+      - zhiying-rustfs-logs:/logs
+    healthcheck:
+      test: ["CMD", "sh", "-ec", "curl -fsS http://127.0.0.1:9000/health && curl -fsS http://127.0.0.1:9001/rustfs/console/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  backend:
+    image: ${ZY_BACKEND_IMAGE:-zhiying-backend:local}
+    build:
+      context: ./backend/zhiying-backend-app
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-zhiying}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-postgres}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PORT: 6379
+      SPRING_DATA_REDIS_PASSWORD: ${SPRING_DATA_REDIS_PASSWORD:-}
+      # 仅限本地开发默认值；生产部署必须通过 .env / 密钥管理替换为独立随机值
+      ZY_PROVIDER_MASTER_KEY: ${ZY_PROVIDER_MASTER_KEY:-dev-only-change-me-32-bytes-master-key}
+      ZY_ASSET_DELIVERY_SIGNING_KEY: ${ZY_ASSET_DELIVERY_SIGNING_KEY:-dev-only-change-me-delivery-signing-key}
+      ZY_AUTH_COOKIE_SECURE: ${ZY_AUTH_COOKIE_SECURE:-false}
+      ZY_AUTH_OIDC_REDIRECT_BASE_URL: ${ZY_AUTH_OIDC_REDIRECT_BASE_URL:-http://localhost:3000/api/backend}
+      ZY_GENERATION_API_ENABLED: ${ZY_GENERATION_API_ENABLED:-true}
+      ZY_GEN_WORKER_ENABLED: ${ZY_GEN_WORKER_ENABLED:-true}
+      ZY_STORAGE_TYPE: ${ZY_STORAGE_TYPE:-local}
+      ZY_STORAGE_ROOT: ${ZY_STORAGE_ROOT:-/data/storage}
+      ZY_AGENT_CAPTURE_DIR: ${ZY_AGENT_CAPTURE_DIR:-/data/agent-capture}
+      # 未配置 SMTP 时关闭邮件健康探针，避免 /actuator/health 误报 503
+      MANAGEMENT_HEALTH_MAIL_ENABLED: ${MANAGEMENT_HEALTH_MAIL_ENABLED:-false}
+    ports:
+      - "${ZY_API_PORT:-8080}:8080"
+    volumes:
+      - zhiying-storage-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/actuator/health/readiness || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 30s
+
+  web:
+    image: ${ZY_WEB_IMAGE:-zhiying-web:local}
+    build:
+      context: ./web
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_ZHIYING_WS_URL: ${NEXT_PUBLIC_ZHIYING_WS_URL:-ws://localhost:8080}
+        NEXT_PUBLIC_PORTAL_EXTERNAL_ORIGINS: ${NEXT_PUBLIC_PORTAL_EXTERNAL_ORIGINS:-}
+    restart: unless-stopped
+    depends_on:
+      - backend
+    environment:
+      ZHIYING_BACKEND_URL: http://backend:8080
+    ports:
+      - "${ZY_WEB_PORT:-3000}:3000"
+
+volumes:
+  zhiying-postgres-data:
+  zhiying-redis-data:
+  zhiying-storage-data:
+  zhiying-rustfs-data:
+  zhiying-rustfs-logs:

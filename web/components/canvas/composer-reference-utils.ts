@@ -44,7 +44,7 @@ function getDurationLabel(node: WorkflowNode | undefined): string | undefined {
 
 /** 文本类引用卡的 1–2 行内容摘要。 */
 function getTextPreview(node: WorkflowNode | undefined): string | undefined {
-  // skill 快照经 skillContextText 展平（对齐影策 skillResourceText 进引用对象）。
+  // skill 快照经 skillContextText 展平后写入引用对象。
   if (node?.kind === "skill") {
     const snapshot = readSkillSnapshot(node);
     if (snapshot) return skillContextText(snapshot).replace(/\s+/g, " ").trim() || undefined;

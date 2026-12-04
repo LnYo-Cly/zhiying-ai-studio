@@ -26,7 +26,7 @@ export function selectionBounds(nodes: WorkflowNode[], padding: number) {
 }
 
 /**
- * 操作栏水平 clamp（影策 CanvasSelectionToolbar 同款语义）：屏左/屏右各留 8px，
+ * 操作栏水平 clamp：屏左/屏右各留 8px，
  * 返回世界坐标修正增量——调用方累加到锚点偏移上；0 = 当前位置正好放下。
  */
 export function clampBarShift(rectLeft: number, rectWidth: number, viewportWidth: number, zoom: number): number {
@@ -116,7 +116,7 @@ export function MultiSelectLayer({ nodes, busy = false, onArrange, onDuplicate, 
           onClick={stop}
           onDoubleClick={stop}
         >
-          {/* 已选数 pill（影策 CanvasSelectionToolbar 同款位置与语义）。 */}
+          {/* 已选数 pill。 */}
           <span
             data-multi-select-count
             className="shrink-0 rounded-full px-2.5 py-1.5 text-[11px] font-semibold tabular-nums"
@@ -126,7 +126,7 @@ export function MultiSelectLayer({ nodes, busy = false, onArrange, onDuplicate, 
           </span>
           <ToolbarIconButton label="排列选中节点" onClick={onArrange}><Rows3 className="size-3.5" /></ToolbarIconButton>
           {onBatchConnect ? <ToolbarTextButton onClick={onBatchConnect} title="把其余选中节点连接到目标节点"><Link className="size-3.5" />批量连接</ToolbarTextButton> : null}
-          {/* 对齐图标条（影策 selection-toolbar 同款）：emit → 命令层一次快照落账。 */}
+          {/* 对齐图标条：emit → 命令层一次快照落账。 */}
           <MultiSelectAlignStrip nodeIds={nodes.map((node) => node.id)} />
           <ToolbarTextButton onClick={handleDuplicate}><Copy className="size-3.5" />创建副本</ToolbarTextButton>
           {onRunSelection ? (

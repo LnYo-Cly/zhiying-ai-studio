@@ -102,7 +102,7 @@ const STATUS_BADGE = {
 
 export type NodeStatusBadgeStatus = keyof typeof STATUS_BADGE;
 
-/** 卡内左上状态徽标（对齐影策；success 挂载后 2s 淡出）。 */
+/** 卡内左上状态徽标（success 挂载后 2s 淡出）。 */
 export function NodeStatusBadge({ status }: { status: NodeStatusBadgeStatus }) {
   const meta = STATUS_BADGE[status];
   return (
@@ -183,7 +183,7 @@ export function TextNodeContentToolbar({
   );
 }
 
-/** 文本卡底放大编辑（影策同款位置）：调用方按有内容非编辑态渲染。 */
+/** 文本卡底放大编辑入口：调用方按有内容非编辑态渲染。 */
 export function TextZoomEditButton({ onExpand }: { onExpand: () => void }) {
   return (
     <button

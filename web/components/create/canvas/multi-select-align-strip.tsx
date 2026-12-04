@@ -21,9 +21,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { ToolbarIconButton, ToolbarTextButton } from "./multi-select-toolbar-buttons";
 
 /**
- * 多选对齐条（影策 selection-toolbar-tools 对照：一排图标直达 + 已选数禁用）。
- * 6 对齐 + 2 等距常驻图标（等距 <3 节点禁用）；行/列/网格收进「排布」下拉
- * （影策默认隐藏 arrange 四项，知影无 selection-toolbar prefs，下拉是同等收纳）。
+ * 多选对齐条（一排图标直达 + 按已选数控制禁用态）。
+ * 6 对齐 + 2 等距常驻图标（等距 <3 节点禁用）；行/列/网格排布收进「排布」下拉。
  */
 const ALIGN_ICONS: Array<{ mode: SelectionAlignMode; label: string; icon: LucideIcon; min?: number }> = [
   { mode: "left", label: "左对齐", icon: AlignHorizontalJustifyStart },

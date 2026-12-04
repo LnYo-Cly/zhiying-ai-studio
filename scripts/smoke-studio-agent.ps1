@@ -1,4 +1,4 @@
-param(
+﻿param(
   [string]$Base = "http://localhost:8080",
   [string]$Email = "agent-smoke@zhiying.local",
   [string]$Password = "SmokeTest123!",
@@ -19,7 +19,8 @@ Write-Host "== health =="
 try { Invoke-RestMethod "$Base/actuator/health/readiness" | ConvertTo-Json -Compress } catch { Write-Host "health degraded (non-fatal): $_" }
 try { Invoke-Json POST "$Base/api/v1/auth/register" @{ email=$Email; password=$Password; displayName="SmokeA" } $null | Out-Null } catch {}
 try { Invoke-Json POST "$Base/api/v1/auth/register" @{ email=$EmailB; password=$Password; displayName="SmokeB" } $null | Out-Null } catch {}
-python "G:\My_Project\python\gitlab\产品\zhiying\.harness\logs\act.py"
+$actScript = Join-Path (Split-Path -Parent $PSScriptRoot) ".harness\logs\act.py"
+if (Test-Path $actScript) { python $actScript }
 $login = Invoke-Json POST "$Base/api/v1/auth/login" @{ email=$Email; password=$Password } $null
 $token = $login.accessToken; if (-not $token) { $token = $login.access_token }
 Write-Host "login A ok"
