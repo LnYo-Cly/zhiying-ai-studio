@@ -20,14 +20,14 @@
 
 ## 核心特性
 
-- **无限节点画布与 3 步冷启动（Infinite Node Canvas & Quickstart）**：支持角色卡、场景卡、分镜剧本板、文本/图片/视频/音频与格式转换节点，提供 4 套一键起手模板与 3 步引导（选模板 → 配 BYOK → 草稿试拍转正片）、语义连线、多选对齐排布与专注模式。
-- **低废片生成闭环（Low-Waste Generation Loop）**：视频生成内置**草稿试拍**（480P 低耗预览 → 一键升级正片）、**视觉参考锚点锁定**（首帧/尾帧/角色/风格可视开关）、**参考图拖拽排序**（`#1 首参考` 权重置顶）与任意节点**新节点重拍**对比。
-- **短剧 / 漫剧全链路工坊（Short-Drama & Comic-Drama Studio）**：支持 **CSV / TSV / JSON / Markdown 表格保真导入分镜**（实时预览与追加/替换）、镜头删清 10 秒安全撤销、角色批量声线绑定与跨镜头一致性复用。
+- **无限节点画布与一键起手模板（Infinite Node Canvas & Templates）**：支持角色卡、场景卡、分镜剧本板、文本/图片/视频/音频与格式转换节点，内置 3 步冷启动引导、行业预设模板（漫剧角色一致双镜试拍 / 对话双人镜头 / 商业广告节奏）与 **`.zhiying.json` 工作流便携包导入/导出**（含可选世界书），支持语义连线、多选对齐排布与专注模式。
+- **低废片生成闭环（Low-Waste Generation Loop）**：视频生成内置**草稿试拍**（480P 低耗预览 → 支持跨场次**批量图生视频**草稿试拍及画布多选一键非破坏性**升正片**）、**视觉参考锚点锁定**（首帧/尾帧/角色/风格可视开关）、**参考图拖拽排序**（`#1 首参考` 权重置顶）与任意节点**新节点重拍**对比。
+- **短剧 / 漫剧全链路工坊与世界书（Drama Studio & Worldbook）**：支持 **CSV / TSV / JSON / Markdown 表格双向保真导入与对称导出分镜**（含一键复制 Markdown 表格）、镜头删清 10 秒安全撤销、角色批量声线绑定，以及可编辑项目级硬规则与标签的世界书一致性注入。
+- **多轨时间线剪辑与字幕 I/O（Timeline & SRT I/O）**：支持视频/音频/字幕多轨编辑、一键适配全片缩放（`F`）、字幕轨 **`.srt` 批量导入/导出**（单步可撤销）、BGM 配乐、语音转写与 FFmpeg 成片合成。
 - **模型中立多模态路由（Model-Neutral Multimodal Routing）**：依托 [`ai4j`](https://github.com/LnYo-Cly/ai4j) 统一封装文本、图像、视频、音频、TTS 与 ASR 能力；核心资产模型与底层 Provider 协议解耦，可在后台动态管理模型目录与路由。
-- **BYOK 自有密钥与积分计费对账（BYOK & Credit Ledger）**：用户可在 `/settings` 配置自有 API Key（经 AES-GCM 主密钥静态加密存储）；平台侧内置预留冻结、终态结算、失败退款（`freeze / settle / refund`）账本与自动对账兜底。
+- **BYOK 自有密钥与积分计费对账（BYOK & Credit Ledger）**：用户可在 `/settings` 配置自有 API Key（经 AES-GCM 主密钥静态加密存储，支持一键测试连接）；平台侧内置预留冻结、终态结算、失败退款（`freeze / settle / refund`）账本与自动对账兜底。
 - **Agent 批量审批、跨会话记忆与技能包（Studio Agent）**：内置创作 Agent，支持跨会话记忆、可复用技能包（Skills）、批量生成单次审批及审批时切换模型与规格、制作进度看板和长上下文压缩。
-- **3D 导演台与 FFmpeg 成片拼接（3D Director Stage & FFmpeg Assembly）**：内置 Three.js 3D 机位与构图导演台，配合后端 FFmpeg 能力完成音频提取、字幕转写与多镜头成片合成。
-- **团队协作、OIDC / SSO 与管理后台（Collaboration, OIDC & Admin Console）**：支持项目级成员协作（`owner / editor / viewer`）、画布实时协同、标准 OIDC（Authorization Code + PKCE）企业单点登录与 RBAC `/admin` 管理后台。
+- **3D 导演台与团队协作 / OIDC / 管理后台（3D Director, Collaboration & Admin）**：内置 Three.js 3D 机位与构图导演台；支持项目级成员协作（`owner / editor / viewer`）、故事板镜头认领、画布实时协同、标准 OIDC（Authorization Code + PKCE）企业单点登录与 RBAC `/admin` 管理后台。
 
 ---
 
@@ -95,13 +95,14 @@ docker compose -f backend/docker-compose.yml up -d
 
 ### 2. 启动后端（端口 `8080`）
 
-将 `backend/.env.example` 复制为 `backend/.env` 并填入 `ZY_PROVIDER_MASTER_KEY` 等本地配置，然后运行：
+将 `backend/.env.example` 复制为 `backend/.env` 并填入 `ZY_PROVIDER_MASTER_KEY` 等本地配置，先安装多模块子包，再启动应用：
 
 ```bash
+mvn -B -ntp -DskipTests install -f backend/pom.xml
 mvn -pl zhiying-backend-app spring-boot:run -f backend/pom.xml
 ```
 
-> 成片拼接、音轨提取等媒体能力依赖本机 PATH 中的 `ffmpeg`（可通过 `zhiying.film.ffmpeg-path` 指定路径）。
+> 首次拉取或修改子模块源码后，请先执行一次 `mvn -B -ntp -DskipTests install -f backend/pom.xml`，避免 `spring-boot:run` 读到旧的本地 Maven 缓存。成片拼接、音轨提取等媒体能力依赖本机 PATH 中的 `ffmpeg`（可通过 `zhiying.film.ffmpeg-path` 指定路径）。
 
 ### 3. 启动前端（端口 `3000`）
 
