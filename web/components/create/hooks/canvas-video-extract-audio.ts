@@ -41,7 +41,7 @@ export function attachVideoExtractAudioListener(args: VideoExtractAudioDeps): ()
         content: { kind: "audio", audioUrl: url, assetIds: [extracted.assetId] },
       });
       if (!inserted.nodeId) return current;
-      // 矩阵禁 video→audio（影策对齐：voice 槽不收视频）；反向 audio→video
+      // 连线矩阵禁 video→audio（voice 槽不收视频）；反向 audio→video
       // 落 voice 参考槽（video 收 audio），标题保留派生出处。
       const wired = connectWorkflowNodes(inserted.workflow, inserted.nodeId, source.id, "reference");
       return wired.edgeId ? wired.workflow : inserted.workflow;

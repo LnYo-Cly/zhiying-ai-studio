@@ -8,8 +8,8 @@ import { readSkillSnapshot } from "@/lib/zhiying/skill-config-nodes";
 const SkillIcon = nodeKindMeta.skill.icon;
 
 /**
- * skill 节点叶子（shared-contract §4）：技能库快照卡。现版本无创建入口
- * （与影策一致）、不独立生成——produces=text，连线后快照正文经素材摘要
+ * skill 节点叶子（shared-contract §4）：技能库快照卡。现版本无创建入口、
+ * 不独立生成——produces=text，连线后快照正文经素材摘要
  * 进提示词。目录真源没有的字段（模板/版本/标签）缺失时不渲染、不编造。
  */
 export function SkillNodeLeaf({ node }: WorkflowNodeLeafProps) {

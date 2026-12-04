@@ -1,0 +1,17 @@
+node_modules
+.next
+out
+.git
+.gitignore
+coverage
+test-results
+playwright-report
+*.log
+npm-debug.log*
+.env
+.env.*
+!.env.example
+.DS_Store
+Thumbs.db
+public/_design-refs
+public/portal-fixtures

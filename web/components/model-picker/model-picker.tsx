@@ -1,6 +1,6 @@
 "use client";
 
-// 共用模型选择浮层（节点 composer 与 Agent 输入栏共用，对齐影策 ModelPicker）：锚定输入栏模型钮的双栏 Popover。
+// 共用模型选择浮层（节点 composer 与 Agent 输入栏共用）：锚定输入栏模型钮的双栏 Popover。
 // 组件优先：ui/Popover 负责锚定/碰撞/Escape/焦点归还，ui/Command(cmdk) 负责键盘与
 // role=option/aria-selected 语义，ai-elements ModelSelector 内层 List/Group/Item/Empty/
 // Name/Logo 复用官方封装；不再手搓 role=option + 方向键监听。

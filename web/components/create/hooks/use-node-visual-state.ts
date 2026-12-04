@@ -5,7 +5,7 @@ import type { WorkflowEdge, WorkflowNodeId } from "@/lib/zhiying/workflow-model"
 import { collectRelatedNodeIds, resolveNodeVisualState, type NodeVisualState } from "../canvas/canvas-utils";
 
 /**
- * 节点视觉态供给（对齐影策 focus/target/selected/related/idle）。
+ * 节点视觉态供给（五态：focus/target/selected/related/idle）。
  * target 取连线起草期间指针悬停的节点；related 取选中节点的上下游邻居。
  * 引用拾取模式下：composer 宿主为 focus、其余为 related（沿用既有模式语义）。
  */

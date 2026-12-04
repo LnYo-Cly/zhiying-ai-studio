@@ -17,7 +17,7 @@ import { isWorkflowNodeKind, WORKFLOW_NODE_KINDS, type WorkflowDocument, type Wo
  * - director 产出 "image"：3D-BOX 的下游产出是物化参考帧/截图（capture-promote
  *   的 director→image result 边为证），3D 场景本身是内部状态不是产出资源。
  * - smart-clip 产出 "timeline"（成片时间线），video 兼收它保留成片回流路径。
- * - 影策对齐的三条拒绝（canvas-connection-policy）：image 不收 video（视频 URL
+ * - 连线拒绝约束（canvas-connection-policy）：image 不收 video（视频 URL
  *   进 reference 槽只会延迟到 provider 报错）；audio 不收 image/video（voice 槽
  *   喂图文资产无意义，克隆走 parameters.audio.referenceAssetId）；text 不收
  *   audio（转写是资产面板直调，不走边）。audio 收 audio（参考音频，voice 槽）。
@@ -108,7 +108,7 @@ export const NODE_CAPABILITIES: Record<WorkflowNodeKind, NodeCapability> = {
     composer: "task",
     creatable: true,
   },
-  // ---- 影策对齐新增（canvas-shared-foundation 规格 §2，逐行照表）----
+  // ---- 扩展节点 kind（canvas-shared-foundation 规格 §2）----
   // generationMode 全 null：新类型自身不发起模型生成；
   // batch-table/config 的任务提交走各自批次实现，不经 generationMode 通道。
   drawing: {
@@ -204,7 +204,7 @@ export const NODE_CAPABILITIES: Record<WorkflowNodeKind, NodeCapability> = {
     composer: null,
     creatable: true,
   },
-  // skill 现版本无创建入口（与影策一致：其技能库同样只绑会话 chips，不建节点），
+  // skill 现版本无创建入口（技能库只绑会话 chips，不建节点），
   // 不是菜单/快连/Agent 可建项；存量节点仍渲染、可连线，快照经引用摘要进提示词。
   skill: {
     produces: "text",

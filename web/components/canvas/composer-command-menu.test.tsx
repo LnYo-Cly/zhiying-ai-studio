@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 
-// 共享 @ 引用命令面板鉴别测试（对齐影策 canvas-resource-mention 已核实行为）：
+// 共享 @ 引用命令面板鉴别测试（画布资源引用交互契约）：
 // ① 搜索框；② 按来源分组 + heading 计数；③ 厚行 = 瓦片+标题+徽章+描述+v{n}·{n} 文件；
 // ④ 来源/skillId 稳定着色；⑤ 无命中空态；⑥ 宿主键盘契约（handleRef/受控 activeIndex）；
 // ⑦ 画布 TipTap 宿主适配（ComposerSuggestionList：refClass→source、kind→本地化标签）。

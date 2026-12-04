@@ -41,7 +41,7 @@ const DrawingEditorModal = dynamic(
  * 绘图节点卡面（契约 produces:"image"）：
  * - 空态：虚线底 +「打开绘图」；
  * - 内容态：PNG 预览 +「N 个图形 · M 个页面」+ 再次编辑；整区可点开编辑器
- *   （对齐影策 handleSelectedNodeClick：点绘图节点直接开编辑器，不分空/内容态）；
+ *   （点绘图节点直接开编辑器，不分空/内容态）；
  * - 失败态：原因可见，可重开编辑器恢复；
  * - 保存后派发 zhiying:drawing-save（document + 真实 PNG blob），
  *   整合层据此写回 content.data / preview.assets 供下游引用。

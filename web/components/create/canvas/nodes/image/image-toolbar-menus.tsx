@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * 图片悬浮工具条的扩展菜单（影策工具矩阵对齐）：
+ * 图片悬浮工具条的扩展菜单：
  *  - 处理▾：本地算法组（裁剪/宫格切分/调整尺寸/标注/旋转）+ 查看节点派生（全景/调色/对比）
  *    + 编辑副本（空图片节点 + 原图参考输入）+ 专用算法缺口（去背景/AI图层拆分，显式不可用）；
  *  - 编辑▾：模型编辑组（文字编辑/表情/质感/多角度/打光/设定图），
@@ -163,7 +163,7 @@ const GRID_SECTIONS: Array<{ title: string; items: Array<{ key: ImageModelEditKe
   },
 ];
 
-/** 宫格▾：九宫格/三视图/推演组（影策 nine_grid 对照）——同走 Composer 提交。 */
+/** 宫格▾：九宫格/三视图/推演组——同走 Composer 提交。 */
 export function ImageGridMenu({ onAction }: { onAction: (action: string) => void }) {
   const [open, setOpen] = useState(false);
   return (

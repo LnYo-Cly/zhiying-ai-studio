@@ -25,11 +25,11 @@ export function PortButton({
   const visualSize = "calc(20px * var(--canvas-inv-zoom, 1))";
   // Clamp radius so the 20px visual stays fully inside the 80px hit circle.
   const maxOffset = Math.max(0, (80 / safeZoom - 20 / safeZoom) / 2);
-  // 静息位：handle 贴住靠卡一侧（对齐影策 ±25 世界单位），指针进入后才跟手。
+  // 静息位：handle 贴住靠卡一侧（±25 世界单位），指针进入后才跟手。
   const restX = (isInput ? 25 : -25) / safeZoom;
   const [offset, setOffset] = useState({ x: restX, y: 0 });
   const [pointerInside, setPointerInside] = useState(false);
-  // 跟手/回位都是 80ms ease-out（对齐影策；回位落到静息位而非圆心）。
+  // 跟手/回位都是 80ms ease-out（回位落到静息位而非圆心）。
   const [transitionMs, setTransitionMs] = useState(80);
   const [transitionEasing, setTransitionEasing] = useState("ease-out");
 

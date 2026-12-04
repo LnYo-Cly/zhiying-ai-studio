@@ -252,7 +252,7 @@ export const workflowNodeTemplates: WorkflowNodeTemplate[] = [
     composerPlaceholder: "描述成片风格、节奏或转场要求…",
     composerMode: "instruction" as const,
   },
-  // ---- 影策对齐新增 kind（canvas-shared-foundation 规格 §3.3）：内容为空、
+  // ---- 扩展节点 kind（canvas-shared-foundation 规格 §3.3）：内容为空、
   // 自身不经 Composer 生成（composerMode:none 与注册表 composer:null 一致），
   // 私有内容预览/编辑器由各节点批次在 nodes/ 叶子实现。 ----
   {

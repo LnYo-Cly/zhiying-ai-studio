@@ -12,7 +12,7 @@ import { Switch } from "@/components/ui/switch";
 type SettingsItem = { id: ToolbarToolId; visible: boolean };
 
 /**
- * 工具栏设置（对照影策 ToolbarSettingsModal 重实现）。
+ * 工具栏设置弹窗：
  * 卡片网格：手柄拖拽排序 + 开关显隐，改动即时落盘；恢复默认一键还原。
  */
 export function ToolbarSettingsDialog({ open, onClose, order, hidden, onOrderChange, onHiddenChange, onReset }: {

@@ -193,10 +193,9 @@ export function useCanvasSelection({
     // 其他可创作节点仍在节点下显示 Composer；已有内容的非文本节点保持预览。
     const hasTextContent = node?.kind === "text" ? Boolean(getTextPreview(node).trim()) : false;
     const shouldShowComposer = isCanvasComposerNode(node) && (node?.kind === "text" || !hasTextContent);
-    // 影策对齐（project.tsx:1164）：正在编辑配置节点时，选中参考媒体（及非文本节点）
-    // 保留配置面板，避免点一下图片配置就「返回/消失」。影策只有一个弹窗槽位，保留
-    // config 即意味着不再打开该媒体自己的面板——我方 composer 与面板是两个弹窗，
-    // 故此处必须同时抑制 composer，否则会两个弹窗并存。
+    // 正在编辑配置节点时，选中参考媒体（及非文本节点）需保留配置面板，
+    // 避免点一下参考图片就导致配置面板「返回/消失」；由于 composer 与配置面板
+    // 是两个独立弹窗，此处必须同时抑制 composer，避免双弹窗并存。
     const panelKind = panelNodeId ? workflow.nodes.find((item) => item.id === panelNodeId)?.kind : undefined;
     const keepConfigPanel = panelKind === "config" && node?.kind !== "text";
     setComposerNodeId(keepConfigPanel ? null : shouldShowComposer ? nodeId : null);

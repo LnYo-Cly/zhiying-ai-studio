@@ -118,7 +118,7 @@ test("Ctrl+Shift+Z 仍走 redo（死代码删除后唯一路径）", () => {
   expect(spies.undoCanvasOp).toHaveBeenCalledTimes(1);
 });
 
-test("影策缩放契约：Ctrl/Cmd+0、+1 恢复 100%，+2 适配全部", () => {
+test("视口缩放快捷键：Ctrl/Cmd+0、+1 恢复 100%，+2 适配全部", () => {
   const { spies } = mountKeyboard();
   pressKey({ key: "0", ctrlKey: true });
   expect(spies.resetCanvasZoom).toHaveBeenCalledTimes(1);
