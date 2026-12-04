@@ -109,7 +109,7 @@ export function StudioLauncher({
         id="composer"
         aria-label="Agent 创作入口"
         data-prompt-box="true"
-        className="relative mx-auto flex w-full max-w-[720px] min-h-[114px] flex-col gap-2 rounded-[16px] border border-line-strong bg-surface-input px-2 pb-2 pt-3 shadow-pop"
+        className="relative mx-auto flex w-full max-w-[760px] min-h-[114px] flex-col gap-2 rounded-2xl bg-surface-panel/75 px-3 pb-2.5 pt-3.5 ring-1 ring-line/80 backdrop-blur-md transition-[box-shadow,background-color] duration-200 focus-within:bg-surface-panel focus-within:ring-[var(--brand)]/55"
       >
         <form
           className="flex min-h-[46px] w-full flex-1 flex-col gap-2"
@@ -161,9 +161,9 @@ export function StudioLauncher({
         </form>
       </section>
 
-      <div id="quick-skills" className="mx-auto flex max-w-[860px] flex-wrap justify-center gap-2 px-1 pt-5" aria-label="快捷 Skill">
+      <div id="quick-skills" className="mx-auto flex max-w-[860px] flex-wrap justify-center gap-2 px-1 pt-4" aria-label="快捷 Skill">
         {visibleSkills.map((skill) => <SkillPill key={skill.id} skill={skill} onClick={() => insertSkill(skill)} />)}
-        <button type="button" onClick={() => setShowAllSkills((current) => !current)} className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full border border-line-strong bg-surface-input px-3.5 text-[14px] leading-none text-ink transition-colors duration-150 hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong sm:h-10 sm:min-h-0"><span>{showAllSkills ? "收起Skill" : "全部Skill"}</span><ChevronRight className="size-4" /></button>
+        <button type="button" onClick={() => setShowAllSkills((current) => !current)} className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full bg-ink/[0.04] px-3.5 text-[13px] leading-none text-ink-muted transition-colors duration-150 hover:bg-ink/[0.09] hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong sm:h-9 sm:min-h-0"><span>{showAllSkills ? "收起Skill" : "全部Skill"}</span><ChevronRight className="size-3.5" /></button>
       </div>
 
       {optimizeOpen ? (
@@ -219,15 +219,15 @@ function SkillPopover({ skills, query, onQueryChange, onSkillClick }: { skills: 
 }
 
 function SkillPill({ skill, onClick }: { skill: CreationSkill; onClick: () => void }) {
-  return <button type="button" disabled={!skill.available} aria-label={`使用 Skill ${skill.name}`} onClick={onClick} className="inline-flex min-h-11 max-w-[220px] items-center gap-2 rounded-full border border-line-strong bg-surface-input py-1 pl-1.5 pr-3.5 text-[14px] leading-[21px] text-ink transition-colors duration-150 hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong disabled:cursor-not-allowed disabled:opacity-35 sm:h-10 sm:min-h-0"><SkillThumbnail skill={skill} /><span className="truncate">{skill.name}</span></button>;
+  return <button type="button" disabled={!skill.available} aria-label={`使用 Skill ${skill.name}`} onClick={onClick} className="inline-flex min-h-11 max-w-[220px] items-center gap-2 rounded-full bg-ink/[0.045] py-1 pl-1.5 pr-3.5 text-[13px] leading-5 text-ink-soft transition-colors duration-150 hover:bg-ink/[0.095] hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong disabled:cursor-not-allowed disabled:opacity-35 sm:h-9 sm:min-h-0"><SkillThumbnail skill={skill} /><span className="truncate">{skill.name}</span></button>;
 }
 
 function SkillThumbnail({ skill, small = false }: { skill: CreationSkill; small?: boolean }) {
   const iconUrl = skill.iconAssetId && (skill.iconAssetId.startsWith("http") || skill.iconAssetId.startsWith("/"))
     ? skill.iconAssetId
     : null;
-  if (iconUrl) return <img src={iconUrl} alt="" className={small ? "size-7 shrink-0 rounded-md border border-line object-cover" : "h-7 w-12 shrink-0 rounded-[12px] border border-line-strong object-cover"} />;
-  return <span className={`grid shrink-0 place-items-center border border-line-strong bg-surface-hover/40 text-ink-soft ${small ? "size-7 rounded-md" : "h-7 w-12 rounded-[12px]"}`}><ImageIcon className={small ? "size-4" : "size-3.5"} strokeWidth={1.5} /></span>;
+  if (iconUrl) return <img src={iconUrl} alt="" className={small ? "size-7 shrink-0 rounded-md object-cover" : "h-6 w-10 shrink-0 rounded-full object-cover"} />;
+  return <span className={`grid shrink-0 place-items-center bg-ink/[0.06] text-ink-muted ${small ? "size-7 rounded-md" : "h-6 w-10 rounded-full"}`}><ImageIcon className="size-3.5" strokeWidth={1.5} /></span>;
 }
 
 function extractPrompt(editor: HTMLDivElement) {

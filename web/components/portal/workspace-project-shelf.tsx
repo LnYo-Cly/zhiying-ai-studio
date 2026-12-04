@@ -4,7 +4,6 @@ import { useEffect, useMemo, useState } from "react";
 import { ArrowUpRight, Clock3, FolderOpen, Plus, Search, X } from "lucide-react";
 import { toBrowserAssetUrl } from "@/lib/zhiying/canvas-media-persist";
 import { fetchRecentProjects, RECENT_PROJECT_MAX_LIMIT, RECENT_PROJECT_PAGE_SIZE, type RecentProject } from "./portal-api";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
@@ -63,25 +62,22 @@ export function WorkspaceProjectShelf({
 
   if (!authenticated) return null;
   return (
-    <section id="projects" className="cv-auto scroll-mt-24">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div className="min-w-0">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-ink-floor">工作区</p>
-          <div className="mt-1 flex flex-wrap items-center gap-2">
-            <h2 className="text-lg font-semibold tracking-[-0.015em] text-ink sm:text-xl">最近项目</h2>
-            {state === "ready" && source.length > 0 ? (
-              <Badge variant="secondary" className="h-5 rounded-full px-2 text-[11px] font-medium tabular-nums text-ink-muted">
-                {trimmedQuery ? `${visible.length} / ${source.length}` : source.length}
-              </Badge>
-            ) : null}
-          </div>
+    <section id="projects" className="cv-auto scroll-mt-24 border-t border-line-soft/75 pt-10">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+          <h2 className="text-[20px] font-semibold tracking-[-0.02em] text-ink">最近项目</h2>
+          {state === "ready" && source.length > 0 ? (
+            <span className="text-xs font-medium tabular-nums text-ink-floor">
+              {trimmedQuery ? `${visible.length} / ${source.length}` : source.length}
+            </span>
+          ) : null}
         </div>
         {state === "ready" && source.length > 0 ? (
           <div className="flex flex-wrap items-center gap-2">
             {showControls ? (
               <>
                 <div className="w-full sm:w-52">
-                  <InputGroup className="h-8 rounded-lg border-line-soft bg-surface-input px-1.5 focus-within:border-[var(--brand)]/50">
+                  <InputGroup className="h-8 rounded-full border-line-soft bg-surface-panel/70 px-1.5 focus-within:border-[var(--brand)]/50">
                     <InputGroupAddon align="inline-start" className="pointer-events-none">
                       <Search className="size-3.5 text-ink-muted" aria-hidden="true" />
                     </InputGroupAddon>
@@ -108,14 +104,14 @@ export function WorkspaceProjectShelf({
                 <div
                   role="group"
                   aria-label="项目排序"
-                  className="inline-flex h-8 items-center rounded-lg border border-line-soft bg-surface-panel p-0.5 text-xs"
+                  className="inline-flex h-8 items-center rounded-full bg-ink/[0.04] p-0.5 text-xs"
                 >
                   <SortButton active={sortBy === "updated"} label="最近更新" onClick={() => setSortBy("updated")} />
                   <SortButton active={sortBy === "name"} label="名称" onClick={() => setSortBy("name")} />
                 </div>
               </>
             ) : null}
-            <Button type="button" variant="outline" size="sm" onClick={onCreateCanvas} className="h-8 border-line-soft bg-surface-card text-xs text-ink-soft hover:border-line-strong hover:bg-surface-hover hover:text-ink">
+            <Button type="button" variant="ghost" size="sm" onClick={onCreateCanvas} className="h-8 rounded-full px-3 text-xs text-ink-soft hover:bg-ink/[0.06] hover:text-ink">
               <Plus data-icon="inline-start" />
               新建画布
             </Button>
@@ -173,7 +169,7 @@ function SortButton({ active, label, onClick }: { active: boolean; label: string
       type="button"
       aria-pressed={active}
       onClick={onClick}
-      className={`h-7 rounded-md px-2.5 text-xs font-medium transition-[background-color,color] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong ${active ? "bg-surface-hover text-ink shadow-xs" : "text-ink-muted hover:text-ink"}`}
+      className={`h-7 rounded-full px-3 text-xs font-medium transition-[background-color,color] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong ${active ? "bg-surface-hover text-ink" : "text-ink-muted hover:text-ink"}`}
     >
       {label}
     </button>
@@ -182,9 +178,9 @@ function SortButton({ active, label, onClick }: { active: boolean; label: string
 
 function EmptyProject({ onCreateCanvas }: { onCreateCanvas: () => void }) {
   return (
-    <Empty className="min-h-40 rounded-2xl border border-line-soft bg-gradient-to-br from-[var(--brand)]/10 via-surface-panel to-surface-card px-6 py-8 shadow-card">
+    <Empty className="min-h-36 rounded-2xl border-y border-line-soft/80 bg-transparent px-4 py-8">
       <EmptyHeader>
-        <EmptyMedia variant="icon" className="size-11 rounded-2xl border border-line-soft bg-surface-card text-[var(--brand)] shadow-xs">
+        <EmptyMedia variant="icon" className="size-10 rounded-full bg-ink/[0.05] text-[var(--brand)]">
           <FolderOpen className="size-5" />
         </EmptyMedia>
         <EmptyTitle className="text-ink">还没有最近项目</EmptyTitle>
@@ -192,7 +188,7 @@ function EmptyProject({ onCreateCanvas }: { onCreateCanvas: () => void }) {
           创建你的第一个节点画布，保存后会自动沉淀在这里，下次打开即可无缝续接。
         </EmptyDescription>
       </EmptyHeader>
-      <Button type="button" onClick={onCreateCanvas} className="mt-3 h-10 rounded-xl px-4 text-xs font-semibold">
+      <Button type="button" onClick={onCreateCanvas} className="mt-3 h-10 rounded-full px-5 text-xs font-semibold">
         <Plus data-icon="inline-start" />
         新建画布
       </Button>
@@ -209,10 +205,10 @@ function ProjectCard({ project, onOpen }: { project: RecentProject; onOpen: (pro
     <button
       type="button"
       onClick={() => onOpen(project)}
-      className="group flex size-full min-h-[128px] flex-col gap-3 rounded-2xl border border-line-soft bg-surface-card p-3.5 text-left transition-[background-color,border-color,box-shadow,transform] duration-200 ease-[cubic-bezier(0,0,0.2,1)] hover:-translate-y-0.5 hover:border-line-strong hover:bg-surface-hover/50 hover:shadow-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]/70"
+      className="group flex size-full flex-col gap-2.5 rounded-xl border-t border-line-soft/75 px-1 pb-3 pt-3 text-left transition-colors duration-150 hover:border-line-strong hover:bg-ink/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]/70"
     >
       {showCover ? (
-        <span className="relative block h-28 w-full shrink-0 overflow-hidden rounded-xl border border-line-soft bg-surface-deep">
+        <span className="relative block aspect-[16/10] w-full shrink-0 overflow-hidden rounded-xl bg-surface-deep ring-1 ring-inset ring-line-soft/60">
           <img
             src={coverSrc}
             alt={project.name}
@@ -223,14 +219,14 @@ function ProjectCard({ project, onOpen }: { project: RecentProject; onOpen: (pro
           />
         </span>
       ) : null}
-      <div className="flex min-w-0 items-center justify-between gap-2">
-        <span className="truncate text-sm font-semibold tracking-[-0.01em] text-ink" title={project.name}>{project.name}</span>
-        <Badge variant="secondary" className="shrink-0 gap-1.5 border border-line-soft bg-surface-panel/90 text-[11px] font-medium text-ink-soft">
+      <div className="flex min-w-0 items-center justify-between gap-2 px-0.5">
+        <span className="truncate text-[14px] font-semibold tracking-[-0.015em] text-ink transition-colors duration-150 group-hover:text-[var(--brand)]" title={project.name}>{project.name}</span>
+        <span className="inline-flex shrink-0 items-center gap-1.5 text-[11px] font-medium text-ink-muted">
           <span className={`size-1.5 rounded-full ${statusDotClass(project.status)}`} aria-hidden="true" />
           {statusLabel(project.status)}
-        </Badge>
+        </span>
       </div>
-      <div className="mt-auto flex items-center justify-between gap-2 pt-1">
+      <div className="mt-auto flex items-center justify-between gap-2 px-0.5 pt-0.5">
         <time
           dateTime={project.updatedAt}
           title={formatDateTime(project.updatedAt)}
@@ -239,9 +235,9 @@ function ProjectCard({ project, onOpen }: { project: RecentProject; onOpen: (pro
           <Clock3 className="size-3 shrink-0" aria-hidden="true" />
           <span className="truncate">{formatRelativeTime(project.updatedAt)}</span>
         </time>
-        <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-surface-hover/80 px-2.5 py-0.5 text-[11px] font-semibold text-ink-muted transition-[background-color,color] duration-150 group-hover:bg-[var(--brand)] group-hover:text-[var(--brand-foreground)] group-focus-visible:bg-[var(--brand)] group-focus-visible:text-[var(--brand-foreground)]">
+        <span className="inline-flex shrink-0 items-center gap-0.5 text-[12px] font-medium text-ink-muted transition-colors duration-150 group-hover:text-[var(--brand)] group-focus-visible:text-[var(--brand)]">
           继续创作
-          <ArrowUpRight className="size-3" aria-hidden="true" />
+          <ArrowUpRight className="size-3.5 transition-transform duration-150 group-hover:-translate-y-0.5 group-hover:translate-x-0.5" aria-hidden="true" />
         </span>
       </div>
     </button>
