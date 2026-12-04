@@ -104,7 +104,9 @@ jobs:
           ref: main
           path: ai4j
           fetch-depth: 1
-      - name: Set up Java 17
+      # ai4j 上游当前锁定 Java 8 目标与 lombok 1.18.30（不兼容 JDK 25 javac AST），
+      # 先用 JDK 17 构建安装其 Java 8 字节码快照，再切到 JDK 25 构建与测试知影后端。
+      - name: Set up Java 17 (build ai4j)
         uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -113,6 +115,11 @@ jobs:
       - name: Install ai4j snapshot dependencies
         working-directory: ai4j
         run: mvn -B -ntp -DskipTests -Droot.publish.skip=false -Dspotbugs.skip=true -Djacoco.skip=true -Danimal.sniffer.skip=true -Dcheckstyle.skip=true -pl ai4j,ai4j-agent,ai4j-harness -am install
+      - name: Set up Java 25 (build & test zhiying)
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 25
       - name: Maven tests
         run: mvn -B -ntp test -f backend/pom.xml
       # 容器启动冒烟：只在 PR / 手动触发时跑。master push 上已有出包步骤，
