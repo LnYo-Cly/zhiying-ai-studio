@@ -35,10 +35,10 @@ export function ShowcaseWorkFeed({
   const pending = state === "refreshing";
 
   return (
-    <section id="works" className="cv-auto scroll-mt-24">
+    <section id="works" className="cv-auto scroll-mt-24 border-t border-line-soft/75 pt-10">
       <SectionHeading eyebrow="灵感广场" title="公开作品" actionLabel={pending ? "正在刷新" : undefined} />
       <div className="mt-5 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex min-w-0 gap-1.5 overflow-x-auto pb-1" role="group" aria-label="作品分类">
+        <div className="flex min-w-0 gap-1 overflow-x-auto pb-1" role="group" aria-label="作品分类">
           <CategoryButton active={!filter.categoryId} label="全部" onClick={() => onSearch("", draftQuery)} />
           {categories.map((category) => (
             <CategoryButton
@@ -148,7 +148,7 @@ function CategoryButton({ active, label, onClick }: { active: boolean; label: st
       type="button"
       aria-pressed={active}
       onClick={onClick}
-      className={`min-h-8 shrink-0 rounded-full px-3.5 text-xs font-medium transition-[background-color,border-color,color,box-shadow,transform] duration-150 ease-[cubic-bezier(0,0,0.2,1)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]/70 active:scale-[0.97] ${active ? "bg-[var(--brand)]/15 font-semibold text-[var(--brand)] ring-1 ring-inset ring-[var(--brand)]/35" : "border border-line-soft bg-surface-panel/70 text-ink-muted hover:border-line hover:bg-surface-hover hover:text-ink"}`}
+      className={`min-h-8 shrink-0 rounded-full px-3.5 text-xs font-medium transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(0,0,0.2,1)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]/70 active:scale-[0.97] ${active ? "bg-ink/[0.09] font-semibold text-ink" : "bg-transparent text-ink-muted hover:bg-ink/[0.045] hover:text-ink"}`}
     >
       {label}
     </button>
@@ -185,16 +185,16 @@ const WorkCard = memo(function WorkCard({
   return (
     <article
       role="listitem"
-      className="group flex flex-col overflow-hidden rounded-2xl border border-line-soft bg-surface-card transition-[background-color,border-color,box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:border-line-strong hover:shadow-card"
+      className="group flex flex-col gap-2.5"
     >
-      <div className="relative aspect-[4/3] overflow-hidden bg-surface-deep">
+      <div className="relative aspect-[4/3] overflow-hidden rounded-xl bg-surface-deep ring-1 ring-inset ring-line-soft/55 transition-[ring-color] duration-200 group-hover:ring-line-strong">
         <MediaPlaceholder
           assetId={work.coverAssetId}
           deliveryUrl={work.deliveryUrl}
           label={work.title}
           className="transition-transform duration-500 ease-[cubic-bezier(0.4,0,0.2,1)] group-hover:scale-[1.04]"
         />
-        <span className="absolute right-2.5 top-2.5 rounded-full bg-black/55 px-2.5 py-0.5 text-[11px] font-medium text-white/90 backdrop-blur-md ring-1 ring-white/15">
+        <span className="absolute right-2.5 top-2.5 rounded-full bg-black/55 px-2.5 py-0.5 text-[11px] font-medium text-white/90 backdrop-blur-md">
           {workTypeLabel(work.workType)}
         </span>
         <span
@@ -208,7 +208,7 @@ const WorkCard = memo(function WorkCard({
                 type="button"
                 onClick={() => onRemix(work)}
                 aria-label={`做同款：${work.title}`}
-                className="inline-flex h-7 items-center gap-1 rounded-lg bg-[var(--brand)] px-2.5 text-[11px] font-semibold text-[var(--brand-foreground)] shadow-sm transition-[filter,transform] duration-150 hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] active:scale-[0.96]"
+                className="inline-flex h-7 items-center gap-1 rounded-full bg-[var(--brand)] px-3 text-[11px] font-semibold text-[var(--brand-foreground)] transition-[filter,transform] duration-150 hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] active:scale-[0.96]"
               >
                 <Sparkles className="size-3" aria-hidden="true" />
                 做同款
@@ -219,7 +219,7 @@ const WorkCard = memo(function WorkCard({
                 type="button"
                 onClick={() => onProcess(work)}
                 aria-label={`查看画布：${work.title}`}
-                className="inline-flex h-7 items-center gap-1 rounded-lg bg-black/60 px-2.5 text-[11px] font-medium text-white/95 backdrop-blur-md ring-1 ring-white/20 transition-[background-color,transform] duration-150 hover:bg-black/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong active:scale-[0.96]"
+                className="inline-flex h-7 items-center gap-1 rounded-full bg-black/65 px-3 text-[11px] font-medium text-white/95 backdrop-blur-md transition-[background-color,transform] duration-150 hover:bg-black/85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong active:scale-[0.96]"
               >
                 <Workflow className="size-3" aria-hidden="true" />
                 查看画布
@@ -228,13 +228,13 @@ const WorkCard = memo(function WorkCard({
           </div>
         ) : null}
       </div>
-      <div className="flex flex-1 flex-col gap-2.5 p-3">
-        <h3 className="truncate text-sm font-semibold tracking-[-0.01em] text-ink" title={work.title}>
+      <div className="flex flex-1 flex-col gap-1 px-0.5">
+        <h3 className="truncate text-[14px] font-semibold tracking-[-0.015em] text-ink" title={work.title}>
           {work.title}
         </h3>
-        <div className="mt-auto flex items-center justify-between gap-2 text-[11px] text-ink-muted">
+        <div className="flex items-center justify-between gap-2 text-[11px] text-ink-muted">
           <span className="inline-flex min-w-0 items-center gap-1.5">
-            <span className="grid size-4 shrink-0 place-items-center rounded-full bg-surface-hover text-[10px] font-semibold text-ink-soft" aria-hidden="true">
+            <span className="grid size-4 shrink-0 place-items-center rounded-full bg-ink/[0.08] text-[10px] font-semibold text-ink-soft" aria-hidden="true">
               {authorInitial}
             </span>
             <span className="truncate">{work.authorDisplayName}</span>
