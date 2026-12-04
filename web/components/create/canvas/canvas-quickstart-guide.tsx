@@ -16,6 +16,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { DRAMA_WORKFLOW_TEMPLATES } from "@/lib/zhiying/drama-workflow-templates";
 
 export type QuickstartTemplate = {
   id: string;
@@ -196,6 +197,24 @@ export function CanvasQuickstartGuide({
                   {template.hint}
                 </span>
               </span>
+            </button>
+          ))}
+        </div>
+      ) : null}
+
+      {onEmptyTemplate ? (
+        <div className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-xs" data-canvas-drama-templates>
+          <span className="text-[11px] text-ink-floor">行业预设：</span>
+          {DRAMA_WORKFLOW_TEMPLATES.map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              onClick={() => onEmptyTemplate(preset.flow)}
+              title={preset.description}
+              className="inline-flex items-center gap-1 rounded-full bg-ink/[0.045] px-2.5 py-1 text-[11px] font-medium text-ink-soft transition-colors duration-150 hover:bg-ink/[0.1] hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-canvas-emphasis/40"
+            >
+              <span>{preset.label}</span>
+              <ArrowRight className="size-3 text-ink-floor" aria-hidden="true" />
             </button>
           ))}
         </div>

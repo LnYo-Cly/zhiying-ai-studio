@@ -4,6 +4,7 @@ import { test } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { FilmTab, type FilmShotRow } from "../film-tab";
+import { computeFitZoom } from "./timeline-model";
 import { createTimelineFromRows } from "./timeline-io";
 import { TimelineEditor } from "./timeline-ui";
 import { TimelineInspector } from "./timeline-inspector";
@@ -76,4 +77,16 @@ test("成片 Tab 入口：就绪镜可用「剪辑」，无就绪镜或未接线
     <FilmTab {...tabBase} rows={[row(2, { ready: false, videoUrl: undefined, assetId: undefined })]} />,
   );
   assert.ok(clipEditDisabled.test(off));
+});
+
+test("时间线提供一键适配全片缩放按钮与轨道语义类型标记", () => {
+  const project = createTimelineFromRows(ROWS, "16:9");
+  const html = renderToStaticMarkup(<TimelineEditor {...base} project={project} />);
+  assert.ok(html.includes("data-timeline-fit-zoom"));
+  assert.ok(html.includes('data-track-kind="video"'));
+
+  assert.equal(computeFitZoom(0, 1200), 60);
+  assert.equal(computeFitZoom(10, 1160), 100);
+  assert.equal(computeFitZoom(1, 1600), 180);
+  assert.equal(computeFitZoom(200, 1000), 20);
 });
