@@ -17,7 +17,7 @@ import { dispatchScriptSpawn } from "./canvas-script-spawn";
  * 承接上镜：video 任务开始前若 match-cut 且上一镜有终态视频 → 截尾帧为首帧参考。
  */
 
-export type ShotQueueTask = { scriptNodeId: string; sceneId: string; shotId: string; kind: "image" | "video" | "audio" };
+export type ShotQueueTask = { scriptNodeId: string; sceneId: string; shotId: string; kind: "image" | "video" | "audio"; draft?: boolean };
 export type ShotQueueSnapshot = { pending: string[]; running: string[]; failed: string[] };
 /** 镜头卡视角的队列态（排队位次/进行中/失败）。 */
 export type ShotQueueStatus = { phase: "queued"; position: number } | { phase: "running" } | { phase: "failed" };
@@ -153,6 +153,7 @@ async function runQueueTask(
   const input = buildShotSpawnInput(shot, scene, { kind: task.kind, assetIdOfNode: (id) => assetIdOf(wf, id), firstFrameAssetId, styleTitle });
   const spawned = await (deps?.dispatch ?? dispatchScriptSpawn)(task.scriptNodeId, {
     ...input,
+    draft: task.kind === "video" && task.draft ? true : undefined,
     clientRequestId: `queue_${task.kind}_${typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : Date.now()}`,
     shotId: task.shotId,
     sceneId: task.sceneId,

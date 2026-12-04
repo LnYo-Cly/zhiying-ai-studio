@@ -1,7 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Copy, Download, FolderPlus, Link, Link2, ListOrdered, LoaderCircle, Maximize2, MessageSquarePlus, Minimize2, Pencil, Play, Quote, Rows3, Ungroup } from "lucide-react";
+import { Copy, Download, FolderPlus, Link, Link2, ListOrdered, LoaderCircle, Maximize2, MessageSquarePlus, Minimize2, Pencil, Play, Quote, Rows3, Sparkles, Ungroup } from "lucide-react";
 import { isPileGroup, nodeGroupKind, PILEABLE_KINDS, type NodeGroup, type WorkflowNode, type WorkflowNodeId } from "@/lib/zhiying/workflow-model";
 import { emitContainerOp, isContainerNode } from "@/lib/zhiying/container-ops";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -38,7 +38,7 @@ export function clampBarShift(rectLeft: number, rectWidth: number, viewportWidth
   return overflow > 0 ? -overflow / safeZoom : 0;
 }
 
-export function MultiSelectLayer({ nodes, busy = false, onArrange, onDuplicate, onGroup, onGroupStoryboard, onGroupReference, onBatchConnect, onAddToChat, onSaveToAssets, onBatchDownload, onRunSelection, runnableCount = 0, onGroupDragStart, zoom, pan }: {
+export function MultiSelectLayer({ nodes, busy = false, onArrange, onDuplicate, onGroup, onGroupStoryboard, onGroupReference, onBatchConnect, onAddToChat, onSaveToAssets, onBatchDownload, onRunSelection, runnableCount = 0, onPromoteDrafts, promotableDraftCount = 0, onGroupDragStart, zoom, pan }: {
   nodes: WorkflowNode[];
   busy?: boolean;
   onArrange: () => void;
@@ -57,6 +57,8 @@ export function MultiSelectLayer({ nodes, busy = false, onArrange, onDuplicate, 
   onRunSelection?: () => void;
   /** 可运行节点数（有提示词且非生成中的图片/视频/音频）；0 时按钮置灰。 */
   runnableCount?: number;
+  onPromoteDrafts?: () => void;
+  promotableDraftCount?: number;
   /** 拖选区矩形 = 整组移动（复用节点多选拖拽）。 */
   onGroupDragStart?: (event: React.PointerEvent<HTMLElement>) => void;
   /** 视口 zoom/pan（P0-1 同族）：都给才做视口内 clamp，否则保持居中。 */
@@ -135,6 +137,7 @@ export function MultiSelectLayer({ nodes, busy = false, onArrange, onDuplicate, 
               运行{runnableCount ? ` ${runnableCount}` : ""}
             </ToolbarTextButton>
           ) : null}
+          {onPromoteDrafts && promotableDraftCount > 0 ? <ToolbarTextButton disabled={busy} onClick={onPromoteDrafts} title={`将 ${promotableDraftCount} 个草稿视频一键升级为正片（原草稿保留）`} data-batch-promote-drafts><Sparkles className="size-3.5 text-accent-warning" />升正片 {promotableDraftCount}</ToolbarTextButton> : null}
           <DropdownMenu>
             <DropdownMenuTrigger render={<ToolbarTextButton />}>
               <Link2 className="size-3.5" />打组

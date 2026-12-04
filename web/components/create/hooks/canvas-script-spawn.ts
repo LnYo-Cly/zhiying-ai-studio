@@ -2,6 +2,7 @@ import type { Dispatch, SetStateAction } from "react";
 import { listComposerModels, quoteComposer, submitComposer } from "@/lib/zhiying/studio-agent/composer-client";
 import type { ComposerDraft, ComposerSubmission } from "@/lib/zhiying/studio-agent/types";
 import { addWorkflowNode, connectWorkflowNodes, createWorkflowId, type WorkflowDocument, type WorkflowNodeId } from "@/lib/zhiying/workflow-model";
+import { DRAFT_VIDEO_QUALITY, pickDraftModel } from "@/components/canvas/node-local-composer-types";
 
 /**
  * 剧本面板生成事件（zhiying:script-spawn，node-detail-drawer 派发）：
@@ -26,6 +27,8 @@ type ScriptSpawnDetail = {
   /** 参考视频模式的 motion 资产。 */
   motionAssetId?: string;
   generationType?: string;
+  /** 视频批量草稿试拍优先（480P 低耗预览，满意后再在画布一键升正片）。 */
+  draft?: boolean;
   /** 镜号（script-panel 侧 shot.number；缺省回落 shotId 尾 4 位旧形态）。 */
   number?: number;
   clientRequestId: string;
@@ -110,7 +113,7 @@ export function attachScriptSpawnListener(args: ScriptSpawnArgs) {
         status: "generating",
         content: detail.kind === "image" ? { kind: "image", prompt: detail.prompt }
           : detail.kind === "audio" ? { kind: "audio", text: detail.prompt }
-            : { kind: "video", prompt: detail.prompt },
+            : { kind: "video", prompt: detail.prompt, ...(detail.draft ? { draft: true, finalQuality: "1080p" as const } : {}) },
       });
       if (!inserted.nodeId) return current;
       // addWorkflowNode 不支持注入 id：追加后覆写为预生成 id（不依赖 updater 执行时机）
@@ -124,10 +127,16 @@ export function attachScriptSpawnListener(args: ScriptSpawnArgs) {
     args.setSelectedNodeId(nodeId);
     try {
       let modelId: string | undefined;
+      let finalModelId: string | undefined;
       try {
         const models = await listComposerModels(detail.kind);
-        modelId = models.find((model) => model.enabled)?.id;
+        const primary = models.find((model) => model.enabled);
+        finalModelId = primary?.id;
+        modelId = detail.kind === "video" && detail.draft
+          ? (pickDraftModel(models, primary)?.id ?? primary?.id)
+          : primary?.id;
       } catch { /* 沿用后端默认路由 */ }
+      const isDraftVideo = detail.kind === "video" && detail.draft === true;
       // 源资产合并顺序：角色 refs → 场景参考 → 构图参考（audio 不带资产）
       const sourceAssetIds = detail.kind === "image"
         ? [...(detail.sourceAssetIds ?? []),
@@ -146,10 +155,13 @@ export function attachScriptSpawnListener(args: ScriptSpawnArgs) {
         modelId,
         parameters: {
           generationType: detail.kind === "video" ? detail.generationType : undefined,
+          draft: isDraftVideo ? true : undefined,
+          finalModelId: isDraftVideo ? finalModelId : undefined,
+          finalQuality: isDraftVideo ? "1080p" : undefined,
           image: detail.kind === "image"
             ? { ratio, resolution: "1k", count: 1, sourceAssetIds: sourceAssetIds.length ? sourceAssetIds : undefined }
             : undefined,
-          video: detail.kind === "video" ? { ratio } : undefined,
+          video: detail.kind === "video" ? { ratio, ...(isDraftVideo ? { quality: DRAFT_VIDEO_QUALITY } : {}) } : undefined,
           // 角色音色绑定 → parameters.audio.{voice,referenceAssetId}（ComposerMediaGenerator 消费面）
           audio: detail.kind === "audio"
             ? { voice: detail.voice, referenceAssetId: detail.voiceReferenceAssetId }

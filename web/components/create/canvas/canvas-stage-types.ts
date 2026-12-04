@@ -67,6 +67,8 @@ export type CanvasStageProps = {
   onBatchDownloadSelection?: () => void;
   onRunSelection?: () => void;
   runnableSelectionCount?: number;
+  onPromoteDraftSelection?: () => void;
+  promotableDraftSelectionCount?: number;
   multiSelectBusy?: boolean;
   onBackgroundClick: MouseEventHandler<HTMLElement>;
   onDoubleClick: MouseEventHandler<HTMLElement>;

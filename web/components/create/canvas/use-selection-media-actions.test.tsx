@@ -19,6 +19,8 @@ const downloadMock = vi.fn<() => Promise<{ ok: number; skipped: number }>>();
 const saveMock = vi.fn<() => Promise<{ ok: number; skipped: number; errors: string[] }>>();
 const runSelectionMock = vi.fn<() => Promise<void>>();
 const countRunnableMock = vi.fn<() => number>();
+const promoteDraftsMock = vi.fn<() => Promise<void>>();
+const countPromotableMock = vi.fn<() => number>();
 
 vi.mock("@/lib/zhiying/node-media-export", () => ({
   collectSelectionMedia: () => collectMock(),
@@ -28,6 +30,8 @@ vi.mock("@/lib/zhiying/node-media-export", () => ({
 vi.mock("./run-selection-generation", () => ({
   countRunnableNodes: () => countRunnableMock(),
   runSelectionGeneration: (...args: unknown[]) => runSelectionMock(...(args as [])),
+  countPromotableDraftNodes: () => countPromotableMock(),
+  promoteSelectedDraftVideos: (...args: unknown[]) => promoteDraftsMock(...(args as [])),
 }));
 
 const { useSelectionMediaActions } = await import("./use-selection-media-actions");
@@ -50,6 +54,8 @@ beforeEach(() => {
   saveMock.mockReset().mockResolvedValue({ ok: 2, skipped: 0, errors: [] });
   runSelectionMock.mockReset().mockResolvedValue(undefined);
   countRunnableMock.mockReset().mockReturnValue(3);
+  promoteDraftsMock.mockReset().mockResolvedValue(undefined);
+  countPromotableMock.mockReset().mockReturnValue(0);
 });
 
 type Api = ReturnType<typeof useSelectionMediaActions>;
@@ -196,5 +202,17 @@ test("批量运行走 runSelectionGeneration 并透传选中 id", async () => {
   await act(async () => { state.api!.multiSelectProps.onRunSelection(); });
   assert.equal(runSelectionMock.mock.calls.length, 1);
   const [, ids] = runSelectionMock.mock.calls[0]! as unknown as [unknown, string[]];
+  assert.deepEqual(ids, picked);
+});
+
+test("批量草稿升正片走 promoteSelectedDraftVideos 并透传数量与选中 id", async () => {
+  const { workflow, nodes } = seed();
+  countPromotableMock.mockReturnValue(2);
+  const picked = [nodes[0]!.id, nodes[1]!.id];
+  const { state } = mount(workflow, nodes, picked);
+  assert.equal(state.api!.multiSelectProps.promotableDraftSelectionCount, 2);
+  await act(async () => { state.api!.multiSelectProps.onPromoteDraftSelection(); });
+  assert.equal(promoteDraftsMock.mock.calls.length, 1);
+  const [, ids] = promoteDraftsMock.mock.calls[0]! as unknown as [unknown, string[]];
   assert.deepEqual(ids, picked);
 });
