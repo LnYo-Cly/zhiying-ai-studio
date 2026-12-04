@@ -180,7 +180,7 @@ test("整理结果无变化时不弹确认条", () => {
   expect(env.viewport().organizeConfirm).toBeNull();
 });
 
-// ---- fitCanvas(选中 id 数组)（影策 Ctrl/Cmd+3 的落点语义；按键侧在 use-canvas-keyboard） ----
+// ---- fitCanvas(选中 id 数组)（Ctrl/Cmd+3 适配选中的落点语义；按键侧在 use-canvas-keyboard） ----
 
 const VIEWPORT_RECT = { x: 0, y: 0, left: 0, top: 0, width: 1000, height: 800, right: 1000, bottom: 800, toJSON: () => ({}) } as DOMRect;
 

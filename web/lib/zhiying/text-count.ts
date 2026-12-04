@@ -1,5 +1,5 @@
 /**
- * 文本计数（影策 canvas-text-editor-modal 对照）：
+ * 文本计数（字符数与词数统计）：
  * 字数 = 纯文本字符数；词数 = 拉丁词 + CJK 字符数。
  */
 export function countTextChars(text: string): number {

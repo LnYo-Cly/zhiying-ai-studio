@@ -19,7 +19,7 @@ import type { VideoGenerationType, WorkflowDocument, WorkflowNode, WorkflowNodeI
 /**
  * skill / config 节点批次私有模型：节点 content.data（NodeContent 最小分支
  * { kind, data }）的解析/序列化，以及 config 参数到 Composer 提交草稿的映射。
- * skill 现版本无创建入口（registry creatable:false，与影策一致），produces=text——
+ * skill 现版本无创建入口（registry creatable:false），produces=text——
  * 存量快照只作为文本上下文喂给下游，自身不发起生成；config 提交复用 buildComposerDraft
  * （参数 schema 单点组装处）+ quote/submit 链路，不另立第二套参数 schema。
  */

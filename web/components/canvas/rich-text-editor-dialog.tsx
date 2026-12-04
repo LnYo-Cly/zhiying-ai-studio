@@ -9,7 +9,7 @@ import { countTextChars, countTextWords } from "@/lib/zhiying/text-count";
 import { RichTextEditor } from "./rich-text-editor";
 
 /**
- * 文本放大编辑 dialog（影策 canvas-text-editor-modal 对照）：
+ * 文本放大编辑 dialog：
  * 尺寸 min(1180px,100vw-24) × min(88dvh,840)；头显字数·词数与脏态；
  * 草稿缓冲 + 保存提交 + 脏关闭确认 + Ctrl/⌘S；标题沿知影习惯只读（卡上改名）。
  */

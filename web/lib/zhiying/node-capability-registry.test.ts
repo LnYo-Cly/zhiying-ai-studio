@@ -114,7 +114,7 @@ test("派生矩阵快照：canConnect 通过 connectWorkflowNodes 验证", () =>
     // 类型不合：video/audio/timeline 输出不喂档案锚点与脚本
     ["video", "character"], ["video", "scene"], ["video", "script"], ["video", "director"],
     ["audio", "character"], ["audio", "scene"], ["audio", "script"], ["audio", "director"], ["audio", "image"],
-    // 影策对齐：image 不收 video，audio 不收 image/video（含产 image 的角色/场景/导演卡），text 不收 audio。
+    // 连线约束：image 不收 video，audio 不收 image/video（含产 image 的角色/场景/导演卡），text 不收 audio。
     ["video", "image"], ["image", "audio"], ["video", "audio"],
     ["character", "audio"], ["scene", "audio"], ["director", "audio"], ["audio", "text"],
     ["smart-clip", "text"], ["smart-clip", "image"], ["smart-clip", "audio"], ["smart-clip", "script"],

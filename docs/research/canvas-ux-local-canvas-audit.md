@@ -50,7 +50,7 @@
 
 ## Top15 改造清单（按影响力排序）
 
-| # | 改造 | 文件（绝对路径前缀 `G:\My_Project\python\gitlab\产品\zhiying\web\`） | 估行 |
+| # | 改造 | 文件（相对路径前缀 `web/`） | 估行 |
 |---|---|---|---|
 | 1 | Shift/Ctrl+点击多选 + Ctrl+A 全选 | `components/create/hooks/use-canvas-selection.ts`（selectNode 加 modifier）、`workflow-node-card.tsx` onClick 传 event、`use-canvas-keyboard.ts` | ~45 |
 | 2 | 剪贴板：Ctrl+C/V/D 复制粘贴 | 新 `hooks/use-canvas-clipboard.ts` + `use-canvas-keyboard.ts`（复用 use-canvas-node-mutations.ts 的 duplicateNode/detach 逻辑） | ~90 |

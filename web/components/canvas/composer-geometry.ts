@@ -1,7 +1,7 @@
 /** 节点 Composer 的屏幕宽度：弹窗壳与两个 Composer 变体共用同一宽度。 */
 export const COMPOSER_SCREEN_WIDTH = 660;
 
-/** Composer 与节点卡片之间的屏幕间隙（对齐影策节点下展开的呼吸感）。 */
+/** Composer 与节点卡片之间的屏幕间隙（节点下展开的视觉呼吸感）。 */
 export const COMPOSER_ANCHOR_GAP = 12;
 
 /** 挂载首帧、尚未量到真实高度时的翻转预估高度（贴近图片 composer 实测 ~330，避免首帧误翻）。 */
@@ -11,7 +11,7 @@ export type ComposerAnchorBox = { x: number; y: number; width: number; height: n
 export type ComposerViewport = { width: number; height: number };
 
 /**
- * 节点下展开锚点（对齐影策）：composer 顶边中点挂在节点底边中点下方 GAP 处，
+ * 节点下展开锚点：composer 顶边中点挂在节点底边中点下方 GAP 处，
  * 宽度屏幕恒定；下方空间不足（扣掉底部 dock 与顶部栏安全区）时翻到节点上方。
  * 返回的 x/y 是 composer 顶边中点的屏幕坐标，调用方按 translate(-50%, 0) 定位。
  */

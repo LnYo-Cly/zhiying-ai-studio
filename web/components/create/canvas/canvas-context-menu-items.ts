@@ -6,7 +6,7 @@ const SEP = { label: "", separator: true } as const;
 
 export function canvasContextMenuItems(input: {
   nodeId: string | null;
-  /** 连线右键命中（影策三态之一）；与 nodeId 互斥——事件目标只可能是其一。 */
+  /** 连线右键命中（空白/节点/连线三态之一）；与 nodeId 互斥——事件目标只可能是其一。 */
   edgeId?: string | null;
   /** 边 mid 控件已随对齐撤掉：重连能力收进右键菜单，非只读时可见。 */
   edgeReconnectable?: boolean;

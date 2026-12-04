@@ -1,6 +1,6 @@
 "use client";
 
-// 共享 @ 引用命令面板（对齐影策 canvas-resource-mention 已核实行为）：
+// 共享 @ 引用命令面板（画布资源引用交互）：
 // - ui/Popover 负责锚定/碰撞/Esc/焦点归还；ui/Command(cmdk) 负责搜索框、
 //   role=option/aria-selected 语义与面板内键盘导航；分组用 CommandGroup+计数。
 // - 无查询词按 source 分组显示计数；有查询词转为跨来源平铺（匹配 label/kind/
@@ -30,7 +30,7 @@ export type ComposerCommandItem = {
   /** 分组键：node/skill/asset/param/output/…；未知键排在已知组后、以原值为组名。 */
   source: string;
   description?: string | null;
-  /** 版本与文件数徽章（影策参考行尾元信息），缺省不渲染。 */
+  /** 版本与文件数徽章（行尾元信息），缺省不渲染。 */
   version?: string | number | null;
   fileCount?: number | null;
   /** 追加的元信息片段（分类等），与 version/fileCount 以 · 连接。 */
@@ -55,7 +55,7 @@ export type ComposerCommandMenuHandle = {
   onKeyDown: (event: { key: string }) => boolean;
 };
 
-/** 影策参考 8 色板（技能行按 skillId 哈希取色；其余来源按 source 取色）。 */
+/** 8 色标签调色板（技能行按 skillId 哈希取色；其余来源按 source 取色）。 */
 export const COMMAND_ACCENT_PALETTE = [
   "#8b5cf6",
   "#0ea5e9",
@@ -67,7 +67,7 @@ export const COMMAND_ACCENT_PALETTE = [
   "#06b6d4",
 ] as const;
 
-/** 与影策参考一致的取色：n = n*31 + charCode，取模 8 色板。 */
+/** 稳定哈希取色：n = n*31 + charCode，取模 8 色板。 */
 export function commandSourceColor(seed: string): string {
   let hash = 0;
   for (let i = 0; i < seed.length; i += 1) hash = (hash * 31 + seed.charCodeAt(i)) | 0;

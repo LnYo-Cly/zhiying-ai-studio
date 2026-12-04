@@ -250,7 +250,7 @@ export const nodeKindMeta = {
   text: { label: "文本", icon: FileText },
   audio: { label: "音频", icon: Volume2 },
   "smart-clip": { label: "智能剪辑", icon: Scissors },
-  // 影策对齐新增 kind（shared-foundation 契约 §6.4）。
+  // 扩展节点 kind（shared-foundation 契约 §6.4）。
   drawing: { label: "绘图", icon: PenTool },
   frame: { label: "背板", icon: Frame },
   markdown: { label: "Markdown", icon: BookOpen },

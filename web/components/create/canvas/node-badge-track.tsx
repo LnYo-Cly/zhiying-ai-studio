@@ -3,7 +3,7 @@
 import { getTextContentPlainText, type WorkflowNode } from "@/lib/zhiying/workflow-model";
 
 /**
- * 节点 badge 体系（对照影策 canvas-node 四角布局重实现）。
+ * 节点四角 badge 体系：
  * 左上状态徽已有 NodeStatusBadge；本文件管右上（存储/计数/kind）+ 左下（标签/模型）+ 右下（量度）。
  * 不跟：版本圈/批量主图（无对应概念）、未关联（项目制）、锁定（标题行已有）。
  */

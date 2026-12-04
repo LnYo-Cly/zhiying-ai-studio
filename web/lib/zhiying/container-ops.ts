@@ -15,7 +15,7 @@ import {
 } from "./workflow-types";
 
 /**
- * 容器（frame 背板/文件夹）ops——对齐影策 canvas-frame.ts 的语义：
+ * 容器（frame 背板/文件夹）ops：
  * - 归属是平面引用：子节点 config.containerId → 容器节点 id（kind === "frame"），
  *   与 NodeGroup 正交（组管多选打组，容器管空间收纳）。
  * - 拖入即归属：任何一次节点位置提交后，被移动节点按其**落点中心**命中最上层容器。

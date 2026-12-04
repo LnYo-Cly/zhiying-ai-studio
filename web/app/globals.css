@@ -146,7 +146,7 @@
   /* 画布网格标记（dot/line）：保持中性低对比度，不参与文字对比度层级。 */
   --canvas-grid-dot: color-mix(in srgb, var(--ik-floor) 28%, transparent);
   --canvas-grid-line: color-mix(in srgb, var(--ik-floor) 16%, transparent);
-  /* 画布节点视觉（对齐影策浅色；仅画布节点/连线引用，不影响全局阶梯） */
+  /* 画布节点浅色视觉令牌（仅画布节点/连线引用，不影响全局阶梯） */
   --canvas-node-fill: #ffffff;
   --canvas-node-stroke: #e2e4e8;
   --canvas-node-active-stroke: #111827;
@@ -230,7 +230,7 @@
   /* 画布网格使用中性灰，不借用品牌或状态色。 */
   --canvas-grid-dot: #474747;
   --canvas-grid-line: #303030;
-  /* 画布节点视觉（对齐影策深色；仅画布节点/连线引用，不影响全局阶梯） */
+  /* 画布节点深色视觉令牌（仅画布节点/连线引用，不影响全局阶梯） */
   --canvas-node-fill: #181818;
   --canvas-node-stroke: rgba(255, 255, 255, 0.12);
   --canvas-node-active-stroke: #f1f1f1;
@@ -403,7 +403,7 @@ body:has([data-canvas-viewport]) {
   cursor: pointer;
 }
 
-/* ═══ 连线语法（对齐影策）═══
+/* ═══ 画布连线视觉语法 ═══
    图层（从底到顶）：光晕 halo（强调态可见）→ 16px 透明命中区 → 底衬 base →
    主线 main → 端点圆点 → 流光 flow（强调态）→ 彗星 comet（强调态）。
    常态：中性 2px 主线 + 3.5px 底衬；强调（悬停/选中）：accent 主线 2.8px +
@@ -516,7 +516,7 @@ body:has([data-canvas-viewport]) {
     stroke-dashoffset: -134;
   }
 }
-/* 节点成功徽标：挂载后保持 1.2s 再淡出（对齐影策 2s forwards）。 */
+/* 节点成功徽标：挂载后保持 1.2s 再淡出（总时长 2s forwards）。 */
 @keyframes canvas-status-success-fade {
   0%, 60% {
     opacity: 1;

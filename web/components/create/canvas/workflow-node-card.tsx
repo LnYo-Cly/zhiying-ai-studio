@@ -66,7 +66,7 @@ function WorkflowNodeCardImpl({
   projectId?: string;
   dragDraft?: { nodeId: string | null } | null; multiDragDraft?: { ids?: string[] } | null;
   selected: boolean;
-  /** 五态视觉（对齐影策；由节点层 useNodeVisualState 供给）。 */
+  /** 五态视觉（由节点层 useNodeVisualState 供给）。 */
   visualState: NodeVisualState;
   /** I3 引用拾取三态：仅 mode-reference-pick 激活期由节点层挂载；
    *  0=不可引用 / 1=可引用 / connected=已连——光标见 globals.css 模式段。 */
@@ -149,11 +149,11 @@ function WorkflowNodeCardImpl({
   const generationProgress = typeof rawGenerationProgress === "number" ? Math.max(0, Math.min(100, Math.round(rawGenerationProgress))) : null;
 
   const dragging = dragDraft?.nodeId === node.id || (multiDragDraft?.ids?.includes(node.id) ?? false);
-  // 图即卡：有内容的媒体节点在 idle 且非 error 时剥掉卡面 chrome（对齐影策透明底媒体节点）。
+  // 图即卡：有内容的媒体节点在 idle 且非 error 时剥掉卡面 chrome（透明底媒体节点）。
   const mediaBare = hasMediaContent && visualState === "idle" && !isError;
   const emphasized = visualState === "focus" || visualState === "target" || visualState === "selected";
   const titleActive = emphasized;
-  // 外壳色全部走画布 token（--canvas-node-*），hover 阴影与影策一致（hover 即 hoverShadow）。
+  // 外壳色全部走画布 token（--canvas-node-*），hover 时切换为 hoverShadow。
   const shellStyle: React.CSSProperties = mediaBare
     ? { width: node.box.width, height: node.box.height, background: "transparent", borderColor: "transparent", boxShadow: "none" }
     : {
@@ -178,7 +178,7 @@ function WorkflowNodeCardImpl({
           ? "success"
           : null;
 
-  // 端口 handle 只在悬停/连线起草时显形（对齐影策；选中不再单独点亮）。
+  // 端口 handle 只在悬停/连线起草时显形（选中不再单独点亮）。
   const showPorts = hovered || Boolean(connectionDraft);
 
   return (
@@ -201,7 +201,7 @@ function WorkflowNodeCardImpl({
       }}
       onClick={(event) => { if (!isInteractiveElement(event.target)) onSelect(node.id, event.shiftKey || event.ctrlKey || event.metaKey); }}
     >
-      {/* ── External title（对齐影策 NodeExternalHeader：h-6 行，12px 名称 + 9px 量度）──
+      {/* ── External title（h-6 行，12px 名称 + 9px 量度）──
           外层世界坐标锚在节点顶边，内层 scale(1/zoom) 反向缩放，far 档隐藏。 */}
       <div className="absolute left-0 overflow-visible" style={{ top: -24, width: node.box.width }} data-node-title aria-label={`节点标题 ${node.title}`}>
         <div

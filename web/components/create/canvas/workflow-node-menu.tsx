@@ -8,7 +8,7 @@ import { Popover, PopoverContent } from "@/components/ui/popover";
 import { Command, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 
 /**
- * 添加菜单徽标（影策 canvas-create-menu 对照：badge 为 muted tiny 右置）。
+ * 添加菜单徽标（badge 为 muted tiny 右置）。
  * script 核心 / 转换 本地 / 3D-BOX 3D；文件夹复用 frame kind，入口在「组织」分类单独给出。
  */
 export const NODE_MENU_BADGES: Partial<Record<WorkflowNodeKind, string>> = {

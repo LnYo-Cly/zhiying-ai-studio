@@ -58,7 +58,7 @@ export const TOOLBAR_TOOL_META: Record<ToolbarToolId, { label: string; Icon: Luc
 /**
  * 13 工具渲染表：从 canvas-toolbar.tsx 原样搬运，逻辑零改。
  * 方形图标钮包 DockMagnifyItem（按钮 size-8→size-full 吃放大外框）；
- * zoom 胶囊/缩放文字钮/条件段不放大（影策 switch 项同样不放大）。
+ * zoom 胶囊/缩放文字钮/条件段不参与放大。
  */
 const TOOL_RENDER: Record<ToolbarToolId, (p: CanvasToolbarProps) => ReactNode> = {
   add: (p) => (

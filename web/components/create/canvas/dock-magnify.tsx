@@ -4,9 +4,8 @@ import { motion, useMotionValue, useReducedMotion, useSpring, useTransform, type
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
 /**
- * Dock 果冻放大（对照影策 FloatingDock 重实现，只搬度量与结构）。
- * 影策 default 度量 base 28→34（+21%）、icon 14→16、range 100、spring {mass 0.12, stiffness 220, damping 18}；
- * Zhiying 按钮 32px，按同比例换算 base 32→38、range 100、spring 原样取用。
+ * Dock 果冻放大：按钮 base 32→38、感应半径 range 100、
+ * spring {mass 0.12, stiffness 220, damping 18}。
  * 图标保持 16px 不跟放（2px 差异可忽略，省去 13 个按钮的图标拆包）。
  */
 export const DOCK_MAGNIFY = { base: 32, magnified: 38, distance: 100 } as const;
@@ -27,7 +26,7 @@ function coarsePointerQuery(): MediaQueryList | undefined {
   return window.matchMedia("(pointer: coarse)");
 }
 
-/** Dock 条容器：跟踪鼠标 X，触屏/窄屏/reduced-motion 时禁用放大（与影策同条件）。 */
+/** Dock 条容器：跟踪鼠标 X，触屏/窄屏/reduced-motion 时禁用放大。 */
 export function DockMagnifyBar({ children, className, ariaLabel }: { children: ReactNode; className?: string; ariaLabel?: string }) {
   const mouseX = useMotionValue(Number.POSITIVE_INFINITY);
   const reducedMotion = useReducedMotion();

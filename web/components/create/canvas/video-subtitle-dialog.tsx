@@ -10,13 +10,13 @@ import type { Transcript, TranscriptSegment } from "@/lib/zhiying/transcription"
 import type { TranscriptionIO } from "../hooks/use-transcription";
 import { TranscriptPanel } from "../transcript-panel";
 
-/** 当前播放秒命中的字幕段（影策 activeEntry 同款语义）。 */
+/** 当前播放秒命中的字幕段（左闭右开区间匹配）。 */
 export function activeSubtitleSegment(segments: TranscriptSegment[], seconds: number): TranscriptSegment | undefined {
   return segments.find((segment) => seconds >= segment.start && seconds < segment.end);
 }
 
 /**
- * 视频字幕 dialog（影策 canvas-subtitle-dialog 对照之知影版）：
+ * 视频字幕 dialog：
  * 预览 + 字幕叠层 + 转写面板（开始转写/点段seek）+ SRT 导出。
  * AI 关键词高亮与样式编辑不跟（需后端任务链）；转写走既有 transcription-v1。
  */

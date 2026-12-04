@@ -203,4 +203,4 @@
 - 角色库 + asset noop → **CMP-01**
 
 **路径索引（实现入口）**
-`G:\My_Project\python\gitlab\产品\zhiying\web\components\create\canvas\` · `...\web\components\canvas\` · `...\web\components\create\hooks\` · `...\backend\zhiying-backend-case\...\composer\`
+`web/components/create/canvas/` · `web/components/canvas/` · `web/components/create/hooks/` · `backend/zhiying-backend-case/.../composer/`

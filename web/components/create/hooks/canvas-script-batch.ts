@@ -2,7 +2,7 @@ import type { WorkflowDocument, WorkflowNodeId } from "@/lib/zhiying/workflow-mo
 import type { ShotQueueControls } from "./use-shot-queue";
 
 /**
- * 卡上批量生成（对齐影策 StoryboardMiniPipeline）：
+ * 卡上批量生成（分镜流水线）：
  * 卡头按钮只派事件，工作区层按当前 workflow 算出目标镜头，一次性喂给
  * 批量队列（与抽屉批量同引擎、同并发、同轮询）。
  * image = 无首帧镜头出分镜图；video = 有首帧镜头转视频（与抽屉批量同口径）。

@@ -17,7 +17,7 @@ import {
 import { getImageContentAssets, type WorkflowDocument, type WorkflowNode, type WorkflowNodeId } from "./workflow-model";
 
 /**
- * media-conversion 节点的本地转换核心（影策对齐批次）：浏览器内完成，零服务器。
+ * media-conversion 节点的本地转换核心：浏览器内完成，零服务器。
  * - 视频/音频容器输入 → mediabunny Conversion（真实进度 + 可取消）。
  * - 图片输入 → 浏览器画布重编码（mediabunny 只处理媒体容器，不做单图）。
  * 输入来源契约：连线输入由整合任务把上游解析结果写进 node.content.data.input；

@@ -24,7 +24,7 @@ import {
 } from "@/lib/zhiying/media-conversion";
 
 /**
- * media-conversion 叶子节点（影策对齐批次）：单图/单视频本地转换。
+ * media-conversion 叶子节点：单图/单视频本地转换。
  * 状态机：empty → ready → running → success/error；取消经 AbortController →
  * mediabunny ConversionCanceledError → 回 ready。
  * 输入解析：连线输入由宿主写入 content.data.input（{kind,url,name}）；

@@ -159,7 +159,7 @@ test("非 pile 折叠组仍渲普通折叠卡（不出现堆叠卡）", () => {
   expect(host.querySelector("[data-node-group=grp_2]")).not.toBeNull();
 });
 
-// ── 多选对齐条（影策同款）：已选 pill + 8 对齐图标直达 + 排布下拉。 ──
+// ── 多选对齐条：已选 pill + 8 对齐图标直达 + 排布下拉。 ──
 test("多选栏渲已选数 pill 与 8 个对齐图标；等距在 2 节点时禁用", () => {
   const nodes = makeNodes();
   const host = render(<MultiSelectLayer nodes={nodes} {...CALLBACKS} />);

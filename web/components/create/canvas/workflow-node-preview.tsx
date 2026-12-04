@@ -300,7 +300,7 @@ export function renderMiniPreview(
     );
   }
 
-  // 扩展点分发：白名单内但无内建分支的 kind（影策对齐新增 14 种）查叶子注册表，
+  // 扩展点分发：白名单内但无内建分支的扩展 kind 查叶子注册表，
   // 未登记落 UnimplementedNodePreview；退役 kind 不进此路径，维持原有通用兜底。
   const Leaf = isWorkflowNodeKind(node.kind) && !BUILTIN_PREVIEW_KINDS.has(node.kind)
     ? workflowNodeLeafRenderers[node.kind] ?? UnimplementedNodePreview : null;

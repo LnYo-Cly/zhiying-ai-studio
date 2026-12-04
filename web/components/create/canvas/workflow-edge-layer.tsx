@@ -6,7 +6,7 @@ import { buildCurve, getPortPoint } from "./canvas-utils";
 import { getPersistedEdgeInvalidReason } from "@/lib/zhiying/workflow-model";
 import type { WorkflowEdge, WorkflowEdgeId, WorkflowNode, WorkflowNodeId } from "@/lib/zhiying/workflow-model";
 
-/** 渐变 id 清洗（与影策同规则）：edge id 只保留URL 与选择器安全字符。 */
+/** 渐变 id 清洗：edge id 只保留 URL 与选择器安全字符。 */
 function gradientIdFor(edgeId: WorkflowEdgeId): string {
   return `canvas-flow-${edgeId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
 }

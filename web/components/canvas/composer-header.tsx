@@ -5,7 +5,7 @@ import { ComposerIconButton } from "./composer-shell";
 
 type ComposerModality = "text" | "image" | "video" | "audio";
 
-/** Composer 头部行（对齐影策面板 header）：类型 + 生成文案 + 引用计数 + 展开/关闭。 */
+/** Composer 头部行：类型 + 生成文案 + 引用计数 + 展开/关闭。 */
 export function ComposerHeader({ modality, referenceCount, onExpand, onClose }: {
   modality: ComposerModality;
   referenceCount: number;
