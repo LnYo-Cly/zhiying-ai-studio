@@ -61,7 +61,7 @@ test("有封面时显示 lazy 缩略图，无封面时保持现有无图样式",
   expect(image?.getAttribute("src")).toContain("/api/backend/api/v1/projects/prj_cover/assets/ast_1/files/asf_1/content");
   expect(image?.getAttribute("alt")).toBe("我的项目");
   expect(cards[1].querySelector("img")).toBeNull();
-  expect(cards[1].textContent).toContain("打开项目");
+  expect(cards[1].textContent).toContain("继续创作");
 });
 
 test("封面加载失败回退到无图样式", () => {
@@ -74,7 +74,7 @@ test("封面加载失败回退到无图样式", () => {
   act(() => { card.querySelector("img")!.dispatchEvent(new Event("error", { bubbles: false })); });
 
   expect(card.querySelector("img")).toBeNull();
-  expect(card.textContent).toContain("打开项目");
+  expect(card.textContent).toContain("继续创作");
 });
 
 test("项目不超过首屏数量时不出现「查看更多」", () => {
@@ -152,4 +152,66 @@ test("点击卡片仍走 onOpenProject，封面 img 不吞掉点击", () => {
   const card = container.querySelector<HTMLElement>("li > button")!;
   act(() => card.dispatchEvent(new MouseEvent("click", { bubbles: true })));
   expect(onOpenProject).toHaveBeenCalledWith(value);
+});
+
+function setNativeInputValue(input: HTMLInputElement, value: string) {
+  const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set;
+  setter?.call(input, value);
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+test("项目数 >= 2 时显示本地搜索与排序切换，支持按名称过滤与排序", () => {
+  const host = render([
+    project({ id: "prj_old", name: "Alpha 预告片", updatedAt: "2026-12-01T08:00:00.000Z" }),
+    project({ id: "prj_new", name: "Zeta 雨夜分镜", updatedAt: "2026-12-04T07:00:00.000Z" }),
+  ]);
+
+  // 默认按最近更新降序排列
+  const initialTitles = Array.from(host.querySelectorAll("li > button")).map((card) => card.textContent ?? "");
+  expect(initialTitles[0]).toContain("Zeta 雨夜分镜");
+  expect(initialTitles[1]).toContain("Alpha 预告片");
+
+  // 切换到「名称」排序
+  const nameSort = Array.from(host.querySelectorAll<HTMLButtonElement>('[aria-label="项目排序"] button')).find((btn) => btn.textContent?.includes("名称"));
+  expect(nameSort).toBeTruthy();
+  act(() => nameSort!.click());
+  const byNameTitles = Array.from(host.querySelectorAll("li > button")).map((card) => card.textContent ?? "");
+  expect(byNameTitles[0]).toContain("Alpha 预告片");
+  expect(byNameTitles[1]).toContain("Zeta 雨夜分镜");
+
+  // 本地搜索过滤
+  const search = host.querySelector<HTMLInputElement>('input[aria-label="搜索最近项目"]')!;
+  expect(search).not.toBeNull();
+  act(() => setNativeInputValue(search, "雨夜"));
+  expect(host.querySelectorAll("li > button")).toHaveLength(1);
+  expect(host.textContent).toContain("Zeta 雨夜分镜");
+
+  // 无匹配时显示清空筛选
+  act(() => setNativeInputValue(search, "不存在的关键词"));
+  expect(host.querySelectorAll("li > button")).toHaveLength(0);
+  expect(host.textContent).toContain("没有匹配");
+
+  const clear = Array.from(host.querySelectorAll("button")).find((btn) => btn.textContent?.includes("清空搜索条件"));
+  act(() => clear!.click());
+  expect(host.querySelectorAll("li > button")).toHaveLength(2);
+});
+
+test("仅有 1 个项目时隐藏搜索与排序工具栏；空态展示「新建画布」CTA", () => {
+  const host = render([project({ id: "prj_only", name: "唯一画布" })]);
+  expect(host.querySelector('input[aria-label="搜索最近项目"]')).toBeNull();
+  expect(host.querySelector('[aria-label="项目排序"]')).toBeNull();
+
+  act(() => root?.unmount());
+  const onCreateCanvas = vi.fn();
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+  act(() => root?.render(
+    <WorkspaceProjectShelf authenticated state="empty" projects={[]} onOpenProject={vi.fn()} onCreateCanvas={onCreateCanvas} />,
+  ));
+
+  const createBtn = Array.from(container.querySelectorAll("button")).find((btn) => btn.textContent?.includes("新建画布"));
+  expect(createBtn).toBeTruthy();
+  act(() => createBtn!.click());
+  expect(onCreateCanvas).toHaveBeenCalledTimes(1);
 });
