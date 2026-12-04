@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { History as HistoryIcon, MessageSquare } from "lucide-react";
 import {
   Bot,
@@ -12,6 +12,7 @@ import {
   Settings,
   Share2,
   Trash2,
+  Upload,
   UserRound,
 } from "lucide-react";
 import { useOptionalAuthUser } from "@/components/auth/require-auth";
@@ -39,6 +40,7 @@ export function CanvasHeader({
   onToggleAgent,
   presenceAvatars,
   onExportWorkflow,
+  onImportWorkflow,
   onClearCanvas,
   onOpenHistory,
   commentMode,
@@ -57,6 +59,7 @@ export function CanvasHeader({
   /** 协作 P2：presence 头像（follow 入口）。 */
   presenceAvatars?: ReactNode;
   onExportWorkflow: () => void;
+  onImportWorkflow?: (file: File) => void;
   onClearCanvas: () => void;
   /** P2 版本历史入口。 */
   onOpenHistory: () => void;
@@ -67,6 +70,7 @@ export function CanvasHeader({
   const user = useOptionalAuthUser();
   const [balance, setBalance] = useState<number | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const importInputRef = useRef<HTMLInputElement | null>(null);
 
   useCanvasDocumentTitle(projectTitle);
 
@@ -110,9 +114,26 @@ export function CanvasHeader({
               <DropdownMenuItem onClick={onOpenHistory}><HistoryIcon className="size-4" />历史与动态</DropdownMenuItem>
               <DropdownMenuItem onClick={() => void copyShareLink()}><Share2 />分享画布</DropdownMenuItem>
               <DropdownMenuItem onClick={onExportWorkflow}><Download />导出工作流</DropdownMenuItem>
+              {onImportWorkflow ? (
+                <DropdownMenuItem onClick={() => importInputRef.current?.click()}><Upload />导入工作流</DropdownMenuItem>
+              ) : null}
               <DropdownMenuItem variant="destructive" onClick={onClearCanvas}><Trash2 />清空画布</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
+          {onImportWorkflow ? (
+            <input
+              ref={importInputRef}
+              type="file"
+              accept=".json,.zhiying.json,application/json"
+              className="hidden"
+              aria-label="导入工作流文件"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = "";
+                if (file) onImportWorkflow(file);
+              }}
+            />
+          ) : null}
         </div>
         <div className="hidden items-center gap-1 sm:flex" aria-label="工作区视图">
           <Tabs

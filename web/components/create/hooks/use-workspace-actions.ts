@@ -3,11 +3,11 @@ import {
   addWorkflowNode,
   normalizeDirectorRoute,
   pruneGroupMemberships,
-  serializeWorkflow,
   type WorkflowDocument,
   type WorkflowNodeId,
   type WorkflowNodeKind,
   type WorkflowPoint, connectWorkflowNodes } from "@/lib/zhiying/workflow-model";
+import { parsePortableWorkflow, portableWorkflowFilename, serializePortableWorkflow } from "@/lib/zhiying/workflow-portable-io";
 import type { Route } from "@/lib/zhiying/route-editor";
 import type { AssetLibrary } from "@/lib/zhiying/asset-model";
 import type { WorldbookDocument, WorldbookEntry } from "@/lib/zhiying/worldbook-model";
@@ -41,6 +41,7 @@ type Args = {
   getCanvasCenterPoint: () => WorkflowPoint;
   toCanvasPoint: (clientX: number, clientY: number) => WorkflowPoint;
   locateNode: (nodeId: WorkflowNodeId) => void;
+  fitCanvas?: (doc?: WorkflowDocument) => void;
 };
 
 export function useWorkspaceActions({
@@ -49,7 +50,7 @@ export function useWorkspaceActions({
   setConnectionPreview, setWorldbookSelectedId, setWorkspaceView, setAgentOpen,
   setMobileLeftOpen, setMobileAgentOpen, setAgentFocusToken, setFollowNodeId, setAgentPresetMentionIds,
   setBanner, dispatchCollabOp, pushCanvasSnapshot,
-  getCanvasCenterPoint, toCanvasPoint, locateNode,
+  getCanvasCenterPoint, toCanvasPoint, locateNode, fitCanvas,
 }: Args) {
   function selectWorldbookEntry(id: string) {
     setWorldbookSelectedId(id);
@@ -120,13 +121,44 @@ export function useWorkspaceActions({
   }
 
   function exportWorkflow() {
-    const url = URL.createObjectURL(new Blob([serializeWorkflow(workflow)], { type: "application/json" }));
+    const payload = serializePortableWorkflow(workflow, worldbook);
+    const url = URL.createObjectURL(new Blob([payload], { type: "application/json" }));
     const anchor = document.createElement("a");
     anchor.href = url;
-    anchor.download = `${workflow.title.replace(/[\\/:*?"<>|]/gu, "-") || "zhiying-workflow"}.json`;
+    anchor.download = portableWorkflowFilename(workflow.title);
     anchor.click();
     URL.revokeObjectURL(url);
-    setBanner("工作流 JSON 已导出。");
+    setBanner("工作流便携包（.zhiying.json）已导出。");
+  }
+
+  async function importWorkflow(file: File) {
+    let raw = "";
+    try {
+      raw = await file.text();
+    } catch {
+      setBanner("读取工作流文件失败，请重试。");
+      return;
+    }
+    const result = parsePortableWorkflow(raw, workflow.projectId);
+    if (!result.ok) {
+      setBanner(result.error);
+      return;
+    }
+    if (visibleNodes.length && !window.confirm(`导入「${result.workflow.title}」将替换当前画布内容（可通过 Ctrl+Z 撤销），确定继续？`)) {
+      return;
+    }
+    pushCanvasSnapshot();
+    setWorkflow(result.workflow);
+    if (result.worldbook) setWorldbook(result.worldbook);
+    setSelectedNodeId(null);
+    setSelectedEdgeId(null);
+    setConnectionDraft(null);
+    setConnectionPreview(null);
+    setWorldbookSelectedId(null);
+    setWorkspaceView("workflow");
+    fitCanvas?.(result.workflow);
+    const wbSuffix = result.worldbook ? "（含世界书）" : "";
+    setBanner(`已导入工作流「${result.workflow.title}」${wbSuffix}，共 ${result.workflow.nodes.length} 个节点。`);
   }
 
   function createNodeFromAsset(assetId: string, point?: WorkflowPoint, opts?: { kindOverride?: WorkflowNodeKind; sourceNodeId?: WorkflowNodeId }) {
@@ -186,5 +218,5 @@ export function useWorkspaceActions({
     setBanner(`已把 ${members.length} 个节点添加到 Chat。`);
   }
 
-  return { selectWorldbookEntry, createWorldbookEntry, updateWorldbookEntry, deleteWorldbookEntry, handleDirectorRouteChange, updateProjectTitle, clearCanvas, exportWorkflow, createNodeFromAsset, handleCanvasDrop, focusAgentOnNode, sendSelectionToChat };
+  return { selectWorldbookEntry, createWorldbookEntry, updateWorldbookEntry, deleteWorldbookEntry, handleDirectorRouteChange, updateProjectTitle, clearCanvas, exportWorkflow, importWorkflow, createNodeFromAsset, handleCanvasDrop, focusAgentOnNode, sendSelectionToChat };
 }
