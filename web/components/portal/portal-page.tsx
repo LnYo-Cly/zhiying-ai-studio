@@ -131,6 +131,14 @@ export function PortalPage({ initialUser }: { initialUser?: AuthUser | null }) {
 
   // useCallback 稳定引用：WorkCard 按 id 记忆化依赖于此，追加/刷新时旧卡不重渲染。
   const handleProcess = useCallback((work: ShowcaseWorkCard) => { if (work.projectId && gate(() => router.push(`/canvas?projectId=${encodeURIComponent(work.projectId as string)}&readonly=1`))) return; if (work.projectId) router.push(`/canvas?projectId=${encodeURIComponent(work.projectId)}&readonly=1`); }, [gate, router]);
+  const handleRemix = useCallback((work: ShowcaseWorkCard) => {
+    const params = new URLSearchParams({ new: "1" });
+    const seedPrompt = work.title.trim();
+    if (seedPrompt) params.set("prompt", seedPrompt);
+    const href = `/canvas?${params.toString()}`;
+    if (gate(() => router.push(href))) return;
+    router.push(href);
+  }, [gate, router]);
   const handleProject = (project: { id: string }) => { const href = `/canvas?projectId=${encodeURIComponent(project.id)}`; if (gate(() => router.push(href))) return; router.push(href); };
   const handlePublish = async (request: PublishWorkRequest) => {
     setPublishing(true); setPublishError(null); setPublishResult(null);
@@ -160,14 +168,14 @@ export function PortalPage({ initialUser }: { initialUser?: AuthUser | null }) {
         <PortalMobileHeader authReady={authReady} user={user} onOpenLogin={openLogin} onOpenProjects={openProjects} onOpenPublish={openPublish} onLogout={handleLogout} />
         <PortalTopbar authReady={authReady} user={user} onOpenLogin={openLogin} onOpenProjects={openProjects} onOpenPublish={openPublish} onLogout={handleLogout} />
         <PortalAnnouncement announcement={summary?.announcement} onAction={handleAction} />
-        <div id="portal" className="mx-auto flex w-full max-w-[1480px] flex-col gap-[60px] px-5 pb-20 pt-6 sm:px-8 lg:px-10 lg:pt-8">
+        <div id="portal" className="mx-auto flex w-full max-w-[1480px] flex-col gap-12 px-5 pb-20 pt-6 sm:px-8 lg:px-10 lg:pt-8">
         <PortalEntrySection state={summaryStateForUi} banners={summary?.banners ?? []} onAction={handleAction} onCreateCanvas={openCreate} />
 
         <PortalAgentSection enabled={composer.enabled && !launching} placeholder={composer.placeholder} maxLength={composer.maxLength} prompt={prompt} model={model} skills={skills} selectedSkills={selectedSkills} onPromptChange={setPrompt} onModelChange={(value) => setModel(value as typeof model)} onSubmit={() => void handleGenerate()} onSkillClick={handleSkillClick} onSkillRemove={(skill) => setSelectedSkillIds((current) => current.filter((id) => id !== skill.id))} onViewSkills={openSkills} />
-        {launchError ? <p className="-mt-8 text-center text-xs text-accent-danger" role="alert">{launchError}</p> : null}
-        {summaryStateForUi === "error" ? <p className="-mt-8 text-center text-xs text-accent-danger" role="alert">{errorMessage(summaryError)}</p> : null}
-        <ShowcaseWorkFeed state={worksState} works={works} categories={summary?.categories ?? []} filter={filter} onSearch={(categoryId, query) => void refreshWorks(categoryId, query)} onLoadMore={() => void appendWorks()} onRetry={worksRetry} onProcess={handleProcess} />
-        <WorkspaceProjectShelf authenticated={authenticated} state={summaryStateForUi} projects={summary?.recentProjects ?? []} onOpenProject={handleProject} onCreateCanvas={openCreate} />
+        {launchError ? <p className="-mt-6 text-center text-xs text-accent-danger" role="alert">{launchError}</p> : null}
+        {summaryStateForUi === "error" ? <p className="-mt-6 text-center text-xs text-accent-danger" role="alert">{errorMessage(summaryError)}</p> : null}
+        {authenticated ? <WorkspaceProjectShelf authenticated={authenticated} state={summaryStateForUi} projects={summary?.recentProjects ?? []} onOpenProject={handleProject} onCreateCanvas={openCreate} /> : null}
+        <ShowcaseWorkFeed state={worksState} works={works} categories={summary?.categories ?? []} filter={filter} onSearch={(categoryId, query) => void refreshWorks(categoryId, query)} onLoadMore={() => void appendWorks()} onRetry={worksRetry} onProcess={handleProcess} onRemix={handleRemix} />
       </div>
       <footer id="footer" className="border-t border-line-soft px-5 py-8 text-xs text-ink-muted sm:px-8 lg:px-10"><div className="mx-auto flex max-w-[1480px] flex-wrap items-center justify-between gap-3"><span>知影 · AI 影视创作工作台</span><nav className="flex gap-4" aria-label="页脚导航"><a href="#portal" className="-my-2 inline-flex items-center py-2 hover:text-ink">回到顶部</a><a href="/legal/privacy" className="-my-2 inline-flex items-center py-2 hover:text-ink">隐私政策</a><a href="/legal/terms" className="-my-2 inline-flex items-center py-2 hover:text-ink">用户协议</a></nav></div></footer>
       </SidebarInset>
