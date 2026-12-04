@@ -29,7 +29,9 @@ function renderBrand() {
 test("品牌字标使用主题墨色，浅色主题下不写死白字", () => {
   const container = renderBrand();
   const link = container.querySelector<HTMLAnchorElement>('a[aria-label="知影首页"]');
+  const strokeGroup = container.querySelector<SVGGElement>("svg g");
 
   expect(link?.className).toContain("text-ink");
   expect(link?.className).not.toContain("text-white");
+  expect(strokeGroup?.getAttribute("stroke")).toBe("currentColor");
 });

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { ArrowUpRight, Clapperboard, ImageOff } from "lucide-react";
+import { ArrowUpRight, Clapperboard } from "lucide-react";
 import type { PortalAction } from "./portal-api";
 import type { PortalEntryCardModel } from "./portal-entry-fixtures";
 
@@ -40,9 +40,11 @@ export function PortalEntryCard({ banner, onAction, priority = false }: { banner
     >
       <span className="relative aspect-video min-h-0 w-full overflow-hidden rounded-2xl bg-surface-deep">
         {posterUrl ? <img src={posterUrl} alt="" loading={priority ? "eager" : "lazy"} decoding="async" fetchPriority={priority ? "high" : "auto"} onError={() => setPosterSourceIndex((index) => index + 1)} className="size-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.025] group-focus-visible:scale-[1.025]" /> : (
-          <span className="flex size-full flex-col items-center justify-center gap-1.5 bg-gradient-to-br from-surface-card to-surface-deep text-ink-muted" aria-label={`${banner.title}，封面暂不可用`}>
-            <ImageOff className="size-5" aria-hidden="true" />
-            <span className="text-[10px] text-ink-floor">封面暂不可用</span>
+          <span className="relative flex size-full flex-col items-center justify-center gap-2 overflow-hidden bg-[radial-gradient(circle_at_24%_20%,color-mix(in_srgb,var(--brand)_22%,transparent),transparent_62%),linear-gradient(145deg,var(--sf-card),var(--sf-deep))] px-3 text-center" aria-label={`${banner.title}，封面暂不可用`}>
+            <span className="grid size-9 place-items-center rounded-xl border border-line-soft bg-surface-panel/80 text-ink-soft shadow-xs">
+              <Clapperboard className="size-4" aria-hidden="true" />
+            </span>
+            <span className="max-w-full truncate text-[11px] font-medium text-ink-muted">{banner.title}</span>
           </span>
         )}
         {videoUrl ? (

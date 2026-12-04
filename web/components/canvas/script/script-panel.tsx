@@ -245,7 +245,8 @@ export function ScriptPanel({ node, projectId, shotQueue, worldbookStyle, onCont
 
   return (
     <ScriptPanelExtrasContext.Provider value={panelExtras}>
-    <div className={`flex flex-col ${fullscreen ? "fixed inset-4 z-[95] rounded-2xl border border-line-strong bg-surface-panel shadow-pop" : "size-full"}`} data-script-panel>
+    {fullscreen ? <div className="fixed inset-0 z-[94] bg-surface-app/95 backdrop-blur-xs" aria-hidden="true" /> : null}
+    <div className={`flex flex-col ${fullscreen ? "fixed inset-4 z-[95] overflow-hidden rounded-2xl border border-line-strong bg-surface-panel shadow-pop" : "size-full"}`} data-script-panel>
       {/* 全片进度状态条：计数 + 唯一主动引导（资产缺图） */}
       <ScriptProgressBar
         stats={{ total: progress.total, images: progress.withFirstFrame, videos: filmRows.filter((r) => r.videoUrl).length, voices: voicedShots, dialogue: dialogueShots, staleScenes: progress.staleScenes, missingAssets: guideRefs.missingAssets }}

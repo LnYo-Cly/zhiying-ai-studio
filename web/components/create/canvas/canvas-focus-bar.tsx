@@ -8,7 +8,7 @@ import { X } from "lucide-react";
  */
 export function CanvasFocusBar({ title, count = 1, onExit }: { title: string; /** 专注节点数；>1 时以「已专注 N 个节点」替代单节点标题。 */ count?: number; onExit: () => void }) {
   return (
-    <div className="pointer-events-none absolute inset-x-0 top-3 z-40 flex justify-center" data-canvas-focus-bar>
+    <div className="pointer-events-none absolute inset-x-0 top-16 z-[75] flex justify-center" data-canvas-focus-bar>
       <div className="pointer-events-auto flex max-w-[calc(100%-2rem)] items-center gap-2 rounded-full border border-canvas-emphasis/40 bg-surface-popover/95 px-3 py-1.5 text-[12px] text-ink shadow-lg backdrop-blur-xl">
         <span className="text-ink-muted">专注</span>
         <span className="max-w-[240px] truncate font-semibold" data-focus-target>{count > 1 ? `已专注 ${count} 个节点` : title}</span>

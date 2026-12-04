@@ -282,7 +282,7 @@ export function NodeLocalComposer({
 
   // 高度：含头部行（28px）——文本 178px；媒体 220px；出现引用/锚点/草稿升级条时改用 min-h 自然增高。
   const hasExtras = Boolean(composerReferences.length || visualAnchors.length || promoteTarget);
-  const heightClass = isText ? (hasExtras ? "min-h-[230px]" : "h-[178px]") : (hasExtras ? "min-h-[272px]" : "h-[220px]");
+  const heightClass = isText ? (hasExtras ? "min-h-[230px]" : "min-h-[178px]") : (hasExtras ? "min-h-[272px]" : "min-h-[220px]");
   return <>
     <ComposerSurface className={heightClass} data-node-local-composer data-generator-card data-node-id={node.id} style={{ width: screenWidth, minWidth: screenWidth, maxWidth: screenWidth, ...style }} onClick={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()}>
       <ComposerHeader modality={modality} referenceCount={composerReferences.length} onExpand={() => setExpanded(true)} onClose={onClose} />
