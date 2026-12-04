@@ -228,8 +228,9 @@ test("浅色主题面上不再出现硬编码白字/白边", async () => {
   expect(categoryButtons[1].className).toContain("text-ink-muted");
 
   const card = container?.querySelector<HTMLElement>('#works [role="listitem"]');
+  const frame = card?.querySelector<HTMLElement>("div");
   expect(card?.className).not.toContain("border-white");
-  expect(card?.className).toContain("border-line-soft");
+  expect(frame?.className).toContain("ring-line-soft");
   expect(card?.textContent).toContain("夜色短片");
 });
 

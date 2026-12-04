@@ -98,7 +98,7 @@ export function ShotCard({
   const ratioCss = (aspectRatio ?? "16:9").replace(":", " / ");
 
   return (
-    <article className={`rounded-xl border bg-surface-node/60 p-2.5 transition-colors ${busy ? "border-accent-info/40" : "border-line-soft hover:border-line"}`} data-shot-card={shot.id}>
+    <article className={`border-b border-line-soft/75 px-1.5 py-3 transition-colors last:border-b-0 ${busy ? "bg-accent-info/[0.04]" : "hover:bg-ink/[0.02]"}`} data-shot-card={shot.id}>
       {/* 行 1：镜号 + 景别/运镜 chips + 队列态 + 时长 */}
       <div className="mb-1.5 flex items-center gap-1.5">
         <span className="flex shrink-0 items-center gap-1" aria-label={`镜头 ${shot.number}`}>
