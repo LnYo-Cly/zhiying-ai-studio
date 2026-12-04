@@ -61,6 +61,8 @@ function CanvasStageImpl({
   onBatchDownloadSelection,
   onRunSelection,
   runnableSelectionCount = 0,
+  onPromoteDraftSelection,
+  promotableDraftSelectionCount = 0,
   multiSelectBusy = false,
   onBackgroundClick,
   onDoubleClick,
@@ -225,6 +227,7 @@ function CanvasStageImpl({
           legalOutputIds={legalOutputIds}
           multiSelectNodes={multiSelectNodes}
           runnableSelectionCount={runnableSelectionCount}
+          promotableDraftSelectionCount={promotableDraftSelectionCount}
           multiSelectBusy={multiSelectBusy}
           assetLibrary={assetLibrary}
           onReferencePickModeChange={handleReferencePickModeChange}
@@ -266,6 +269,7 @@ function CanvasStageImpl({
           onSaveSelectionToAssets={onSaveSelectionToAssets}
           onBatchDownloadSelection={onBatchDownloadSelection}
           onRunSelection={onRunSelection}
+          onPromoteDraftSelection={onPromoteDraftSelection}
           onCloseMenu={onCloseMenu}
           onPickMenu={onPickMenu}
           onPickMenuResource={onPickMenuResource}

@@ -3,7 +3,7 @@ import { addWorkflowNode, createEmptyWorkflow, type WorkflowDocument, type Workf
 import { listComposerModels, quoteComposer, submitComposer } from "@/lib/zhiying/studio-agent/composer-client";
 import type { ComposerDraft, ComposerQuote, ComposerSubmission } from "@/lib/zhiying/studio-agent/types";
 import { mergeComposerSettingsIntoContent } from "@/components/canvas/node-local-composer-types";
-import { runSelectionGeneration } from "./run-selection-generation";
+import { countPromotableDraftNodes, promoteSelectedDraftVideos, runSelectionGeneration } from "./run-selection-generation";
 
 vi.mock("@/lib/zhiying/studio-agent/composer-client", () => ({
   listComposerModels: vi.fn(),
@@ -141,4 +141,61 @@ test("面板参数写回 content 后，打组运行按所选画幅请求（不�
 
   const draft = vi.mocked(quoteComposer).mock.calls[0]?.[0] as ComposerDraft;
   expect(draft.parameters.image).toMatchObject({ ratio: "4:3", resolution: "1k", count: 1 });
+});
+
+test("countPromotableDraftNodes 与 promoteSelectedDraftVideos 批量无损升级草稿视频为正片", async () => {
+  vi.mocked(listComposerModels).mockReset().mockResolvedValue([
+    { id: "seedance-pro", displayName: "Seedance Pro", providerId: "seedance", protocol: "provider_native", modality: "video", supportsVision: true, supportsTools: false, enabled: true },
+  ]);
+  vi.mocked(quoteComposer).mockReset().mockResolvedValue({
+    quoteId: "quote_promote",
+    estimatedCredits: 16,
+    modality: "video",
+  } as ComposerQuote);
+  vi.mocked(submitComposer).mockReset().mockResolvedValue({
+    submissionId: "sub_promote",
+    status: "queued",
+    modality: "video",
+    reservedCredits: 16,
+  } as ComposerSubmission);
+
+  const first = addWorkflowNode(createEmptyWorkflow(), "video", { x: 0, y: 0 });
+  const second = addWorkflowNode(first.workflow, "video", { x: 300, y: 0 });
+  const draftId = first.nodeId as WorkflowNodeId;
+  const normalId = second.nodeId as WorkflowNodeId;
+  const workflow: WorkflowDocument = {
+    ...second.workflow,
+    nodes: second.workflow.nodes.map((node) => node.id === draftId
+      ? {
+          ...node,
+          status: "success" as const,
+          content: {
+            kind: "video" as const,
+            prompt: "雨夜霓虹推镜",
+            videoUrl: "https://cdn.example.com/draft.mp4",
+            draft: true,
+            finalModelId: "seedance-pro",
+            finalQuality: "1080p" as const,
+            settings: { ratio: "16:9", quality: "480p" as const, durationSeconds: 5, generateAudio: true, count: 1 },
+          },
+        }
+      : {
+          ...node,
+          status: "success" as const,
+          content: { kind: "video" as const, prompt: "正片无需升级", videoUrl: "https://cdn.example.com/final.mp4" },
+        }),
+  };
+
+  expect(countPromotableDraftNodes(workflow, [draftId, normalId])).toBe(1);
+  const apply = vi.fn();
+  const setBanner = vi.fn();
+  await promoteSelectedDraftVideos({ workflow, projectId: "project_1", setBanner, applyComposerSubmission: apply }, [draftId, normalId]);
+
+  expect(quoteComposer).toHaveBeenCalledTimes(1);
+  const promoted = vi.mocked(quoteComposer).mock.calls[0]?.[0] as ComposerDraft;
+  expect(promoted.modelId).toBe("seedance-pro");
+  expect(promoted.parameters.draft).toBe(false);
+  expect(promoted.parameters.video).toMatchObject({ quality: "1080p", ratio: "16:9", durationSeconds: 5 });
+  expect(apply).toHaveBeenCalledWith(draftId, expect.objectContaining({ submissionId: "sub_promote" }), "雨夜霓虹推镜", expect.objectContaining({ deriveToNewNode: true }));
+  expect(setBanner).toHaveBeenCalledWith("已将 1 个草稿视频提交升级为正片（原草稿已保留）。");
 });

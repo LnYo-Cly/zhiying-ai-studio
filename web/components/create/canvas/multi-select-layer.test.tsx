@@ -282,3 +282,13 @@ test("展开容器渲顶角铬件：折叠钮发 collapse op，把手 pointerdow
   assert.deepEqual(received[0], { action: "collapse", nodeIds: ["node_frame"] });
   assert.deepEqual(drags, [[frame.id, child.id]]);
 });
+
+test("多选含已完成草稿视频时展示「升正片 N」并触发 onPromoteDrafts", () => {
+  const onPromoteDrafts = vi.fn();
+  const host = render(<MultiSelectLayer nodes={makeNodes()} onPromoteDrafts={onPromoteDrafts} promotableDraftCount={2} {...CALLBACKS} />);
+  const promoteBtn = host.querySelector<HTMLButtonElement>("[data-batch-promote-drafts]");
+  expect(promoteBtn).not.toBeNull();
+  expect(promoteBtn?.textContent).toContain("升正片 2");
+  act(() => promoteBtn!.click());
+  expect(onPromoteDrafts).toHaveBeenCalledTimes(1);
+});

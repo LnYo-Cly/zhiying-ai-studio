@@ -72,6 +72,7 @@ export function ShotsTab({
 }) {
   const [quotePlan, setQuotePlan] = useState<{ rows: QuoteRow[]; tasks: ShotQueueTask[] } | null>(null);
   const [quoting, setQuoting] = useState(false);
+  const [batchDraftVideo, setBatchDraftVideo] = useState(true);
   const [importOpen, setImportOpen] = useState(false);
   const undo = useShotDeleteUndo(content, onRestoreContent);
   const handleDeleteShot = (sceneId: string, shotId: string) => { undo.recordDelete(sceneId, shotId); onDeleteShot(sceneId, shotId); };
@@ -164,6 +165,7 @@ export function ShotsTab({
   const frameAlive = (shot: StoryboardShot) => shot.firstFrameNodeId != null && shotMedia(shot.id).some((m) => m.nodeId === shot.firstFrameNodeId);
   const wholeFilmItems: BatchItem[] = activeScenes.flatMap((scene) => scene.shots.map((shot) =>
     ({ scene, shot, kind: frameAlive(shot) ? ("video" as const) : ("image" as const) })));
+  const readyVideoItems: BatchItem[] = activeScenes.flatMap((scene) => scene.shots.filter(frameAlive).map((shot) => ({ scene, shot, kind: "video" as const })));
   /** 资产实体化改动传播：引用资产已变（lastGenAssetIds ≠ 当前解析）→ 一键重生成（LTX Elements 语义）。 */
   const staleRefShots = currentAssetIds
     ? activeScenes.flatMap((scene) => scene.shots.filter((shot) => {
@@ -181,6 +183,9 @@ export function ShotsTab({
         <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-line-soft bg-surface-node/50 px-2.5 py-1.5" data-shot-queue-bar>
           <Button type="button" variant="outline" size="sm" className="h-6 gap-1 border-line px-2 text-[11px] text-ink-muted hover:bg-surface-hover hover:text-ink" disabled={!shotQueue || quoting || wholeFilmItems.length === 0} onClick={() => void quoteBatch(wholeFilmItems)}>
             <Film className="size-3" />一键全片
+          </Button>
+          <Button type="button" variant="outline" size="sm" className="h-6 gap-1 border-line px-2 text-[11px] text-ink-muted hover:bg-surface-hover hover:text-ink" disabled={!shotQueue || quoting || readyVideoItems.length === 0} data-batch-i2v-btn onClick={() => void quoteBatch(readyVideoItems)}>
+            <Clapperboard className="size-3" />批量图生视频{readyVideoItems.length > 0 ? ` (${readyVideoItems.length})` : ""}
           </Button>
           <Button type="button" variant="outline" size="sm" className="h-6 gap-1 border-line px-2 text-[11px] text-ink-muted hover:bg-surface-hover hover:text-ink" disabled={!shotQueue || quoting || staleRefShots.length === 0} data-stale-regen onClick={() => void quoteBatch(staleRefShots)}>
             <RefreshCw className="size-3" />重生成过期{staleRefShots.length > 0 ? ` (${staleRefShots.length})` : ""}
@@ -318,7 +323,9 @@ export function ShotsTab({
         open={quotePlan != null}
         quoting={quoting}
         rows={quotePlan?.rows ?? []}
-        onConfirm={() => { if (quotePlan?.tasks.length && shotQueue) shotQueue.enqueue(quotePlan.tasks); closeQuote(); }}
+        draftVideoMode={batchDraftVideo}
+        onDraftVideoModeChange={setBatchDraftVideo}
+        onConfirm={() => { if (quotePlan?.tasks.length && shotQueue) shotQueue.enqueue(quotePlan.tasks.map((t) => (t.kind === "video" && batchDraftVideo ? { ...t, draft: true } : t))); closeQuote(); }}
         onCancel={closeQuote}
       />
     </div>
