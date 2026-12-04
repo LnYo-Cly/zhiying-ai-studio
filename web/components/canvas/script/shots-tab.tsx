@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { toast } from "@/components/ui/toast";
 import { shotToImagePrompt, shotToVideoPrompt } from "@/lib/zhiying/script-storyboard";
+import type { ImportedStoryboardShot } from "@/lib/zhiying/storyboard-import";
 import type { SceneSection, ScriptNodeContentV2, StoryboardShot } from "@/lib/zhiying/workflow-types";
 import type { ShotQueueControls, ShotQueueStatus, ShotQueueTask } from "@/components/create/hooks/use-shot-queue";
 import { quoteShot } from "./use-script-generate";
@@ -13,6 +14,8 @@ import { ShotCard } from "./shot-card";
 import { ShotsCompactList } from "./shots-compact-list";
 import { ShotsPromptTable } from "./shots-prompt-table";
 import { ShotsComposeButton } from "./shots-compose-button";
+import { StoryboardImportButton, type StoryboardImportMode } from "./storyboard-import-dialog";
+import { ShotUndoBanner, useShotDeleteUndo } from "./shot-undo-banner";
 import { BatchQuoteDialog, type QuoteRow } from "./batch-quote-dialog";
 import { FIRST_FRAME_MOTION_HINT, isImageDrivenVideoMode, type ShotVideoMode } from "./shot-video-mode";
 import type { CompositionImageOption, DirectorCaptureOption } from "./composition-slot";
@@ -23,7 +26,7 @@ type BatchItem = { scene: SceneSection; shot: StoryboardShot; kind: "image" | "v
 export function ShotsTab({
   content, scriptNodeId, projectId, shotQueue, characterOptions, compositionImages, directorCaptures, pending, shotMedia, onPatchShot, onAddShot,
   onGenerateFirstFrame, onGenerateVideo, onGenerateVoice, onSelectCandidate, onLocalEdit, onMakeVariant, previewPrompt, currentAssetIds, onDeleteShot, onClearSceneShots, onGenerateBlocking,
-  composeStyleContext, onApplyPrompts, onModalLockChange,
+  composeStyleContext, onApplyPrompts, onModalLockChange, onImportShots, onRestoreContent,
 }: {
   content: ScriptNodeContentV2;
   scriptNodeId: string;
@@ -62,9 +65,17 @@ export function ShotsTab({
   onApplyPrompts: (updates: Array<{ sceneId: string; shotId: string; promptOverride: string }>) => void;
   /** T4 报价弹层开着时上报「模态锁定」（panel 据此禁 Tab 切换，与预审浮层共用）。 */
   onModalLockChange?: (locked: boolean) => void;
+  /** 分镜保真导入回写（追加/替换）。 */
+  onImportShots?: (shots: ImportedStoryboardShot[], mode: StoryboardImportMode) => void;
+  /** 删镜一键撤销回写快照。 */
+  onRestoreContent?: (next: ScriptNodeContentV2) => void;
 }) {
   const [quotePlan, setQuotePlan] = useState<{ rows: QuoteRow[]; tasks: ShotQueueTask[] } | null>(null);
   const [quoting, setQuoting] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const undo = useShotDeleteUndo(content, onRestoreContent);
+  const handleDeleteShot = (sceneId: string, shotId: string) => { undo.recordDelete(sceneId, shotId); onDeleteShot(sceneId, shotId); };
+  const handleClearSceneShots = (sceneId: string) => { undo.recordClear(sceneId); onClearSceneShots(sceneId); };
   // 报价代际：取消/新报价后旧 Promise 的 setQuotePlan 丢弃（弹层不复活）
   const quoteSeqRef = useRef(0);
   const [clearOpen, setClearOpen] = useState<string | null>(null);
@@ -112,8 +123,8 @@ export function ShotsTab({
   /** 关闭报价弹层并作废在途报价（取消/确认共用）。 */
   const closeQuote = () => { quoteSeqRef.current += 1; setQuotePlan(null); setQuoting(false); };
 
-  // T4 模态锁定上报：报价弹层开 → panel 禁 Tab（卸载复位）
-  const quoteLocked = quotePlan != null;
+  // T4 模态锁定上报：报价/导入弹层开 → panel 禁 Tab（卸载复位）
+  const quoteLocked = quotePlan != null || importOpen;
   useEffect(() => {
     onModalLockChange?.(quoteLocked);
     return () => onModalLockChange?.(false);
@@ -164,9 +175,10 @@ export function ShotsTab({
 
   return (
     <div ref={cardsRootRef} onKeyDown={onCardsKeyDown} className="min-h-0 flex-1 overflow-y-auto p-3" data-shots-tab data-shots-view={view}>
+      <ShotUndoBanner record={undo.latest} stackDepth={undo.depth} onUndo={undo.undo} onDismiss={undo.dismiss} className="sticky top-0 z-20 mb-2" />
       {/* 队列进行条 + 一键全片 + 视图切换 */}
       {activeScenes.length > 0 ? (
-        <div className="mb-3 flex items-center gap-2 rounded-lg border border-line-soft bg-surface-node/50 px-2.5 py-1.5" data-shot-queue-bar>
+        <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-line-soft bg-surface-node/50 px-2.5 py-1.5" data-shot-queue-bar>
           <Button type="button" variant="outline" size="sm" className="h-6 gap-1 border-line px-2 text-[11px] text-ink-muted hover:bg-surface-hover hover:text-ink" disabled={!shotQueue || quoting || wholeFilmItems.length === 0} onClick={() => void quoteBatch(wholeFilmItems)}>
             <Film className="size-3" />一键全片
           </Button>
@@ -174,6 +186,7 @@ export function ShotsTab({
             <RefreshCw className="size-3" />重生成过期{staleRefShots.length > 0 ? ` (${staleRefShots.length})` : ""}
           </Button>
           <ShotsComposeButton projectId={projectId} scenes={activeScenes} styleContext={composeStyleContext} onApply={onApplyPrompts} />
+          {onImportShots ? <StoryboardImportButton existingShotCount={wholeFilmItems.length} onImport={onImportShots} onOpenChange={setImportOpen} /> : null}
           {shotQueue && shotQueue.snapshot.pending.length + shotQueue.snapshot.running.length > 0 ? (
             <>
               <span className="text-[11px] tabular-nums text-ink-muted" data-shot-queue-count>
@@ -198,9 +211,15 @@ export function ShotsTab({
       ) : null}
 
       {content.scenes.length === 0 ? (
-        <div className="grid h-full place-items-center text-center text-xs text-ink-floor">先在「剧本」Tab 拆出场次，分镜将按场分组展示。</div>
+        <div className="flex h-full flex-col items-center justify-center gap-3 text-center text-xs text-ink-floor">
+          <span>先在「剧本」Tab 拆出场次，或直接保真导入已有分镜表。</span>
+          {onImportShots ? <StoryboardImportButton existingShotCount={0} onImport={onImportShots} onOpenChange={setImportOpen} variant="default" /> : null}
+        </div>
       ) : activeScenes.length === 0 ? (
-        <div className="grid h-full place-items-center text-center text-xs text-ink-floor">场次已就绪（{content.scenes.length} 场）。回到「剧本」Tab 点 AI 拆镜生成镜头。</div>
+        <div className="flex h-full flex-col items-center justify-center gap-3 text-center text-xs text-ink-floor">
+          <span>场次已就绪（{content.scenes.length} 场）。回到「剧本」Tab 点 AI 拆镜，或直接导入分镜。</span>
+          {onImportShots ? <StoryboardImportButton existingShotCount={0} onImport={onImportShots} onOpenChange={setImportOpen} variant="default" /> : null}
+        </div>
       ) : view === "prompts" ? (
         <ShotsPromptTable content={content} scriptNodeId={scriptNodeId} shotMedia={shotMedia} />
       ) : view === "list" ? (
@@ -214,7 +233,7 @@ export function ShotsTab({
           onGenerateFirstFrame={onGenerateFirstFrame}
           onGenerateBlocking={onGenerateBlocking}
           onGenerateVoice={onGenerateVoice}
-          onDeleteShot={onDeleteShot}
+          onDeleteShot={handleDeleteShot}
         />
       ) : (
         activeScenes.map((scene) => (
@@ -240,7 +259,7 @@ export function ShotsTab({
                   <p className="text-[11px] leading-4 text-ink-muted">清空本场 {scene.shots.length} 个镜头？删除后 8 秒内可在提示条撤销。</p>
                   <div className="mt-1.5 flex justify-end gap-1.5">
                     <Button type="button" variant="ghost" size="sm" className="h-6 px-2 text-[11px] text-ink-muted" onClick={() => setClearOpen(null)}>取消</Button>
-                    <Button type="button" size="sm" className="h-6 px-2 text-[11px]" onClick={() => { onClearSceneShots(scene.id); setClearOpen(null); }}>清空本场</Button>
+                    <Button type="button" size="sm" className="h-6 px-2 text-[11px]" onClick={() => { handleClearSceneShots(scene.id); setClearOpen(null); }}>清空本场</Button>
                   </div>
                 </PopoverContent>
               </Popover>
@@ -285,6 +304,7 @@ export function ShotsTab({
                       onMakeVariant={(nodeId) => onMakeVariant(scene, shot, nodeId)}
                       previewPrompt={previewPrompt ? previewPrompt(scene, shot) : undefined}
                       currentAssetIds={currentAssetIds ? currentAssetIds(scene, shot) : undefined}
+                      onDelete={() => handleDeleteShot(scene.id, shot.id)}
                       />
                   </div>
                 );

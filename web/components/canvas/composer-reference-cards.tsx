@@ -1,8 +1,9 @@
 "use client";
 
-import { X } from "lucide-react";
+import { ArrowUpToLine, ChevronLeft, ChevronRight, GripVertical, X } from "lucide-react";
 import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import type { ComposerReference } from "@/lib/zhiying/studio-agent/types";
+import { formatRefRankBadge, moveByDelta, moveToFront, reorderList } from "./reference-order-utils";
 import { useAssetDeliveryPreviewUrl } from "./use-asset-delivery-preview";
 
 export type ComposerReferenceCard = ComposerReference & {
@@ -27,23 +28,22 @@ export type ComposerReferenceCard = ComposerReference & {
   nodeKind?: string;
 };
 
-export type ComposerMark = {
-  id: string;
-  referenceId: string;
-  x: number;
-  y: number;
-  w: number;
-  h: number;
+export type ComposerMark = { id: string; referenceId: string; x: number; y: number; w: number; h: number };
+
+type ReorderHandle = {
+  isDragging: boolean;
+  isDragOver: boolean;
+  onDragStart: () => void;
+  onDragOver: () => void;
+  onDragLeave: () => void;
+  onDrop: (fromIndex: number) => void;
+  onDragEnd: () => void;
+  onMoveFront: () => void;
+  onMoveDelta: (delta: number) => void;
 };
 
 export function ComposerReferenceCards({
-  references,
-  marks = [],
-  markMode = false,
-  projectId,
-  onRemove,
-  onMarksChange,
-  onFocus,
+  references, marks = [], markMode = false, projectId, onRemove, onMarksChange, onFocus, onReorder,
 }: {
   references: ComposerReferenceCard[];
   marks?: ComposerMark[];
@@ -54,14 +54,21 @@ export function ComposerReferenceCards({
   onMarksChange?: (marks: ComposerMark[]) => void;
   /** I 引用语法：点卡片高亮对应上游节点与边（与行内 token 同一交互）。 */
   onFocus?: (reference: ComposerReferenceCard) => void;
+  /** 多参考图拖拽/快捷排序回调：返回重排后的完整参考列表（可选，兼容既有调用方）。 */
+  onReorder?: (nextReferences: ComposerReferenceCard[]) => void;
 }) {
+  const [dragIndex, setDragIndex] = useState<number | null>(null);
+  const [overIndex, setOverIndex] = useState<number | null>(null);
   if (!references.length) return null;
+  const canReorder = Boolean(onReorder) && references.length > 1 && !markMode;
   return (
-    <div className="flex min-h-[52px] items-center gap-2 overflow-x-auto px-2 pt-2" aria-label="引用节点">
-      {references.map((reference) => (
+    <div className="flex min-h-[60px] items-center gap-2 overflow-x-auto px-2 pb-1 pt-2" aria-label="引用节点">
+      {references.map((reference, index) => (
         <ReferenceThumb
           key={reference.edgeId ?? reference.referenceId}
           reference={reference}
+          index={index}
+          total={references.length}
           marks={marks.filter((mark) => mark.referenceId === reference.referenceId)}
           markMode={markMode}
           projectId={projectId}
@@ -69,23 +76,36 @@ export function ComposerReferenceCards({
           onMarksChange={onMarksChange}
           allMarks={marks}
           onFocus={onFocus}
+          reorder={canReorder && onReorder ? {
+            isDragging: dragIndex === index,
+            isDragOver: overIndex === index && dragIndex !== null && dragIndex !== index,
+            onDragStart: () => setDragIndex(index),
+            onDragOver: () => { if (overIndex !== index) setOverIndex(index); },
+            onDragLeave: () => { if (overIndex === index) setOverIndex(null); },
+            onDrop: (fromIndex) => {
+              setDragIndex(null);
+              setOverIndex(null);
+              if (fromIndex >= 0 && fromIndex !== index) onReorder(reorderList(references, fromIndex, index));
+            },
+            onDragEnd: () => { setDragIndex(null); setOverIndex(null); },
+            onMoveFront: () => onReorder(moveToFront(references, index)),
+            onMoveDelta: (delta) => onReorder(moveByDelta(references, index, delta)),
+          } : undefined}
         />
       ))}
     </div>
   );
 }
 
+const ORDER_BTN_CLS = "grid size-4 place-items-center rounded-full text-ink-muted hover:bg-surface-hover hover:text-ink";
+
 function ReferenceThumb({
-  reference,
-  marks,
-  allMarks,
-  markMode,
-  projectId,
-  onRemove,
-  onMarksChange,
-  onFocus,
+  reference, index, total, reorder, marks, allMarks, markMode, projectId, onRemove, onMarksChange, onFocus,
 }: {
   reference: ComposerReferenceCard;
+  index: number;
+  total: number;
+  reorder?: ReorderHandle;
   marks: ComposerMark[];
   allMarks: ComposerMark[];
   markMode: boolean;
@@ -144,14 +164,38 @@ function ReferenceThumb({
   }
 
   const isTextRef = !thumbUrl && !reference.previewAssetId && reference.textPreview !== undefined;
+  const rankBadge = formatRefRankBadge(index);
+  const canReorder = Boolean(reorder);
 
   return (
     <div
-      className={`group/reference relative h-12 shrink-0 rounded-[12px] border border-line-strong bg-surface-popover p-1 outline-none transition-[border-color,background-color,transform] duration-150 hover:border-ink-floor focus-within:border-ink-muted ${isTextRef ? "w-32" : "w-12"} ${markMode ? "cursor-crosshair ring-1 ring-accent-info/50" : ""}`}
-      title={`@${reference.tokenLabel ?? `${reference.sourceKindLabel}${reference.ordinal}`} · ${reference.sourceTitle}${reference.durationLabel ? ` · ${reference.durationLabel}` : ""}${reference.note ? ` · ${reference.note}` : ""}`}
+      draggable={canReorder}
+      onDragStart={(e) => {
+        if (!reorder) return;
+        e.dataTransfer.effectAllowed = "move";
+        e.dataTransfer.setData("text/plain", String(index));
+        reorder.onDragStart();
+      }}
+      onDragOver={(e) => { if (!reorder) return; e.preventDefault(); e.dataTransfer.dropEffect = "move"; reorder.onDragOver(); }}
+      onDragLeave={reorder?.onDragLeave}
+      onDrop={(e) => {
+        if (!reorder) return;
+        e.preventDefault();
+        const from = Number(e.dataTransfer.getData("text/plain"));
+        reorder.onDrop(Number.isFinite(from) ? from : -1);
+      }}
+      onDragEnd={reorder?.onDragEnd}
+      className={`group/reference relative h-14 shrink-0 rounded-[12px] border bg-surface-popover p-1 outline-none transition-[border-color,background-color,transform,opacity] duration-150 focus-within:border-ink-muted ${
+        isTextRef ? "w-32" : rankBadge.isPrimary ? "w-[74px]" : "w-14"
+      } ${rankBadge.isPrimary ? "border-canvas-emphasis/55 hover:border-canvas-emphasis" : "border-line-strong hover:border-ink-floor"} ${
+        markMode ? "cursor-crosshair ring-1 ring-accent-info/50" : canReorder ? "cursor-grab active:cursor-grabbing" : ""
+      } ${reorder?.isDragging ? "opacity-50" : ""} ${reorder?.isDragOver ? "scale-[1.03] border-accent-info ring-2 ring-accent-info/70" : ""}`}
+      title={`@${reference.tokenLabel ?? `${reference.sourceKindLabel}${reference.ordinal}`} · ${rankBadge.label} · ${reference.sourceTitle}${reference.durationLabel ? ` · ${reference.durationLabel}` : ""}${reference.note ? ` · ${reference.note}` : ""}`}
       data-reference-card={reference.referenceId}
       data-edge-id={reference.edgeId}
       data-source-node-id={reference.sourceNodeId}
+      data-ref-rank={rankBadge.rank}
+      data-ref-primary={rankBadge.isPrimary ? "true" : undefined}
       onClick={() => onFocus?.(reference)}
       onKeyDown={(event) => { if (event.key === "Enter") onFocus?.(reference); }}
       role={onFocus ? "button" : undefined}
@@ -165,57 +209,47 @@ function ReferenceThumb({
         onPointerUp={onPointerUp}
       >
         {thumbUrl ? (
-          <img
-            src={thumbUrl}
-            alt=""
-            className="pointer-events-none absolute inset-0 size-full object-cover"
-            draggable={false}
-            onLoad={delivery.onLoad}
-            onError={delivery.onError}
-          />
+          <img src={thumbUrl} alt="" className="pointer-events-none absolute inset-0 size-full object-cover" draggable={false} onLoad={delivery.onLoad} onError={delivery.onError} />
         ) : isTextRef ? (
-          <p className="pointer-events-none line-clamp-2 w-full px-1.5 text-left text-[10px] leading-3 text-ink-soft" data-reference-text-preview>
-            {reference.textPreview}
-          </p>
+          <p className="pointer-events-none line-clamp-2 w-full px-1.5 text-left text-[10px] leading-3 text-ink-soft" data-reference-text-preview>{reference.textPreview}</p>
         ) : (
           <span aria-hidden="true">{reference.sourceKindLabel.slice(0, 2)}</span>
         )}
         {reference.durationLabel ? (
-          <span className="pointer-events-none absolute bottom-0.5 right-0.5 rounded bg-black/70 px-1 text-[9px] tabular-nums leading-3 text-white/90" data-reference-duration>
-            {reference.durationLabel}
-          </span>
+          <span className="pointer-events-none absolute bottom-0.5 right-0.5 rounded bg-black/70 px-1 text-[9px] tabular-nums leading-3 text-white/90" data-reference-duration>{reference.durationLabel}</span>
         ) : null}
         {marks.map((mark) => (
-          <span
-            key={mark.id}
-            className="absolute border border-accent-info/90 bg-accent-info/20"
-            style={{ left: `${mark.x * 100}%`, top: `${mark.y * 100}%`, width: `${mark.w * 100}%`, height: `${mark.h * 100}%` }}
-          >
+          <span key={mark.id} className="absolute border border-accent-info/90 bg-accent-info/20" style={{ left: `${mark.x * 100}%`, top: `${mark.y * 100}%`, width: `${mark.w * 100}%`, height: `${mark.h * 100}%` }}>
             {onMarksChange ? (
-              <button
-                type="button"
-                className="absolute -right-1 -top-1 grid size-3 place-items-center rounded-full bg-black/70 text-[8px] text-white"
-                aria-label="删除标记"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  onMarksChange(allMarks.filter((item) => item.id !== mark.id));
-                }}
-              >
-                ×
-              </button>
+              <button type="button" className="absolute -right-1 -top-1 grid size-3 place-items-center rounded-full bg-black/70 text-[8px] text-white" aria-label="删除标记" onClick={(e) => { e.stopPropagation(); onMarksChange(allMarks.filter((item) => item.id !== mark.id)); }}>×</button>
             ) : null}
           </span>
         ))}
         {draft ? (
-          <span
-            className="pointer-events-none absolute border border-dashed border-accent-info/70 bg-accent-info/15"
-            style={{ left: `${draft.x * 100}%`, top: `${draft.y * 100}%`, width: `${draft.w * 100}%`, height: `${draft.h * 100}%` }}
-          />
+          <span className="pointer-events-none absolute border border-dashed border-accent-info/70 bg-accent-info/15" style={{ left: `${draft.x * 100}%`, top: `${draft.y * 100}%`, width: `${draft.w * 100}%`, height: `${draft.h * 100}%` }} />
         ) : null}
       </div>
-      <span className="pointer-events-none absolute left-1 top-1 grid h-[14px] min-w-[14px] place-items-center rounded-full bg-black/65 px-0.5 text-[10px] tabular-nums text-white/90">
-        {reference.badgeLabel ?? reference.ordinal}
+      <span
+        className={`pointer-events-none absolute left-1 top-1 inline-flex h-[15px] items-center gap-0.5 rounded-full px-1 text-[9px] font-bold tabular-nums leading-none shadow-xs ${rankBadge.isPrimary ? "bg-canvas-emphasis text-canvas-emphasis-foreground" : "bg-black/70 text-white/90"}`}
+        data-ref-rank-badge={rankBadge.rank}
+      >
+        {canReorder ? <GripVertical className="size-2.5 opacity-70" aria-hidden="true" /> : null}
+        {rankBadge.label}
       </span>
+      {reference.badgeLabel ? (
+        <span className="pointer-events-none absolute bottom-1 left-1 rounded bg-black/65 px-1 text-[9px] tabular-nums leading-3 text-white/85">{reference.badgeLabel}</span>
+      ) : null}
+      {reorder ? (
+        <div
+          className="absolute -bottom-1.5 left-1/2 z-10 flex -translate-x-1/2 items-center gap-0.5 rounded-full border border-line-strong bg-surface-deep/95 px-1 py-0.5 opacity-0 shadow-xs transition-opacity duration-150 group-hover/reference:opacity-100 group-focus-within/reference:opacity-100"
+          data-ref-order-controls
+          onClick={(e) => e.stopPropagation()}
+        >
+          {index > 0 ? <button type="button" className={ORDER_BTN_CLS} aria-label="设为首图" title="设为首图" data-ref-move-front={reference.referenceId} onClick={reorder.onMoveFront}><ArrowUpToLine className="size-2.5" aria-hidden="true" /></button> : null}
+          {index > 0 ? <button type="button" className={ORDER_BTN_CLS} aria-label="左移" title="左移" data-ref-move-left={reference.referenceId} onClick={() => reorder.onMoveDelta(-1)}><ChevronLeft className="size-2.5" aria-hidden="true" /></button> : null}
+          {index < total - 1 ? <button type="button" className={ORDER_BTN_CLS} aria-label="右移" title="右移" data-ref-move-right={reference.referenceId} onClick={() => reorder.onMoveDelta(1)}><ChevronRight className="size-2.5" aria-hidden="true" /></button> : null}
+        </div>
+      ) : null}
       <button
         type="button"
         className="absolute -right-1.5 -top-1.5 grid size-6 scale-75 place-items-center rounded-full border border-line-strong bg-surface-deep text-ink-muted opacity-0 transition-[opacity,scale,background-color] duration-150 group-hover/reference:scale-100 group-hover/reference:opacity-100 focus-visible:scale-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong active:scale-[0.96]"

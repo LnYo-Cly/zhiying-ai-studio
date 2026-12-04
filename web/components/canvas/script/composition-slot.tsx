@@ -1,11 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { Camera, Check, ImagePlus, X } from "lucide-react";
+import { Camera, Check, ImagePlus } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { DeliveryImage } from "@/components/canvas/asset-delivery-media";
+import { SortableRefChips } from "./sortable-ref-chip";
 
 /**
  * 镜头卡「构图参考」多选槽（G16）：选中集合写 shot.compositionRefNodeIds
@@ -33,11 +34,13 @@ function promoteViaCanvas(directorNodeId: string, capture: { url: string; fileNa
   });
 }
 
-export function CompositionSlot({ value, imageOptions, directorCaptures, onPatch, atCapacity }: {
+export function CompositionSlot({ value, imageOptions, directorCaptures, onPatch, onReorder, atCapacity }: {
   value: string[] | undefined;
   imageOptions: CompositionImageOption[];
   directorCaptures: DirectorCaptureOption[];
   onPatch: (patch: { compositionRefNodeIds?: string[] }) => void;
+  /** 构图参考重排回调（缺省走 onPatch 持久化）。 */
+  onReorder?: (nextIds: string[]) => void;
   /** 角色+场景+构图已达参考上限：不可再选新项 */
   atCapacity?: boolean;
 }) {
@@ -51,6 +54,11 @@ export function CompositionSlot({ value, imageOptions, directorCaptures, onPatch
     write(selected.includes(id) ? selected.filter((v) => v !== id) : [...selected, id]);
   };
 
+  const handleReorder = (next: string[]) => {
+    if (onReorder) onReorder(next);
+    else write(next);
+  };
+
   const pickCapture = async (cap: DirectorCaptureOption) => {
     setPromoting(cap.fileName);
     try {
@@ -61,20 +69,25 @@ export function CompositionSlot({ value, imageOptions, directorCaptures, onPatch
   };
 
   const selectableImages = imageOptions.filter((o) => o.hasAsset);
+  const chipItems = selected.map((id) => {
+    const opt = imageOptions.find((o) => o.id === id);
+    return {
+      id,
+      label: opt?.label ?? "已失效",
+      thumbnailUrl: opt?.url,
+      title: `${opt?.label ?? "引用已失效"}（拖拽或点击按钮调整顺序）`,
+      removeAriaLabel: `移除构图参考 ${opt?.label ?? id}`,
+    };
+  });
 
   return (
     <div className="flex flex-wrap items-center gap-1" data-shot-composition={selected.length ? selected.join(",") : "empty"}>
-      {selected.map((id) => {
-        const opt = imageOptions.find((o) => o.id === id);
-        // T3 @ 形态 chip：名称（节点 title）+ 微缩图；dangling 显 @已失效
-        return (
-          <button key={id} type="button" className="group inline-flex items-center gap-1 rounded-full border border-sky-400/30 bg-accent-info/10 px-2 py-px text-[10px] font-bold text-accent-info hover:bg-accent-info/20" onClick={() => toggle(id)} title={`${opt?.label ?? "引用已失效"}（点击移除）`} aria-label={`移除构图参考 ${opt?.label ?? id}`}>
-            {opt?.url ? <DeliveryImage src={opt.url} alt="" className="size-3.5 shrink-0 rounded-sm object-cover" /> : null}
-            <span className="max-w-24 truncate">@{opt?.label ?? "已失效"}</span>
-            <X className="size-2.5 opacity-50 group-hover:opacity-100" />
-          </button>
-        );
-      })}
+      <SortableRefChips
+        items={chipItems}
+        tone="info"
+        onReorder={handleReorder}
+        onRemove={toggle}
+      />
       {atCapacity ? <span className="text-[9px] font-bold text-accent-warning" data-shot-composition-full>参考上限 4 张</span> : null}
       <Popover open={open} onOpenChange={(next) => !promoting && setOpen(next)}>
         <PopoverTrigger render={<button type="button" className="inline-flex items-center gap-1 rounded-full border border-dashed border-line-strong px-2 py-0.5 text-[10px] text-ink-floor transition hover:border-accent-info/50 hover:text-accent-info" aria-label="添加构图参考" />}>

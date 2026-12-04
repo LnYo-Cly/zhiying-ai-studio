@@ -7,10 +7,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 vi.mock("@/components/ui/toast", () => ({ toast: { add: vi.fn() } }));
 vi.mock("./shot-card", () => ({
-  // 卡根由 ShotsTab 包裹层负责（tabIndex/键盘流）；这里只保留 data-shot-card 语义 + 视频提交触发器
-  ShotCard: (props: { shot: { id: string }; onGenerateVideo: (mode: string) => void }) => (
+  // 卡根由 ShotsTab 包裹层负责（tabIndex/键盘流）；这里只保留 data-shot-card 语义 + 视频/删除触发器
+  ShotCard: (props: { shot: { id: string }; onGenerateVideo: (mode: string) => void; onDelete?: () => void }) => (
     <article data-shot-card={props.shot.id}>
       <button type="button" data-mock-video={props.shot.id} onClick={() => props.onGenerateVideo("first-frame")}>video</button>
+      {props.onDelete ? <button type="button" data-mock-delete={props.shot.id} onClick={props.onDelete}>delete</button> : null}
     </article>
   ),
 }));
@@ -118,6 +119,43 @@ test("I2V 运动提示：首帧类提交且无自定义提示词 → toast 引�
     });
     await act(async () => { container.querySelector<HTMLButtonElement>("[data-mock-video='sh1']")!.click(); });
     assert.equal(add.mock.calls.length, 0);
+  } finally {
+    await act(async () => { root.unmount(); });
+    container.remove();
+  }
+});
+
+test("导入分镜入口 + 删镜一键撤销条（恢复原镜位置）", async () => {
+  const onDeleteShot = vi.fn();
+  const onRestoreContent = vi.fn();
+  const onImportShots = vi.fn();
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  try {
+    await act(async () => {
+      root.render(
+        <ShotsTab
+          {...makeProps([{ ...baseShot }, { ...baseShot, id: "sh2", number: 2, visual: "第二镜" }])}
+          onDeleteShot={onDeleteShot}
+          onRestoreContent={onRestoreContent}
+          onImportShots={onImportShots}
+        />,
+      );
+    });
+    assert.ok(container.querySelector("[data-shots-import-trigger]"), "应显示导入分镜按钮");
+
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('[data-mock-delete="sh1"]')!.click();
+    });
+    assert.equal(onDeleteShot.mock.calls.length, 1);
+    const banner = container.querySelector("[data-shot-undo-banner]");
+    assert.ok(banner?.textContent?.includes("已删除镜头 #1"));
+
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>("[data-shot-undo-action]")!.click();
+    });
+    assert.equal(onRestoreContent.mock.calls.length, 1);
   } finally {
     await act(async () => { root.unmount(); });
     container.remove();

@@ -146,3 +146,25 @@ test("Esc 关闭面板", async () => {
   await act(async () => { root.unmount(); });
   container.remove();
 });
+
+test("批量配声线入口：点击打开批量声线弹窗，且弹窗打开时 Esc 不误关资产准备面板", async () => {
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  let closed = false;
+  const root = createRoot(container);
+  try {
+    await act(async () => {
+      root.render(<AssetsPrepareView assets={refs.requiredAssets} urlOf={urlOf} onClose={() => { closed = true; }} onNext={() => {}} />);
+    });
+    const voiceBtn = container.querySelector<HTMLButtonElement>("[data-assets-batch-voice]");
+    assert.ok(voiceBtn, "应展示批量配声线按钮");
+    await act(async () => { voiceBtn.click(); });
+    assert.ok(document.body.querySelector("[data-batch-voice-dialog]"), "点击后应打开批量配声线弹窗");
+    await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); });
+    assert.equal(closed, false, "弹窗打开时 Esc 不应关闭资产准备面板");
+  } finally {
+    await act(async () => { root.unmount(); });
+    container.remove();
+    document.body.innerHTML = "";
+  }
+});
