@@ -53,10 +53,13 @@ ai4j starter 的 POM 构建依赖仍显示 Spring Boot 2.3.12，但这只是 sta
 
 ```powershell
 cd backend
+mvn -B -ntp -DskipTests install
 mvn -pl zhiying-backend-app spring-boot:run
 ```
 
-媒体能力（转写/音轨提取/成片合成）依赖 FFmpeg：`zhiying.film.ffmpeg-path` 默认取 PATH 里的 `ffmpeg`，缺失时相关端点回 503。Windows 本机没有 system ffmpeg 时，启动前把安装目录加进本次 PATH，例如 `$env:Path = "D:\Develop\DevelopEnv\ffmpeg\bin;$env:Path"（以本机实际路径为准）。
+> 首次构建或修改 `domain / infrastructure / case / trigger` 等子模块后，先运行一次 `mvn -B -ntp -DskipTests install` 刷新本地仓库包，避免 `spring-boot:run` 加载到旧版子模块 JAR。
+
+媒体能力（转写/音轨提取/成片合成）依赖 FFmpeg：`zhiying.film.ffmpeg-path` 默认取 PATH 里的 `ffmpeg`，缺失时相关端点回 503。Windows 本机没有 system ffmpeg 时，启动前把安装目录加进本次 PATH，例如 `$env:Path = "<ffmpeg-install-dir>\bin;$env:Path"`（以本机实际路径为准）。
 
 健康检查：
 
