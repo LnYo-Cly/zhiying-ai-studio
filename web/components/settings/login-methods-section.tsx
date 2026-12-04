@@ -79,77 +79,80 @@ export function LoginMethodsSection({
   }
 
   return (
-    <section aria-labelledby="login-methods-heading" className="mt-8">
+    <section aria-labelledby="login-methods-heading" className="py-8">
       <div className="flex items-center gap-2">
         <KeyRound className="size-4 text-ink-muted" />
-        <h2 id="login-methods-heading" className="text-base font-bold">登录方式</h2>
+        <h2 id="login-methods-heading" className="text-base font-bold tracking-tight">登录方式</h2>
       </div>
-      <p className="mt-2 text-xs leading-relaxed text-ink-muted">
+      <p className="mt-1.5 text-xs leading-relaxed text-ink-muted">
         管理密码与企业身份提供方的登录方式。至少保留一种可用方式，才能继续访问知影。
       </p>
 
       {linked ? (
-        <div role="status" className="mt-4 flex items-start gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-3 text-xs text-emerald-600 dark:text-emerald-400">
+        <div role="status" className="mt-4 flex items-start gap-2 border-l-2 border-emerald-500 bg-emerald-500/5 px-3 py-2 text-xs text-emerald-600 dark:text-emerald-400">
           <CheckCircle2 className="mt-0.5 size-4 shrink-0" />
           企业 SSO 已绑定。下次可以直接用该提供方登录知影。
         </div>
       ) : null}
 
       {actionError ? (
-        <div className="mt-4 flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3.5 py-3 text-xs text-destructive">
+        <div className="mt-4 flex items-start gap-2 border-l-2 border-destructive bg-destructive/5 px-3 py-2 text-xs text-destructive">
           <AlertCircle className="mt-0.5 size-4 shrink-0" />
           {actionError}
         </div>
       ) : null}
 
       {state.status === "loading" ? (
-        <div className="mt-4 flex items-center gap-2 rounded-xl border border-line-soft bg-surface-card px-4 py-6 text-xs text-ink-muted">
+        <div className="mt-5 flex items-center gap-2 border-y border-line-soft py-5 text-xs text-ink-muted">
           <LoaderCircle className="size-4 animate-spin" /> 加载中…
         </div>
       ) : null}
 
       {state.status === "error" ? (
-        <div className="mt-4 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-6 text-xs text-destructive">
-          {state.message}
-          <Button variant="outline" size="sm" className="ml-3" onClick={load}>重试</Button>
+        <div className="mt-5 flex items-center justify-between gap-3 border-y border-destructive/30 py-4 text-xs text-destructive">
+          <span>{state.message}</span>
+          <Button variant="outline" size="sm" onClick={load}>重试</Button>
         </div>
       ) : null}
 
       {state.status === "ok" ? (
-        <div className="mt-4 space-y-3">
-          <div className="rounded-xl border border-line-soft bg-surface-card px-4 py-3.5">
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-bold">密码</span>
-              <Badge variant={state.methods.password ? "secondary" : "outline"}>
-                {state.methods.password ? "已设置" : "未设置"}
-              </Badge>
+        <div className="mt-5 divide-y divide-line-soft border-y border-line-soft">
+          <div className="flex items-center justify-between gap-4 px-2 py-3.5">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-semibold">密码</span>
+                <Badge variant={state.methods.password ? "secondary" : "outline"} className="h-5 px-1.5 text-[11px]">
+                  {state.methods.password ? "已设置" : "未设置"}
+                </Badge>
+              </div>
+              {!state.methods.password && state.methods.externalAccounts.length > 0 ? (
+                <p className="mt-1 text-[11px] text-ink-muted">密码由你的组织身份提供方管理。</p>
+              ) : null}
             </div>
-            {!state.methods.password && state.methods.externalAccounts.length > 0 ? (
-              <p className="mt-1.5 text-[11px] text-ink-muted">密码由你的组织身份提供方管理。</p>
-            ) : null}
           </div>
 
-          <div className="rounded-xl border border-line-soft bg-surface-card px-4 py-3.5">
-            <h3 className="text-sm font-bold">已绑定的外部身份</h3>
+          <div className="px-2 py-3.5">
+            <h3 className="text-xs font-semibold text-ink-muted">已绑定的外部身份</h3>
             {state.methods.externalAccounts.length === 0 ? (
-              <p className="mt-2 text-xs text-ink-muted">尚未绑定任何企业身份提供方。</p>
+              <p className="mt-2 text-xs text-ink-floor">尚未绑定任何企业身份提供方。</p>
             ) : (
-              <div className="mt-3 space-y-3">
+              <div className="mt-2 divide-y divide-line-soft/70">
                 {state.methods.externalAccounts.map((account) => (
-                  <div key={account.id} className="flex items-center gap-3 rounded-lg border border-line-soft px-3 py-2.5">
+                  <div key={account.id} className="flex items-center gap-3 py-2.5 first:pt-1 last:pb-0">
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
-                        <span className="truncate text-sm font-bold">{account.providerName}</span>
-                        <Badge variant="outline">已绑定</Badge>
+                        <span className="truncate text-sm font-semibold">{account.providerName}</span>
+                        <Badge variant="outline" className="h-5 px-1.5 text-[11px]">已绑定</Badge>
                       </div>
-                      <p className="mt-1 text-[11px] text-ink-muted">
+                      <p className="mt-0.5 text-[11px] tabular-nums text-ink-muted">
                         绑定时间：{formatTimestamp(account.linkedAt)} · 最近登录：{account.lastLoginAt ? formatTimestamp(account.lastLoginAt) : "从未"}
                       </p>
                     </div>
                     <Button
                       data-unlink-account={account.id}
-                      variant="destructive"
+                      variant="ghost"
                       size="icon-sm"
+                      className="text-ink-muted hover:bg-destructive/10 hover:text-destructive"
                       aria-label={`解除关联 ${account.providerName}`}
                       title="解除关联"
                       disabled={!state.methods.canUnlink || deleting}
@@ -160,7 +163,7 @@ export function LoginMethodsSection({
                   </div>
                 ))}
                 {!state.methods.canUnlink ? (
-                  <p className="text-[11px] leading-5 text-ink-muted">
+                  <p className="pt-2 text-[11px] leading-5 text-ink-muted">
                     当前只有一种可用的登录方式，至少保留一种后才能解除关联。
                   </p>
                 ) : null}
@@ -169,10 +172,15 @@ export function LoginMethodsSection({
           </div>
 
           {state.providers.length > 0 ? (
-            <div className="rounded-xl border border-line-soft bg-surface-card px-4 py-3.5">
-              <h3 className="flex items-center gap-2 text-sm font-bold"><Link2 className="size-4 text-ink-muted" />绑定企业 SSO</h3>
-              <p className="mt-1.5 text-[11px] text-ink-muted">选择已启用的企业身份提供方，跳转到它完成绑定。</p>
-              <div className="mt-3 flex flex-wrap gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-3 px-2 py-3.5">
+              <div>
+                <h3 className="flex items-center gap-1.5 text-sm font-semibold">
+                  <Link2 className="size-3.5 text-ink-muted" />
+                  绑定企业 SSO
+                </h3>
+                <p className="mt-0.5 text-[11px] text-ink-muted">选择已启用的企业身份提供方，跳转到它完成绑定。</p>
+              </div>
+              <div className="flex flex-wrap gap-2">
                 {state.providers.map((provider) => (
                   <Button
                     key={provider.code}
