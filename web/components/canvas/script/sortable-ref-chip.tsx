@@ -36,7 +36,7 @@ export function SortableRefChips({
 
   const chipTone = tone === "violet"
     ? "border-violet-400/35 bg-violet-400/10 text-violet-600 dark:text-violet-300"
-    : "border-sky-400/35 bg-accent-info/10 text-accent-info";
+    : "border-accent-info/35 bg-accent-info/10 text-accent-info";
 
   return (
     <>
@@ -76,7 +76,7 @@ export function SortableRefChips({
             data-sortable-ref={item.id}
             data-ref-rank={badge.rank}
             data-ref-primary={badge.isPrimary ? "true" : undefined}
-            className={`group/chip inline-flex items-center gap-1 rounded-full border py-0.5 pl-1.5 pr-1 text-[10px] font-semibold transition ${chipTone} ${
+            className={`group/chip inline-flex items-center gap-1 rounded-full border py-0.5 pl-1.5 pr-1 text-[11px] font-semibold transition ${chipTone} ${
               canReorder ? "cursor-grab active:cursor-grabbing" : ""
             } ${badge.isPrimary ? "ring-1 ring-canvas-emphasis/35" : ""} ${
               isDragging ? "opacity-50" : ""
@@ -86,7 +86,7 @@ export function SortableRefChips({
               <GripVertical className="size-2.5 shrink-0 opacity-45 group-hover/chip:opacity-90" aria-hidden="true" />
             ) : null}
             <span
-              className={`shrink-0 rounded-full px-1 py-px text-[9px] font-bold leading-tight tabular-nums ${
+              className={`shrink-0 rounded-full px-1 py-px text-[11px] font-bold leading-tight tabular-nums ${
                 badge.isPrimary
                   ? "bg-canvas-emphasis text-canvas-emphasis-foreground"
                   : "bg-surface-deep/75 text-ink-muted"

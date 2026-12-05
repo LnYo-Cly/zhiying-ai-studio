@@ -115,11 +115,11 @@ export function ShotCard({
         />
         {queueStatus ? (
           queueStatus.phase === "failed" ? (
-            <button type="button" className="inline-flex shrink-0 items-center gap-1 rounded-full border border-red-400/30 bg-red-400/10 px-2 py-0.5 text-[10px] font-bold text-red-300 hover:bg-red-400/20" onClick={onQueueRetry} data-shot-queue="failed">
+            <button type="button" className="inline-flex shrink-0 items-center gap-1 rounded-full border border-accent-danger/30 bg-accent-danger/10 px-2 py-0.5 text-[11px] font-bold text-accent-danger hover:bg-accent-danger/20" onClick={onQueueRetry} data-shot-queue="failed">
               失败·重试
             </button>
           ) : (
-            <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${queueStatus.phase === "running" ? "bg-accent-info/10 text-accent-info" : "bg-surface-hover text-ink-muted"}`} data-shot-queue={queueStatus.phase}>
+            <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold ${queueStatus.phase === "running" ? "bg-accent-info/10 text-accent-info" : "bg-surface-hover text-ink-muted"}`} data-shot-queue={queueStatus.phase}>
               {queueStatus.phase === "running"
                 ? <><span className="size-2.5 animate-spin rounded-full border-2 border-line border-t-accent-info" />生成中</>
                 : <>排队 #{queueStatus.position}</>}
@@ -147,8 +147,8 @@ export function ShotCard({
           ) : frameDangling ? (
             <div className="relative grid w-full place-items-center gap-1 rounded-lg border border-dashed border-accent-danger/40 bg-surface-deep px-1 py-1 text-center" style={{ aspectRatio: ratioCss }} data-shot-frame-dangling>
               <TriangleAlert className="size-4 text-accent-danger/80" />
-              <span className="text-[10px] leading-3 text-accent-danger">引用已失效</span>
-              <button type="button" className="text-[10px] text-ink-floor hover:text-ink" onClick={onGenerateFirstFrame}>重新生成</button>
+              <span className="text-[11px] leading-3 text-accent-danger">引用已失效</span>
+              <button type="button" className="text-[11px] text-ink-floor hover:text-ink" onClick={onGenerateFirstFrame}>重新生成</button>
               <button type="button" className="absolute right-0.5 top-0.5 grid size-6 place-items-center rounded bg-surface-node text-ink-floor ring-1 ring-line-strong hover:text-ink" onClick={() => onPatch({ firstFrameNodeId: undefined })} aria-label="清除失效的画面引用">
                 <X className="size-2.5" />
               </button>
@@ -163,7 +163,7 @@ export function ShotCard({
           ) : (
             <button type="button" className="grid w-full place-items-center gap-1 rounded-lg border border-dashed border-line-strong bg-surface-deep text-ink-floor transition hover:border-accent-info/50 hover:text-accent-info" style={{ aspectRatio: ratioCss }} onClick={onGenerateFirstFrame} title="生成画面">
               <ImagePlus className="size-4" />
-              <span className="text-[10px]">画面</span>
+              <span className="text-[11px]">画面</span>
             </button>
           )}
         </div>
@@ -173,7 +173,7 @@ export function ShotCard({
           <textarea
             value={shot.visual}
             onChange={(e) => onPatch({ visual: e.target.value })}
-            className="min-h-11 w-full resize-y rounded-lg bg-surface-input px-2 py-1.5 text-[12px] leading-5 text-ink outline-none ring-line-strong placeholder:text-ink-floor focus:ring-1"
+            className="min-h-11 w-full resize-y rounded-lg bg-surface-input px-2 py-1.5 text-xs leading-5 text-ink outline-none ring-line-strong placeholder:text-ink-floor focus:ring-1"
             placeholder="画面描述（景别构图、动作、氛围…）"
             aria-label={`镜头 ${shot.number} 画面`}
           />
@@ -246,7 +246,7 @@ export function ShotCard({
           </PopoverTrigger>
           <PopoverContent align="start" className="w-64 p-2">
             <p className="mb-1.5 text-[11px] font-bold text-ink">指令式修改（保留源图，只改所述部分）</p>
-            <textarea value={editText} onChange={(e) => setEditText(e.target.value)} className="h-16 w-full resize-none rounded bg-surface-input px-2 py-1.5 text-[12px] text-ink outline-none ring-line-strong placeholder:text-ink-floor focus:ring-1" placeholder="如：背景换成暖灰色，人物不变" />
+            <textarea value={editText} onChange={(e) => setEditText(e.target.value)} className="h-16 w-full resize-none rounded bg-surface-input px-2 py-1.5 text-xs text-ink outline-none ring-line-strong placeholder:text-ink-floor focus:ring-1" placeholder="如：背景换成暖灰色，人物不变" />
             <div className="mt-1.5 flex justify-end">
               <Button type="button" size="sm" className="h-6 px-2 text-[11px]" disabled={!editText.trim()} onClick={() => { onLocalEdit(editText.trim(), editSource); setEditText(""); setEditSource(undefined); setEditOpen(false); }}>执行</Button>
             </div>
