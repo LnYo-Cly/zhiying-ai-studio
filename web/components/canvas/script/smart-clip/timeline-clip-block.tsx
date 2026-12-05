@@ -39,18 +39,18 @@ function ClipBlockImpl({ clip, trackKind, pxPerSec, selected, readOnly, onGestur
     <div
       data-timeline-clip={clip.id}
       className={`absolute bottom-1 top-1 flex touch-none select-none flex-col overflow-hidden rounded-md border text-xs transition-colors ${
-        selected ? "z-10 border-sky-400/70 ring-1 ring-accent-info/50" : "border-line-soft hover:border-line-strong"
+        selected ? "z-10 border-accent-info/70 ring-1 ring-accent-info/50" : "border-line-soft hover:border-line-strong"
       } ${mediaType === "caption" ? "bg-surface-input/80" : "bg-surface-node/70"}`}
       style={{ left: clip.start * pxPerSec, width }}
       onPointerDown={onPointerDown}
     >
       {mediaType === "video" ? (
         clip.srcUrl
-          ? <DeliveryVideo ref={videoRef} src={clip.srcUrl} assetId={clip.assetId} muted preload="metadata" className="min-h-0 w-full flex-1 bg-black object-cover" />
+          ? <DeliveryVideo ref={videoRef} src={clip.srcUrl} assetId={clip.assetId} muted preload="metadata" className="min-h-0 w-full flex-1 bg-surface-deep object-cover" />
           : <div className="grid min-h-0 w-full flex-1 place-items-center bg-surface-deep"><Film className="size-3.5 text-ink-muted" aria-hidden /></div>
       ) : mediaType === "image" ? (
         clip.srcUrl
-          ? <DeliveryImage src={clip.srcUrl} assetId={clip.assetId} alt="" draggable={false} className="min-h-0 w-full flex-1 bg-black object-cover" />
+          ? <DeliveryImage src={clip.srcUrl} assetId={clip.assetId} alt="" draggable={false} className="min-h-0 w-full flex-1 bg-surface-deep object-cover" />
           : <div className="grid min-h-0 w-full flex-1 place-items-center bg-surface-deep"><ImageIcon className="size-3.5 text-ink-muted" aria-hidden /></div>
       ) : mediaType === "audio" ? (
         <div className="flex min-h-0 flex-1 items-center gap-1.5 px-2">

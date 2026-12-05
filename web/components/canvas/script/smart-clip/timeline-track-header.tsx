@@ -87,7 +87,7 @@ export function TimelineTrackHeader({ track, height, readOnly, onFlag, onResizeS
               {!readOnly && onRemove ? (
                 <button
                   type="button" data-track-remove onClick={onRemove}
-                  className="flex w-full items-center gap-1.5 rounded px-1.5 py-1 text-left text-[11px] text-accent-danger hover:bg-rose-400/10"
+                  className="flex w-full items-center gap-1.5 rounded px-1.5 py-1 text-left text-[11px] text-accent-danger hover:bg-accent-danger/10"
                 >
                   <Trash2 className="size-3" /> 删除轨道
                 </button>

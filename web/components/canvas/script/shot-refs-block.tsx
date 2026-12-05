@@ -69,7 +69,7 @@ export function ShotRefsBlock({
     <div className="space-y-1 rounded-lg border border-line-soft bg-surface-deep/40 p-1.5" data-shot-refs>
       {/* 角色（首参考权重徽标 + 拖拽/快捷排序） */}
       <div className="flex flex-wrap items-center gap-1" data-shot-ref-group="characters">
-        <span className="flex w-11 shrink-0 items-center gap-0.5 text-[9px] font-bold uppercase tracking-wider text-ink-floor">
+        <span className="flex w-12 shrink-0 items-center gap-0.5 text-[11px] font-bold uppercase tracking-wider text-ink-floor">
           <Users className="size-2.5" />角色 {shot.characterRefs.length || ""}
         </span>
         <SortableRefChips
@@ -79,14 +79,14 @@ export function ShotRefsBlock({
           onRemove={toggleCharacter}
         />
         <Popover open={charOpen} onOpenChange={setCharOpen}>
-          <PopoverTrigger render={<button type="button" className="grid size-5 place-items-center rounded-full border border-dashed border-line-strong text-[12px] leading-none text-ink-floor hover:border-violet-400/50 hover:text-violet-300" aria-label="添加角色引用" />} />
+          <PopoverTrigger render={<button type="button" className="grid size-5 place-items-center rounded-full border border-dashed border-line-strong text-xs leading-none text-ink-floor hover:border-violet-400/50 hover:text-violet-300" aria-label="添加角色引用" />} />
           <PopoverContent align="start" className="w-52 p-1.5">
-            {atCapacity ? <p className="px-1 pb-1 text-[10px] font-bold text-accent-warning" data-shot-refs-full>参考上限 {SHOT_REF_ASSET_LIMIT} 张</p> : null}
+            {atCapacity ? <p className="px-1 pb-1 text-[11px] font-bold text-accent-warning" data-shot-refs-full>参考上限 {SHOT_REF_ASSET_LIMIT} 张</p> : null}
             <div className="max-h-52 overflow-y-auto">
               {characterOptions.length === 0 ? <p className="px-2 py-3 text-center text-[11px] text-ink-floor">画布上暂无角色/图片节点</p> : characterOptions.map((o) => {
                 const isSel = shot.characterRefs.includes(o.id);
                 return (
-                  <button key={o.id} type="button" disabled={!isSel && atCapacity} className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12px] transition hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-40 ${isSel ? "text-violet-300" : "text-ink-soft"}`} onClick={() => toggleCharacter(o.id)}>
+                  <button key={o.id} type="button" disabled={!isSel && atCapacity} className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs transition hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-40 ${isSel ? "text-violet-300" : "text-ink-soft"}`} onClick={() => toggleCharacter(o.id)}>
                     {isSel ? <Check className="size-3 shrink-0" /> : <span className="size-3 shrink-0" />}
                     <span className="min-w-0 flex-1 truncate">{o.label}</span>
                   </button>
@@ -98,7 +98,7 @@ export function ShotRefsBlock({
       </div>
       {/* 构图（多选 + 首参考权重徽标 + 拖拽/快捷排序） */}
       <div className="flex flex-wrap items-center gap-1" data-shot-ref-group="compositions">
-        <span className="flex w-11 shrink-0 items-center gap-0.5 text-[9px] font-bold uppercase tracking-wider text-ink-floor">
+        <span className="flex w-12 shrink-0 items-center gap-0.5 text-[11px] font-bold uppercase tracking-wider text-ink-floor">
           <Camera className="size-2.5" />构图 {shot.compositionRefNodeIds?.length || ""}
         </span>
         <CompositionSlot
@@ -110,7 +110,7 @@ export function ShotRefsBlock({
           atCapacity={atCapacity}
         />
       </div>
-      {atCapacity ? <p className="text-[9px] leading-3 text-accent-warning/80">参考上限 {SHOT_REF_ASSET_LIMIT} 张（角色+场景+构图）</p> : null}
+      {atCapacity ? <p className="text-[11px] leading-4 text-accent-warning/80">参考上限 {SHOT_REF_ASSET_LIMIT} 张（角色+场景+构图）</p> : null}
     </div>
   );
 }

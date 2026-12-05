@@ -88,19 +88,19 @@ export function CompositionSlot({ value, imageOptions, directorCaptures, onPatch
         onReorder={handleReorder}
         onRemove={toggle}
       />
-      {atCapacity ? <span className="text-[9px] font-bold text-accent-warning" data-shot-composition-full>参考上限 4 张</span> : null}
+      {atCapacity ? <span className="text-[11px] font-bold text-accent-warning" data-shot-composition-full>参考上限 4 张</span> : null}
       <Popover open={open} onOpenChange={(next) => !promoting && setOpen(next)}>
-        <PopoverTrigger render={<button type="button" className="inline-flex items-center gap-1 rounded-full border border-dashed border-line-strong px-2 py-0.5 text-[10px] text-ink-floor transition hover:border-accent-info/50 hover:text-accent-info" aria-label="添加构图参考" />}>
+        <PopoverTrigger render={<button type="button" className="inline-flex items-center gap-1 rounded-full border border-dashed border-line-strong px-2 py-0.5 text-[11px] text-ink-floor transition hover:border-accent-info/50 hover:text-accent-info" aria-label="添加构图参考" />}>
           <ImagePlus className="size-3" />
         </PopoverTrigger>
         <PopoverContent align="start" className="w-64 p-0">
           <ScrollArea className="max-h-64">
             <div className="p-1.5">
-              <p className="px-1 pb-1 text-[10px] font-bold uppercase tracking-wider text-ink-floor">画布图片（可多选）</p>
+              <p className="px-1 pb-1 text-[11px] font-bold uppercase tracking-wider text-ink-floor">画布图片（可多选）</p>
               {selectableImages.length === 0 ? <p className="px-1 pb-1.5 text-[11px] text-ink-floor">暂无可引用的图片节点</p> : selectableImages.map((o) => {
                 const isSel = selected.includes(o.id);
                 return (
-                  <button key={o.id} type="button" disabled={!isSel && atCapacity} className="flex w-full items-center gap-2 rounded-md px-1 py-1 text-left text-[12px] text-ink-soft transition hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-40" onClick={() => toggle(o.id)}>
+                  <button key={o.id} type="button" disabled={!isSel && atCapacity} className="flex w-full items-center gap-2 rounded-md px-1 py-1 text-left text-xs text-ink-soft transition hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-40" onClick={() => toggle(o.id)}>
                     {isSel ? <Check className="size-3 shrink-0 text-accent-info" /> : <span className="size-3 shrink-0" />}
                     {o.url ? <DeliveryImage src={o.url} alt="" className="size-8 shrink-0 rounded object-cover" /> : <span className="size-8 shrink-0 rounded bg-surface-deep" />}
                     <span className="min-w-0 flex-1 truncate">{o.label}</span>
@@ -109,12 +109,12 @@ export function CompositionSlot({ value, imageOptions, directorCaptures, onPatch
               })}
               {directorCaptures.length > 0 ? (
                 <>
-                  <p className="px-1 pb-1 pt-1.5 text-[10px] font-bold uppercase tracking-wider text-ink-floor">导演台截图</p>
+                  <p className="px-1 pb-1 pt-1.5 text-[11px] font-bold uppercase tracking-wider text-ink-floor">导演台截图</p>
                   {directorCaptures.map((cap, i) => (
-                    <button key={`${cap.directorNodeId}:${i}`} type="button" disabled={promoting != null} className="flex w-full items-center gap-2 rounded-md px-1 py-1 text-left text-[12px] text-ink-soft transition hover:bg-surface-hover disabled:opacity-50" onClick={() => void pickCapture(cap)}>
+                    <button key={`${cap.directorNodeId}:${i}`} type="button" disabled={promoting != null} className="flex w-full items-center gap-2 rounded-md px-1 py-1 text-left text-xs text-ink-soft transition hover:bg-surface-hover disabled:opacity-50" onClick={() => void pickCapture(cap)}>
                       <img src={cap.url} alt="" className="size-8 shrink-0 rounded object-cover" />
                       <span className="min-w-0 flex-1 truncate">{cap.fileName}</span>
-                      {promoting === cap.fileName ? <span className="size-3 shrink-0 animate-spin rounded-full border-2 border-line border-t-ink-soft" /> : <Badge variant="secondary" className="h-4 gap-0.5 px-1 text-[9px]"><Camera className="size-2.5" />导演台</Badge>}
+                      {promoting === cap.fileName ? <span className="size-3 shrink-0 animate-spin rounded-full border-2 border-line border-t-ink-soft" /> : <Badge variant="secondary" className="h-4 gap-0.5 px-1 text-[11px]"><Camera className="size-2.5" />导演台</Badge>}
                     </button>
                   ))}
                 </>

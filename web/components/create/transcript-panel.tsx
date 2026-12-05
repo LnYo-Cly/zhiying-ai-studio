@@ -65,10 +65,10 @@ export function TranscriptPanel({
         <p className="text-xs font-bold text-ink">转写</p>
         {status === "ready" && transcript ? (
           <>
-            <Badge variant="outline" className="tabular-nums text-[10px] text-ink-muted">{transcript.segments.length} 段</Badge>
-            <Badge variant="outline" className="tabular-nums text-[10px] text-ink-muted">{formatSegmentTime(transcript.duration)}</Badge>
-            {transcript.language ? <Badge variant="outline" className="text-[10px] text-ink-muted">{transcript.language}</Badge> : null}
-            {transcript.model ? <Badge variant="outline" className="max-w-28 truncate text-[10px] text-ink-floor" title={transcript.model}>{transcript.model}</Badge> : null}
+            <Badge variant="outline" className="tabular-nums text-[11px] text-ink-muted">{transcript.segments.length} 段</Badge>
+            <Badge variant="outline" className="tabular-nums text-[11px] text-ink-muted">{formatSegmentTime(transcript.duration)}</Badge>
+            {transcript.language ? <Badge variant="outline" className="text-[11px] text-ink-muted">{transcript.language}</Badge> : null}
+            {transcript.model ? <Badge variant="outline" className="max-w-28 truncate text-[11px] text-ink-floor" title={transcript.model}>{transcript.model}</Badge> : null}
           </>
         ) : null}
         <div className="min-w-0 flex-1" />
@@ -161,9 +161,9 @@ function TranscriptSegmentRow({ segment, selected, canDelete, onPick, onDelete }
       >
         <span className="flex items-center gap-1.5">
           {segment.speaker ? (
-            <Badge variant="secondary" className="h-4 px-1.5 text-[10px]">说话人 {segment.speaker}</Badge>
+            <Badge variant="secondary" className="h-4 px-1.5 text-[11px]">说话人 {segment.speaker}</Badge>
           ) : null}
-          <span className="tabular-nums text-[10px] text-ink-floor">
+          <span className="tabular-nums text-[11px] text-ink-floor">
             {formatSegmentTime(segment.start)}–{formatSegmentTime(segment.end)}
           </span>
         </span>
@@ -178,7 +178,7 @@ function TranscriptSegmentRow({ segment, selected, canDelete, onPick, onDelete }
           data-segment-delete={segment.id}
           onClick={onDelete}
           className={cn(
-            "absolute right-1 top-1 text-accent-danger opacity-0 transition-opacity hover:bg-rose-400/10",
+            "absolute right-1 top-1 text-accent-danger opacity-0 transition-opacity hover:bg-accent-danger/10",
             "group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100",
           )}
         >

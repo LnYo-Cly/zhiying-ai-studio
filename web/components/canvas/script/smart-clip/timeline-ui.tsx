@@ -210,9 +210,9 @@ export function TimelineEditor({ project, timelines, activeTimelineId, storyboar
           onRename={onRenameTimeline}
           onDelete={onDeleteTimeline}
         />
-        <Badge variant="outline" className="tabular-nums text-[10px] text-ink-muted" data-timeline-duration={formatTimecode(duration)}>{formatTimecode(duration)}</Badge>
-        <Badge variant="outline" className="text-[10px] text-ink-muted" data-timeline-ratio={project.aspectRatio}>{project.aspectRatio}</Badge>
-        {readOnly ? <Badge variant="outline" className="text-[10px] text-accent-warning">只读</Badge> : null}
+        <Badge variant="outline" className="tabular-nums text-[11px] text-ink-muted" data-timeline-duration={formatTimecode(duration)}>{formatTimecode(duration)}</Badge>
+        <Badge variant="outline" className="text-[11px] text-ink-muted" data-timeline-ratio={project.aspectRatio}>{project.aspectRatio}</Badge>
+        {readOnly ? <Badge variant="outline" className="text-[11px] text-accent-warning">只读</Badge> : null}
         <Button type="button" size="sm" variant="ghost" className="size-7 p-0" disabled={readOnly || !history.past.length} onClick={undo} aria-label="撤销" title="撤销（Ctrl+Z）">
           <Undo2 className="size-3.5" />
         </Button>

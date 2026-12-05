@@ -152,7 +152,7 @@ export function TimelineCanvas({ project, pxPerSec, selection, readOnly, playhea
           <div className="sticky left-0 z-10 shrink-0 border-r border-line-soft bg-surface-deep" style={{ width: TRACK_HEADER_WIDTH }} />
           <div className="relative flex-1">
             {ticks.map((t) => (
-              <span key={t} className="absolute top-0 h-full border-l border-line-soft pl-1 text-[9px] tabular-nums text-ink-floor" style={{ left: t * pxPerSec }}>
+              <span key={t} className="absolute top-0 h-full border-l border-line-soft pl-1 text-[11px] tabular-nums text-ink-floor" style={{ left: t * pxPerSec }}>
                 {formatTimecode(t)}
               </span>
             ))}
@@ -198,7 +198,7 @@ export function TimelineCanvas({ project, pxPerSec, selection, readOnly, playhea
                 onDrop={laneDrop(track)}
               >
                 {track.clips.length === 0 ? (
-                  <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-[10px] text-ink-floor" data-timeline-empty={track.id}>
+                  <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-[11px] text-ink-floor" data-timeline-empty={track.id}>
                     {track.kind === "video" ? "拖入资产或等待故事板初始化" : track.kind === "caption" ? "字幕轨（空）· 轨头 ⋯ 可加字幕" : `${TRACK_KIND_LABELS[track.kind]}（空）`}
                   </span>
                 ) : track.clips.map((clip) => (
@@ -240,12 +240,12 @@ export function TimelineCanvas({ project, pxPerSec, selection, readOnly, playhea
             <div className="sticky left-0 z-20 flex h-full shrink-0 items-center border-r border-line-soft bg-surface-panel/95 px-1.5" style={{ width: TRACK_HEADER_WIDTH }}>
               <Popover>
                 <PopoverTrigger
-                  render={<Button type="button" variant="ghost" size="sm" className="h-5 gap-1 px-1 text-[10px] text-ink-muted" aria-label="添加轨道" />}
+                  render={<Button type="button" variant="ghost" size="sm" className="h-5 gap-1 px-1 text-[11px] text-ink-muted" aria-label="添加轨道" />}
                 >
                   <ListPlus className="size-3" /> 加轨道
                 </PopoverTrigger>
                 <PopoverContent className="w-36 gap-1 p-1.5" align="start">
-                  <p className="px-1 pb-0.5 text-[10px] font-bold text-ink-floor">添加轨道</p>
+                  <p className="px-1 pb-0.5 text-[11px] font-bold text-ink-floor">添加轨道</p>
                   {(["video", "audio", "caption"] as const).map((kind) => (
                     <Button
                       key={kind} type="button" variant="ghost" size="sm"

@@ -104,7 +104,7 @@ export function ShotPromptBlock({ shot, previewPrompt, onPatch, projectId, scene
         <span className="flex items-center gap-1 text-[11px] font-bold text-ink-muted">
           生成提示词
           {dirty ? <span className="size-1.5 rounded-full bg-accent-warning" title="有未保存的编辑" data-shot-prompt-dirty /> : null}
-          {shot.promptOverride ? <span className="rounded bg-accent-warning/15 px-1 text-[9px] font-bold text-accent-warning">自定义</span> : null}
+          {shot.promptOverride ? <span className="rounded bg-accent-warning/15 px-1 text-[11px] font-bold text-accent-warning">自定义</span> : null}
         </span>
         <span className="flex items-center gap-1">
           {projectId ? (
@@ -112,7 +112,7 @@ export function ShotPromptBlock({ shot, previewPrompt, onPatch, projectId, scene
               type="button"
               variant="ghost"
               size="sm"
-              className="h-5 gap-1 px-1.5 text-[10px] text-ink-muted hover:text-ink"
+              className="h-5 gap-1 px-1.5 text-[11px] text-ink-muted hover:text-ink"
               disabled={polishing || !value.trim()}
               title={value.trim() ? "以当前文本为基础，AI 升级为完整电影级提示词（不自动保存）" : "先填写画面描述再润色"}
               onClick={() => void polish()}
@@ -123,11 +123,11 @@ export function ShotPromptBlock({ shot, previewPrompt, onPatch, projectId, scene
             </Button>
           ) : null}
           {shot.promptOverride ? (
-            <Button type="button" variant="ghost" size="sm" className="h-5 px-1.5 text-[10px] text-ink-floor hover:text-ink" onClick={() => { setDraft(null); onPatch({ promptOverride: undefined }); }}>
+            <Button type="button" variant="ghost" size="sm" className="h-5 px-1.5 text-[11px] text-ink-floor hover:text-ink" onClick={() => { setDraft(null); onPatch({ promptOverride: undefined }); }}>
               清除自定义
             </Button>
           ) : null}
-          <Button type="button" variant="outline" size="sm" className="h-5 px-1.5 text-[10px]" disabled={!dirty || !value.trim()} onClick={() => { onPatch({ promptOverride: value.trim() }); setDraft(null); }}>
+          <Button type="button" variant="outline" size="sm" className="h-5 px-1.5 text-[11px]" disabled={!dirty || !value.trim()} onClick={() => { onPatch({ promptOverride: value.trim() }); setDraft(null); }}>
             保存为自定义
           </Button>
         </span>
@@ -149,7 +149,7 @@ export function ShotPromptBlock({ shot, previewPrompt, onPatch, projectId, scene
       {mention != null && hits.length > 0 ? (
         <AtMentionAutocomplete candidates={hits} activeIndex={mentionIndex} onPick={pickMention} />
       ) : null}
-      <p className="mt-0.5 text-[10px] leading-3.5 text-ink-floor">覆盖自动组装；重拆自动清空。输入 @ 可点名角色/场景/构图/风格。</p>
+      <p className="mt-0.5 text-[11px] leading-4 text-ink-floor">覆盖自动组装；重拆自动清空。输入 @ 可点名角色/场景/构图/风格。</p>
     </div>
   );
 }

@@ -27,19 +27,19 @@ export function SceneLocationChip({ value, options, asReference, onPatch, onPatc
   if (value) {
     return (
       <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger render={<button type="button" className="inline-flex shrink-0 items-center gap-0.5 rounded bg-accent-success/10 px-1.5 py-px text-[10px] text-accent-success hover:bg-accent-success/20" data-location-chip={value} />}>
+        <PopoverTrigger render={<button type="button" className="inline-flex shrink-0 items-center gap-0.5 rounded bg-accent-success/10 px-1.5 py-px text-[11px] text-accent-success hover:bg-accent-success/20" data-location-chip={value} />}>
           <MapPin className="size-2.5" />
           <span className="max-w-24 truncate">{selected?.label ?? "已失效"}</span>
         </PopoverTrigger>
         <PopoverContent align="start" className="w-52 p-2">
           {onPatchReference ? (
             <label className="flex items-center justify-between gap-2 rounded-md px-1 py-1 text-[11px] text-ink-soft" data-location-reference>
-              <span>作为画面参考<span className="block text-[9px] text-ink-floor">生成时并入参考图，保持同一地点</span></span>
+              <span>作为画面参考<span className="block text-[11px] text-ink-floor">生成时并入参考图，保持同一地点</span></span>
               <input
                 type="checkbox"
                 checked={Boolean(asReference)}
                 onChange={(e) => onPatchReference(e.target.checked || undefined)}
-                className="size-3.5 accent-emerald-400"
+                className="size-3.5 accent-primary"
               />
             </label>
           ) : null}
@@ -61,8 +61,8 @@ export function SceneLocationChip({ value, options, asReference, onPatch, onPatc
         <ScrollArea className="max-h-56">
           <div className="p-1.5">
             {options.length === 0 ? <p className="px-2 py-3 text-center text-[11px] text-ink-floor">画布上暂无图片/场景节点</p> : options.map((o) => (
-              <button key={o.id} type="button" className="flex w-full items-center gap-2 rounded-md px-1 py-1 text-left text-[12px] text-ink-soft transition hover:bg-surface-hover" onClick={() => { onPatch(o.id); setOpen(false); }}>
-                {o.url ? <DeliveryImage src={o.url} alt="" className="size-7 shrink-0 rounded object-cover" /> : <span className="grid size-7 shrink-0 place-items-center rounded bg-surface-deep text-[9px] text-ink-floor">场景</span>}
+              <button key={o.id} type="button" className="flex w-full items-center gap-2 rounded-md px-1 py-1 text-left text-xs text-ink-soft transition hover:bg-surface-hover" onClick={() => { onPatch(o.id); setOpen(false); }}>
+                {o.url ? <DeliveryImage src={o.url} alt="" className="size-7 shrink-0 rounded object-cover" /> : <span className="grid size-7 shrink-0 place-items-center rounded bg-surface-deep text-[11px] text-ink-floor">场景</span>}
                 <span className="min-w-0 flex-1 truncate">{o.label}</span>
               </button>
             ))}
