@@ -7,18 +7,23 @@ import io.github.lnyocly.zhiying.domain.billing.adapter.repository.ProviderRepos
 import io.github.lnyocly.zhiying.domain.billing.model.entity.ProviderEntity;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.LongSupplier;
 
 @Service
 public class ProviderCaseImpl implements IProviderCase {
     private static final Logger log = LoggerFactory.getLogger(ProviderCaseImpl.class);
-    private static final long CACHE_TTL_MS = 30_000;
+    static final long CACHE_TTL_MS = 30_000;
 
     public record ResolvedProvider(String id, String baseUrl, String apiKey) {
         public boolean usable() {
@@ -26,20 +31,32 @@ public class ProviderCaseImpl implements IProviderCase {
         }
     }
 
+    private record CacheSnapshot(Map<String, ResolvedProvider> entries, long loadedAtMs) {
+    }
+
+    private static final CacheSnapshot EMPTY_SNAPSHOT = new CacheSnapshot(Map.of(), 0L);
+
     private final ProviderRepository providers;
     private final ProviderSecretCipher crypto;
-    private final Map<String, ResolvedProvider> cache = new ConcurrentHashMap<>();
-    private volatile long cacheTimestamp;
+    private final LongSupplier clock;
+    private final ReentrantLock refreshLock = new ReentrantLock();
+    private final AtomicLong invalidationSeq = new AtomicLong(0L);
+    private volatile CacheSnapshot snapshot = EMPTY_SNAPSHOT;
 
+    @Autowired
     public ProviderCaseImpl(ProviderRepository providers, ProviderSecretCipher crypto) {
+        this(providers, crypto, System::currentTimeMillis);
+    }
+
+    ProviderCaseImpl(ProviderRepository providers, ProviderSecretCipher crypto, LongSupplier clock) {
         this.providers = providers;
         this.crypto = crypto;
+        this.clock = clock;
     }
 
     public ResolvedProvider resolve(String providerId) {
         if (providerId == null) return null;
-        refreshCacheIfNeeded();
-        return cache.get(providerId.toLowerCase(java.util.Locale.ROOT));
+        return refreshSnapshotIfNeeded().entries().get(providerId.toLowerCase(Locale.ROOT));
     }
 
     public List<ProviderEntity> listAll() {
@@ -112,26 +129,59 @@ public class ProviderCaseImpl implements IProviderCase {
     }
 
     public void invalidateCache() {
-        cache.clear();
-        cacheTimestamp = 0;
+        invalidationSeq.incrementAndGet();
+        snapshot = EMPTY_SNAPSHOT;
     }
 
-    private void refreshCacheIfNeeded() {
-        if (System.currentTimeMillis() - cacheTimestamp < CACHE_TTL_MS) return;
-        cache.clear();
+    private CacheSnapshot refreshSnapshotIfNeeded() {
+        CacheSnapshot current = snapshot;
+        if (isFresh(current, clock.getAsLong())) {
+            return current;
+        }
+        refreshLock.lock();
         try {
+            current = snapshot;
+            if (isFresh(current, clock.getAsLong())) {
+                return current;
+            }
+            for (int attempt = 0; attempt < 2; attempt++) {
+                long seqBefore = invalidationSeq.get();
+                Map<String, ResolvedProvider> fresh = loadEnabledProviders();
+                if (fresh == null) {
+                    return snapshot;
+                }
+                CacheSnapshot next = new CacheSnapshot(Map.copyOf(fresh), clock.getAsLong());
+                if (invalidationSeq.get() == seqBefore) {
+                    snapshot = next;
+                    return next;
+                }
+            }
+            return snapshot;
+        } finally {
+            refreshLock.unlock();
+        }
+    }
+
+    private Map<String, ResolvedProvider> loadEnabledProviders() {
+        try {
+            Map<String, ResolvedProvider> fresh = new HashMap<>();
             for (ProviderEntity provider : providers.listEnabled()) {
                 try {
-                    cache.put(provider.getId().toLowerCase(java.util.Locale.ROOT),
+                    fresh.put(provider.getId().toLowerCase(Locale.ROOT),
                             new ResolvedProvider(provider.getId(), provider.getBaseUrl(),
                                     crypto.decrypt(provider.getApiKeyCipher())));
                 } catch (Exception exception) {
                     log.warn("cannot decrypt key for provider {}: {}", provider.getId(), exception.toString());
                 }
             }
+            return fresh;
         } catch (Exception exception) {
             log.warn("provider cache refresh failed: {}", exception.toString());
+            return null;
         }
-        cacheTimestamp = System.currentTimeMillis();
+    }
+
+    private static boolean isFresh(CacheSnapshot snap, long nowMs) {
+        return snap.loadedAtMs() > 0L && nowMs - snap.loadedAtMs() < CACHE_TTL_MS;
     }
 }
