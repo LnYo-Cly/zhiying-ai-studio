@@ -18,7 +18,7 @@ export function ImageCardStrip({ assets, index, assetIds, projectId, nodeId, onP
 }) {
   return (
     <div
-      className="absolute inset-x-0 bottom-0 z-20 flex translate-y-1 items-end gap-1.5 bg-black/80 px-2 pb-1.5 pt-6 opacity-0 transition-[transform,opacity] duration-200 group-hover/node:translate-y-0 group-hover/node:opacity-100"
+      className="absolute inset-x-0 bottom-0 z-20 flex translate-y-1 items-end gap-1.5 bg-gradient-to-t from-surface-deep/95 via-surface-deep/75 to-transparent px-2 pb-1.5 pt-6 opacity-0 transition-[transform,opacity] duration-200 group-hover/node:translate-y-0 group-hover/node:opacity-100"
       onClick={(event) => event.stopPropagation()}
       onPointerDown={(event) => event.stopPropagation()}
       data-image-card-strip
@@ -86,7 +86,7 @@ function StripThumb({ asset, index, selected, assetId, projectId, nodeId, onPick
           <TriangleAlert className="size-3" aria-hidden="true" />
         </span>
       ) : null}
-      {selected ? <span className="pointer-events-none absolute left-0.5 top-0.5 rounded bg-white/85 px-1 text-[8px] font-black text-black">主图</span> : null}
+      {selected ? <span className="pointer-events-none absolute left-0.5 top-0.5 rounded bg-primary px-1 py-px text-[11px] font-semibold leading-none text-primary-foreground">主图</span> : null}
       {isError ? (
         <div className="absolute inset-x-0 bottom-0 z-10 hidden items-center justify-center gap-1 bg-black/70 px-1 py-1 group-hover/card:flex">
           <button

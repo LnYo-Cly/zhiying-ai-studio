@@ -37,13 +37,13 @@ export function RetiredNodeCard({
           className="flex items-center gap-1 px-0.5"
           style={{ transform: "scale(var(--canvas-inv-zoom, 1))", transformOrigin: "left center", whiteSpace: "nowrap", maxWidth: `calc(${Math.round(node.box.width)}px * var(--canvas-zoom, 1))` }}
         >
-          <meta.icon className="size-[14px] shrink-0 text-ink-muted" aria-hidden="true" />
-          <span className="truncate text-[13px] text-ink-muted/80">{node.title}</span>
+          <meta.icon className="size-3.5 shrink-0 text-ink-muted" aria-hidden="true" />
+          <span className="truncate text-xs text-ink-muted/80">{node.title}</span>
         </div>
       </div>
       <article
-        className={`relative overflow-hidden rounded-[12px] border transition-colors duration-150 ${selected ? "z-30 border-canvas-emphasis" : "z-10 border-line bg-surface-node hover:border-line-strong"}`}
-        style={{ width: node.box.width, height: node.box.height }}
+        className={`relative overflow-hidden rounded-[12px] border transition-colors duration-150 ${selected ? "z-30 border-canvas-emphasis" : "z-10 border-line hover:border-line-strong"}`}
+        style={{ width: node.box.width, height: node.box.height, background: "var(--canvas-node-fill)", boxShadow: selected ? "var(--canvas-node-active-shadow)" : "var(--canvas-node-shadow)" }}
         role="group"
         tabIndex={0}
         aria-label={`${node.title}（已停用节点）`}
@@ -54,9 +54,9 @@ export function RetiredNodeCard({
           if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onSelect(node.id); }
         }}
       >
-        <div className="flex size-full flex-col items-center justify-center gap-2 bg-surface-app px-5 py-4">
-          <meta.icon className="size-10 shrink-0 text-ink/10" aria-hidden="true" />
-          <p className="text-center text-[13px] leading-5 text-ink-muted">已停用节点</p>
+        <div className="flex size-full flex-col items-center justify-center gap-2 bg-transparent px-5 py-4">
+          <span className="grid size-11 shrink-0 place-items-center rounded-xl border border-line-soft/70 bg-surface-hover/40 text-ink-floor"><meta.icon className="size-5" strokeWidth={1.6} aria-hidden="true" /></span>
+          <p className="text-center text-xs leading-5 text-ink-muted">已停用节点</p>
           <p className="text-center text-[11px] leading-4 text-ink-floor">该类型已下线，可删除</p>
         </div>
       </article>

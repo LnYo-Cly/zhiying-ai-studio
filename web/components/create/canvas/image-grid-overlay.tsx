@@ -23,9 +23,9 @@ export function ImageGridOverlay({ assets, index, assetIds, projectId, onPick, o
       <DialogContent
         showCloseButton
         data-image-grid-overlay
-        className="max-h-[88vh] w-[min(760px,92vw)] gap-3 border-white/10 bg-black/95 p-4 sm:max-w-[92vw]"
+        className="max-h-[88vh] w-[min(760px,92vw)] gap-3 border-line-strong bg-surface-deep/95 p-4 backdrop-blur-md sm:max-w-[92vw]"
       >
-        <DialogTitle className="text-[13px] font-semibold text-white/85">
+        <DialogTitle className="text-sm font-semibold text-ink">
           全部图片 · {assets.length} 张
         </DialogTitle>
         <div className={`grid grid-cols-2 gap-3 overflow-y-auto ${assets.length > 4 ? "sm:grid-cols-3" : ""}`}>
@@ -87,13 +87,13 @@ function GridCell({ asset, index, isPrimary, assetId, projectId, onPick, onClose
         />
       )}
       {isPrimary ? (
-        <span className="pointer-events-none absolute left-1.5 top-1.5 rounded bg-white/85 px-1.5 py-px text-[10px] font-black text-black">主图</span>
+        <span className="pointer-events-none absolute left-1.5 top-1.5 rounded bg-primary px-1.5 py-0.5 text-[11px] font-semibold leading-none text-primary-foreground">主图</span>
       ) : null}
       {!isLoading && !isError ? (
         <div className="absolute right-1.5 top-1.5 flex items-center gap-1">
           <button
             type="button"
-            className="flex items-center gap-1 rounded-full bg-black/70 px-2 py-1 text-[11px] font-medium text-white/85 transition hover:bg-black/90"
+            className="flex items-center gap-1 rounded-full border border-line/60 bg-surface-toolbar/90 px-2 py-1 text-[11px] font-medium text-ink backdrop-blur-sm transition hover:bg-surface-hover"
             aria-label={`下载第 ${i + 1} 张`}
             onClick={() => window.open(url, "_blank")}
           >
@@ -102,7 +102,7 @@ function GridCell({ asset, index, isPrimary, assetId, projectId, onPick, onClose
           {isPrimary ? (
             <button
               type="button"
-              className="flex items-center gap-1 rounded-full bg-black/70 px-2 py-1 text-[11px] font-medium text-white/85 transition hover:bg-black/90"
+              className="flex items-center gap-1 rounded-full border border-line/60 bg-surface-toolbar/90 px-2 py-1 text-[11px] font-medium text-ink backdrop-blur-sm transition hover:bg-surface-hover"
               aria-label="收起图片网格"
               onClick={onClose}
             >
@@ -111,7 +111,7 @@ function GridCell({ asset, index, isPrimary, assetId, projectId, onPick, onClose
           ) : (
             <button
               type="button"
-              className="flex items-center gap-1 rounded-full bg-black/70 px-2 py-1 text-[11px] font-medium text-white/85 transition hover:bg-black/90"
+              className="flex items-center gap-1 rounded-full border border-line/60 bg-surface-toolbar/90 px-2 py-1 text-[11px] font-medium text-ink backdrop-blur-sm transition hover:bg-surface-hover"
               aria-label={`设第 ${i + 1} 张为主图`}
               onClick={() => onPick(i)}
             >

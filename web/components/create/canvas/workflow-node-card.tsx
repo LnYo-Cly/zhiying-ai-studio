@@ -161,7 +161,7 @@ function WorkflowNodeCardImpl({
         height: node.box.height,
         background: "var(--canvas-node-fill)",
         borderColor: emphasized ? "var(--canvas-node-active-stroke)" : "var(--canvas-node-stroke)",
-        boxShadow: emphasized || hovered ? "var(--canvas-node-hover-shadow)" : "var(--canvas-node-shadow)",
+        boxShadow: emphasized ? "var(--canvas-node-active-shadow)" : hovered ? "var(--canvas-node-hover-shadow)" : "var(--canvas-node-shadow)",
       };
   const shellClass = selected
     ? `z-30${dragging ? " cursor-grabbing" : ""}`
@@ -216,7 +216,7 @@ function WorkflowNodeCardImpl({
 
       {/* ── Card body ── */}
       <article
-        className={`relative overflow-hidden rounded-[12px] border transition-[box-shadow,border-color] duration-150 ${shellClass} ${editing && isTextNode ? "!bg-surface-app" : ""}`}
+        className={`relative overflow-hidden rounded-[12px] border transition-[box-shadow,border-color] duration-150 ${shellClass}`}
         style={shellStyle}
         role="group"
         tabIndex={0}

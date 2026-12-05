@@ -43,11 +43,11 @@ export function PileStackCard({ group, members, bounds, onGroupFrameDragStart, o
       onDoubleClick={stop}
       title="点击打开堆叠画廊"
     >
-      <div aria-hidden="true" className="absolute inset-0 translate-x-3 translate-y-3 rounded-[16px] border border-line-soft bg-surface-node/40" />
-      <div aria-hidden="true" className="absolute inset-0 translate-x-1.5 translate-y-1.5 rounded-[16px] border border-line-soft bg-surface-node/70" />
-      <div className="relative w-[220px] rounded-[16px] border border-line bg-surface-node p-3 shadow-card">
+      <div aria-hidden="true" className="absolute inset-0 translate-x-3 translate-y-3 rounded-2xl border border-line-soft bg-surface-node/40" />
+      <div aria-hidden="true" className="absolute inset-0 translate-x-1.5 translate-y-1.5 rounded-2xl border border-line-soft bg-surface-node/70" />
+      <div className="relative w-[220px] rounded-2xl border border-line bg-surface-node p-3 shadow-card">
         <div className="flex items-center gap-2">
-          <span className="relative size-10 shrink-0 overflow-hidden rounded-md bg-surface-deep">
+          <span className="relative size-10 shrink-0 overflow-hidden rounded-lg bg-surface-deep">
             {cover ? (
               <DeliveryImage src={cover.url} alt="" className="absolute inset-0 size-full object-cover" draggable={false} />
             ) : (
@@ -55,12 +55,12 @@ export function PileStackCard({ group, members, bounds, onGroupFrameDragStart, o
             )}
           </span>
           <span className="min-w-0 flex-1 truncate text-xs font-medium text-ink">{group.title}</span>
-          <span className="shrink-0 rounded-full bg-ink/10 px-1.5 py-0.5 text-[10px] text-ink-muted">{members.length} 项</span>
+          <span className="shrink-0 rounded-full bg-ink/10 px-1.5 py-0.5 text-[11px] tabular-nums text-ink-muted">{members.length} 项</span>
         </div>
         <div className="mt-2 flex items-center gap-1">
           <button
             type="button"
-            className="flex h-6 items-center gap-1 rounded-md bg-ink/10 px-2 text-[11px] text-ink transition hover:bg-ink/15"
+            className="flex h-6 items-center gap-1 rounded-lg bg-ink/10 px-2 text-[11px] text-ink transition hover:bg-ink/15"
             onPointerDown={stop}
             onClick={(event) => { event.stopPropagation(); emitPileOpen(group.id); }}
           >

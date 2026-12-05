@@ -15,19 +15,19 @@ export function TextFontToolbar({ nodeId, current, disabled = false }: { nodeId:
         title={`减小字号（最小 ${TEXT_FONT_SIZE_MIN}px）`}
         disabled={disabled || size <= TEXT_FONT_SIZE_MIN}
         onClick={(event) => { event.stopPropagation(); set("down"); }}
-        className="grid size-8 place-items-center rounded-lg text-[13px] font-semibold text-ink-muted transition hover:bg-surface-hover hover:text-ink disabled:opacity-40"
+        className="grid size-8 place-items-center rounded-lg text-xs font-semibold text-ink-muted transition hover:bg-surface-hover hover:text-ink disabled:opacity-40"
         onPointerDown={(event) => event.stopPropagation()}
       >
         A−
       </button>
-      <span className="min-w-8 text-center text-[10px] tabular-nums text-ink-floor" aria-live="polite">{size}px</span>
+      <span className="min-w-8 text-center text-[11px] tabular-nums text-ink-floor" aria-live="polite">{size}px</span>
       <button
         type="button"
         aria-label="增大字号"
         title={`增大字号（最大 ${TEXT_FONT_SIZE_MAX}px）`}
         disabled={disabled || size >= TEXT_FONT_SIZE_MAX}
         onClick={(event) => { event.stopPropagation(); set("up"); }}
-        className="grid size-8 place-items-center rounded-lg text-[13px] font-semibold text-ink-muted transition hover:bg-surface-hover hover:text-ink disabled:opacity-40"
+        className="grid size-8 place-items-center rounded-lg text-xs font-semibold text-ink-muted transition hover:bg-surface-hover hover:text-ink disabled:opacity-40"
         onPointerDown={(event) => event.stopPropagation()}
       >
         A+

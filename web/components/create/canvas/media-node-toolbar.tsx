@@ -162,16 +162,16 @@ function VideoReshootMenu({ onAction }: { onAction: (action: string) => void }) 
           <RefreshCw className="size-3.5 text-ink-muted" aria-hidden />
           <span className="flex flex-col items-start">
             重拍本段
-            <span className="text-[10px] text-ink-floor">同参数重生成，结果落新节点</span>
+            <span className="text-[11px] text-ink-floor">同参数重生成，结果落新节点</span>
           </span>
         </button>
         <div className="mt-1 border-t border-line-soft pt-1.5">
-          <div className="px-2 pb-1 text-[10px] font-semibold text-ink-floor">智能续写（尾帧接首帧）</div>
+          <div className="px-2 pb-1 text-[11px] font-semibold text-ink-floor">智能续写（尾帧接首帧）</div>
           <textarea
             value={continuePrompt}
             onChange={(event) => setContinuePrompt(event.target.value)}
             rows={2}
-            className="mx-1.5 w-[calc(100%-12px)] resize-none rounded-md border border-line bg-surface-node px-2 py-1 text-[12px] text-ink outline-none placeholder:text-ink-floor focus:border-line-strong"
+            className="mx-1.5 w-[calc(100%-12px)] resize-none rounded-md border border-line bg-surface-node px-2 py-1 text-xs text-ink outline-none placeholder:text-ink-floor focus:border-line-strong"
             placeholder="续写提示词"
             aria-label="续写提示词"
             onPointerDown={(event) => event.stopPropagation()}
@@ -252,11 +252,11 @@ function TitleCardMenu({ onAction }: { onAction: (action: string) => void }) {
         <span className="whitespace-nowrap">片头</span>
       </PopoverTrigger>
       <PopoverContent className="w-56 p-1.5" align="center">
-        <div className="px-2 pb-1 text-[10px] font-semibold text-ink-floor">片名（叠在首帧图上合成片头）</div>
+        <div className="px-2 pb-1 text-[11px] font-semibold text-ink-floor">片名（叠在首帧图上合成片头）</div>
         <input
           value={title}
           onChange={(event) => setTitle(event.target.value)}
-          className="mx-1.5 h-8 w-[calc(100%-12px)] rounded-md border border-line bg-surface-node px-2 text-[12px] text-ink outline-none placeholder:text-ink-floor focus:border-line-strong"
+          className="mx-1.5 h-8 w-[calc(100%-12px)] rounded-md border border-line bg-surface-node px-2 text-xs text-ink outline-none placeholder:text-ink-floor focus:border-line-strong"
           placeholder="输入片名"
           aria-label="片名"
           onPointerDown={(event) => event.stopPropagation()}

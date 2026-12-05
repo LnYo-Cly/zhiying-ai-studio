@@ -50,8 +50,8 @@ export function CompareNodeLeaf({ node }: WorkflowNodeLeafProps) {
 
   if (!sourceUrls.length) {
     return (
-      <div className="flex size-full flex-col items-center justify-center gap-2 bg-surface-app px-4 py-3" data-compare-empty>
-        <Images className="size-8 shrink-0 text-ink/15" aria-hidden />
+      <div className="flex size-full flex-col items-center justify-center gap-2.5 bg-transparent px-4 py-3" data-compare-empty>
+        <span className="grid size-11 shrink-0 place-items-center rounded-xl border border-line-soft/70 bg-surface-hover/40 text-ink-floor"><Images className="size-5" strokeWidth={1.6} aria-hidden /></span>
         <p className="text-center text-xs leading-5 text-ink-muted">连接两张图片后对比</p>
       </div>
     );

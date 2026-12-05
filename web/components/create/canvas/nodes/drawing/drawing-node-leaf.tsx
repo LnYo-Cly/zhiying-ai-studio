@@ -72,8 +72,8 @@ export function DrawingNodeLeaf({ node, onMediaDimensions }: WorkflowNodeLeafPro
   let body;
   if (node.status === "error") {
     body = (
-      <div className="flex size-full flex-col items-center justify-center gap-3 bg-surface-app px-5 py-4" data-drawing-error>
-        <ImageIcon className="size-10 shrink-0 text-ink/10" aria-hidden="true" />
+      <div className="flex size-full flex-col items-center justify-center gap-3 bg-transparent px-5 py-4" data-drawing-error>
+        <span className="grid size-11 shrink-0 place-items-center rounded-xl border border-line-soft/70 bg-surface-hover/40 text-ink-floor"><ImageIcon className="size-5" strokeWidth={1.6} aria-hidden="true" /></span>
         <p className="text-center text-xs leading-5 text-ink-muted">{node.errorDetails || "绘图内容不可用"}</p>
         <Button type="button" variant="outline" size="sm" onClick={openEditor}>重新打开绘图</Button>
       </div>
@@ -82,12 +82,12 @@ export function DrawingNodeLeaf({ node, onMediaDimensions }: WorkflowNodeLeafPro
     body = (
       <button
         type="button"
-        className="flex size-full flex-col items-center justify-center gap-2 border-2 border-dashed border-line-soft bg-surface-app px-5 py-4 text-ink-muted transition-colors hover:border-line-strong hover:text-ink"
+        className="flex size-full flex-col items-center justify-center gap-2.5 bg-transparent px-5 py-4 text-ink-muted transition-colors hover:bg-surface-hover/25 hover:text-ink"
         onClick={openEditor}
         data-drawing-empty
       >
-        <PencilLine className="size-8 shrink-0 text-ink/15" aria-hidden="true" />
-        <span className="text-xs">打开绘图</span>
+        <span className="grid size-11 shrink-0 place-items-center rounded-xl border border-dashed border-line-strong/70 bg-surface-hover/40 text-ink-floor"><PencilLine className="size-5" strokeWidth={1.6} aria-hidden="true" /></span>
+        <span className="text-xs font-medium">打开绘图</span>
       </button>
     );
   } else {

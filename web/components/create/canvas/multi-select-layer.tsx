@@ -194,7 +194,7 @@ export function GroupLayer({ groups, nodesById, selectedNodeId, onGroupFrameDrag
         // 成员节点渲染在其上，点击优先命中节点自身；露出的 10px 边圈与标题即组的手柄。
         return <div
           key={group.id}
-          className={`absolute cursor-move rounded-[20px] border bg-surface-node/60 ${isDropTarget ? "border-line-strong" : kind === "storyboard" ? "border-canvas-emphasis/45" : kind === "reference" ? "border-primary/35" : "border-line-soft"}`}
+          className={`absolute cursor-move rounded-2xl border bg-surface-node/60 ${isDropTarget ? "border-line-strong" : kind === "storyboard" ? "border-canvas-emphasis/45" : kind === "reference" ? "border-primary/35" : "border-line-soft"}`}
           style={{ left: bounds.left, top: bounds.top, width: bounds.width, height: bounds.height }}
           data-node-group={group.id}
           data-group-kind={kind}
@@ -202,7 +202,7 @@ export function GroupLayer({ groups, nodesById, selectedNodeId, onGroupFrameDrag
           onPointerDown={(event) => onGroupFrameDragStart?.(group.nodeIds, event)}
           onClick={(event) => event.stopPropagation()}
         >
-          {isDropTarget ? <span aria-hidden="true" className="pointer-events-none absolute inset-0 rounded-[20px] bg-canvas-emphasis/[0.06]" /> : null}
+          {isDropTarget ? <span aria-hidden="true" className="pointer-events-none absolute inset-0 rounded-2xl bg-canvas-emphasis/[0.06]" /> : null}
           <span
             className="absolute -top-0.5 left-3 flex -translate-y-full cursor-move items-center gap-1 whitespace-nowrap rounded-t-md border border-b-0 border-line-soft bg-surface-node/60 px-1.5 text-xs text-ink-muted"
             onDoubleClick={(event) => { event.stopPropagation(); onGroupAction?.(group.id, "collapse"); }}
@@ -223,7 +223,7 @@ export function GroupLayer({ groups, nodesById, selectedNodeId, onGroupFrameDrag
               <button
                 type="button"
                 data-group-connect
-                className="flex h-4 items-center gap-0.5 rounded-sm px-1 text-[10px] text-ink-muted transition hover:bg-surface-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
+                className="flex h-4 items-center gap-0.5 rounded-sm px-1 text-[11px] text-ink-muted transition hover:bg-surface-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
                 title={connectable ? "把整组连接到当前选中的下游节点" : "先选中一个组外下游节点"}
                 disabled={!connectable}
                 onPointerDown={(event) => event.stopPropagation()}
@@ -247,16 +247,16 @@ function GroupIdentity({ group }: { group: NodeGroup }) {
     const order = group.order?.length ? group.order : group.nodeIds;
     return (
       <>
-        <span data-group-kind-badge className="rounded-sm bg-canvas-emphasis/15 px-1 text-[10px] font-medium text-canvas-emphasis">分镜</span>
+        <span data-group-kind-badge className="rounded-sm bg-canvas-emphasis/15 px-1 text-[11px] font-medium text-canvas-emphasis">分镜</span>
         {order.slice(0, 4).map((id, index) => (
-          <span key={`${id}-${index}`} data-group-order className="text-[10px] tabular-nums text-ink-muted">镜 {index + 1}</span>
+          <span key={`${id}-${index}`} data-group-order className="text-[11px] tabular-nums text-ink-muted">镜 {index + 1}</span>
         ))}
-        {order.length > 4 ? <span className="text-[10px] text-ink-floor">+{order.length - 4}</span> : null}
+        {order.length > 4 ? <span className="text-[11px] text-ink-floor">+{order.length - 4}</span> : null}
       </>
     );
   }
   if (kind === "reference") {
-    return <span data-group-kind-badge className="rounded-sm bg-primary/15 px-1 text-[10px] font-medium text-primary">引用</span>;
+    return <span data-group-kind-badge className="rounded-sm bg-primary/15 px-1 text-[11px] font-medium text-primary">引用</span>;
   }
   return null;
 }
@@ -280,9 +280,9 @@ function CollapsedGroupCard({ group, memberCount, bounds, selectedNodeId, onGrou
       onClick={stop}
       onDoubleClick={stop}
     >
-      <div aria-hidden="true" className="absolute inset-0 translate-x-3 translate-y-3 rounded-[16px] border border-line-soft bg-surface-node/40" />
-      <div aria-hidden="true" className="absolute inset-0 translate-x-1.5 translate-y-1.5 rounded-[16px] border border-line-soft bg-surface-node/70" />
-      <div className="relative w-[220px] rounded-[16px] border border-line bg-surface-node p-3 shadow-card">
+      <div aria-hidden="true" className="absolute inset-0 translate-x-3 translate-y-3 rounded-2xl border border-line-soft bg-surface-node/40" />
+      <div aria-hidden="true" className="absolute inset-0 translate-x-1.5 translate-y-1.5 rounded-2xl border border-line-soft bg-surface-node/70" />
+      <div className="relative w-[220px] rounded-2xl border border-line bg-surface-node p-3 shadow-card">
         <div className="flex items-center gap-1.5">
           {renaming ? (
             <input
@@ -299,7 +299,7 @@ function CollapsedGroupCard({ group, memberCount, bounds, selectedNodeId, onGrou
               <GroupIdentity group={group} /> {group.title}
             </span>
           )}
-          <span className="shrink-0 rounded-full bg-ink/10 px-1.5 py-0.5 text-[10px] text-ink-muted">{memberCount} 个节点</span>
+          <span className="shrink-0 rounded-full bg-ink/10 px-1.5 py-0.5 text-[11px] tabular-nums text-ink-muted">{memberCount} 个节点</span>
         </div>
         <div className="mt-2 flex items-center gap-1">
           <button

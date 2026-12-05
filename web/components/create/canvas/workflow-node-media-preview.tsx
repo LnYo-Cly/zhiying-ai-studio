@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { Film, Pause, Play, TriangleAlert } from "lucide-react";
+import { ArrowUpRight, Film, Pause, Play, TriangleAlert } from "lucide-react";
 import { ImageCardStrip } from "./image-card-strip";
 import { ImageGridOverlay } from "./image-grid-overlay";
 import { useEffect, useRef, useState } from "react";
@@ -80,7 +80,7 @@ export function ImageContentPreview({ srcs = [], assets, assetIds, projectId, no
   if (!imageAssets.length) {
     return (
       <div className="relative grid size-full place-items-center bg-surface-deep px-3 text-center" data-image-content-preview data-media-broken>
-        <p className="text-[12px] leading-5 text-ink-floor">预览失效，请重新上传图片</p>
+        <p className="text-xs leading-5 text-ink-floor">预览失效，请重新上传图片</p>
       </div>
     );
   }
@@ -106,7 +106,7 @@ export function ImageContentPreview({ srcs = [], assets, assetIds, projectId, no
           {imageAssets.slice(0, 5).map((_, i) => (
             <span
               key={i}
-              className="absolute inset-0 rounded-[10px] border border-line bg-surface-card shadow-[0_2px_8px_rgba(0,0,0,0.35)]"
+              className="absolute inset-0 rounded-xl border border-line bg-surface-card shadow-card"
               style={{ transform: `translate(${(i + 1) * 5}px, ${(i + 1) * 3}px) rotate(${(i + 1) * 1.2}deg)`, zIndex: 5 - i }}
             />
           ))}
@@ -122,7 +122,7 @@ export function ImageContentPreview({ srcs = [], assets, assetIds, projectId, no
             <Badge variant="outline" className="absolute right-2 top-2 grid size-6 place-items-center rounded-full border-accent-danger/40 bg-surface-node p-0 text-accent-danger">
               <TriangleAlert className="size-3.5" aria-hidden="true" />
             </Badge>
-            <p className="text-[12px] leading-5 text-ink-floor">图片加载失败，请重新上传</p>
+            <p className="text-xs leading-5 text-ink-floor">图片加载失败，请重新上传</p>
           </div>
         ) : (
           <Image
@@ -154,12 +154,12 @@ export function ImageContentPreview({ srcs = [], assets, assetIds, projectId, no
           {/* ↗ N张 角标（NC-05）：点开独立 overlay 网格层；常驻可点，不再随 hover 淡出。 */}
           <button
             type="button"
-            className="absolute right-1.5 top-1.5 z-20 rounded-full bg-black/70 px-2 py-px text-[10px] font-bold tabular-nums text-white/85 transition hover:bg-black/90"
+            className="absolute right-1.5 top-1.5 z-20 inline-flex items-center gap-0.5 rounded-full border border-white/15 bg-black/75 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-white/90 backdrop-blur-sm transition hover:bg-black/90"
             aria-label={`展开全部 ${imageAssets.length} 张图片`}
             onClick={(event) => { event.stopPropagation(); setExpanded(true); }}
             onPointerDown={(event) => event.stopPropagation()}
           >
-            ↗ {imageAssets.length}张
+            <ArrowUpRight className="size-3" aria-hidden="true" />{imageAssets.length}张
           </button>
           <ImageCardStrip assets={imageAssets} index={currentIndex} assetIds={assetIds} projectId={projectId} nodeId={nodeId} onPick={pickPrimary} />
           {expanded ? (
@@ -176,10 +176,10 @@ export function DraftVideoResultPreview({ nodeId, children }: { nodeId: Workflow
   return (
     <div className="relative size-full" data-draft-result>
       {children}
-      <span className="absolute left-2 top-2 rounded-full border border-line bg-surface-popover/90 px-2 py-0.5 text-[10px] font-semibold text-accent-warning shadow-sm" data-draft-badge>草稿</span>
+      <span className="absolute left-2 top-2 rounded-full border border-line bg-surface-popover/90 px-2 py-0.5 text-[11px] font-semibold text-accent-warning shadow-sm backdrop-blur-sm" data-draft-badge>草稿</span>
       <button
         type="button"
-        className="absolute right-2 top-2 rounded-full bg-primary px-2.5 py-1 text-[10px] font-bold text-primary-foreground shadow-sm transition hover:opacity-90"
+        className="absolute right-2 top-2 rounded-full bg-primary px-2.5 py-1 text-[11px] font-semibold text-primary-foreground shadow-sm transition hover:opacity-90"
         onClick={(event) => {
           event.stopPropagation();
           window.dispatchEvent(new CustomEvent(VIDEO_FINAL_CUT_EVENT, { detail: { nodeId } }));
@@ -215,7 +215,7 @@ export function VideoContentPreview({ src, poster, projectId, assetId, onVideoDi
       <div className="relative grid size-full place-items-center bg-surface-deep px-3 text-center" data-video-content-preview data-media-broken>
         <div className="space-y-1">
           <Film className="mx-auto size-8 text-ink/15" aria-hidden="true" />
-          <p className="text-[12px] leading-5 text-ink-floor">预览失效，请重新上传视频</p>
+          <p className="text-xs leading-5 text-ink-floor">预览失效，请重新上传视频</p>
         </div>
       </div>
     );
@@ -244,7 +244,7 @@ export function VideoContentPreview({ src, poster, projectId, assetId, onVideoDi
   };
 
   return (
-    <div className="relative size-full overflow-hidden bg-black" data-video-content-preview>
+    <div className="relative size-full overflow-hidden bg-surface-deep" data-video-content-preview>
       <video
         key={assetId ?? src}
         ref={videoRef}
@@ -306,8 +306,8 @@ export function VideoContentPreview({ src, poster, projectId, assetId, onVideoDi
             <div className="absolute inset-y-0 left-0 bg-canvas-emphasis" style={{ width: duration ? `${(currentTime / duration) * 100}%` : 0 }} />
           </div>
         </div>
-        {delivery.retrying ? <span className="shrink-0 rounded bg-white/15 px-1 text-[10px] text-white/80" role="status">恢复中…</span> : null}
-        <span className="shrink-0 text-[10px] tabular-nums text-white/80">{fmt(currentTime)} / {fmt(duration)}</span>
+        {delivery.retrying ? <span className="shrink-0 rounded bg-white/15 px-1 text-[11px] text-white/85" role="status">恢复中…</span> : null}
+        <span className="shrink-0 text-[11px] tabular-nums text-white/85">{fmt(currentTime)} / {fmt(duration)}</span>
       </div>
     </div>
   );

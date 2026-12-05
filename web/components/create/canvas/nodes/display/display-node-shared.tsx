@@ -18,7 +18,7 @@ export function DisplayLeafShell({
 }) {
   const meta = nodeKindMeta[node.kind];
   return (
-    <div className="flex size-full flex-col bg-surface-app" data-display-leaf={node.kind}>
+    <div className="flex size-full flex-col bg-transparent" data-display-leaf={node.kind}>
       <div className="flex h-7 shrink-0 items-center gap-1 border-b border-line-soft px-2">
         {meta ? <meta.icon className="size-3.5 shrink-0 text-ink-floor" aria-hidden="true" /> : null}
         <span className="min-w-0 flex-1 truncate text-[11px] font-semibold text-ink-muted">{meta?.label ?? node.kind}</span>
@@ -47,7 +47,7 @@ export function DisplayNodeEmpty({ node, hint, onEdit }: { node: WorkflowNode; h
   const Icon = meta?.icon ?? Pencil;
   return (
     <div className="flex size-full flex-col items-center justify-center gap-3 px-5 py-4" data-node-empty>
-      <Icon className="size-10 shrink-0 text-ink/10" aria-hidden="true" />
+      <span className="grid size-11 shrink-0 place-items-center rounded-xl border border-line-soft/70 bg-surface-hover/40 text-ink-floor"><Icon className="size-5" strokeWidth={1.6} aria-hidden="true" /></span>
       <p className="text-center text-xs leading-5 text-ink-muted">{hint}</p>
       <Button
         type="button"
@@ -120,7 +120,7 @@ export function SourceEditor({
         value={draft}
         placeholder={placeholder}
         spellCheck={false}
-        className="min-h-0 flex-1 resize-none bg-surface-app px-3 py-2 font-mono text-xs leading-[1.6] text-ink outline-none placeholder:text-ink-floor"
+        className="min-h-0 flex-1 resize-none bg-transparent px-3 py-2 font-mono text-xs leading-[1.6] text-ink outline-none placeholder:text-ink-floor"
         onChange={(event) => setDraft(event.target.value)}
         onKeyDown={(event) => {
           event.stopPropagation();

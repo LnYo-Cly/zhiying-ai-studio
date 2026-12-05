@@ -14,7 +14,7 @@ export function NodeDraftBadge() {
       variant="outline"
       data-node-draft-badge
       title="草稿试拍结果（可在节点内一键升级正片）"
-      className="h-4 shrink-0 border-accent-warning/40 bg-accent-warning-tint px-1.5 text-[9px] font-semibold leading-none text-accent-warning"
+      className="h-4 shrink-0 border-accent-warning/40 bg-accent-warning-tint px-1.5 text-[11px] font-semibold leading-none text-accent-warning"
     >
       草稿
     </Badge>
@@ -86,11 +86,11 @@ export function NodeTitleDisplay({
         {title}
       </span>
       {isDraft ? <NodeDraftBadge /> : null}
-      {meta ? <span className="shrink-0 whitespace-nowrap text-[9px] font-medium tabular-nums" style={{ color: "var(--canvas-node-muted)" }}>{meta}</span> : null}
+      {meta ? <span className="shrink-0 whitespace-nowrap text-[11px] font-medium tabular-nums" style={{ color: "var(--canvas-node-muted)" }}>{meta}</span> : null}
       {claim ? (
         <span
           data-node-shot-claim
-          className="max-w-24 shrink-0 truncate whitespace-nowrap rounded-full px-1.5 py-0.5 text-[9px] font-semibold"
+          className="max-w-24 shrink-0 truncate whitespace-nowrap rounded-full px-1.5 py-0.5 text-[11px] font-semibold"
           style={{ background: "color-mix(in oklch, var(--canvas-status-loading) 18%, transparent)", color: "var(--canvas-node-text)" }}
           title={`镜头认领：${claim.assigneeName ? `@${claim.assigneeName} · ` : ""}${SHOT_PROGRESS_LABELS[claim.status]}`}
         >
@@ -126,10 +126,11 @@ export function NodeStatusBadge({ status }: { status: NodeStatusBadgeStatus }) {
   const meta = STATUS_BADGE[status];
   return (
     <div
-      className="pointer-events-none absolute left-2 top-2 z-20 flex items-center gap-1 rounded-full px-2 py-0.5 backdrop-blur-sm"
+      className="pointer-events-none absolute left-2 top-2 z-20 flex items-center gap-1 rounded-full border px-2 py-0.5 backdrop-blur-sm"
       data-node-status={status}
       style={{
         background: `color-mix(in oklch, var(${meta.var}) 20%, transparent)`,
+        borderColor: `color-mix(in oklch, var(${meta.var}) 30%, transparent)`,
         color: `var(${meta.var})`,
         ...(status === "success" ? { animation: "canvas-status-success-fade 2s ease-out forwards" } : {}),
       }}
@@ -140,7 +141,7 @@ export function NodeStatusBadge({ status }: { status: NodeStatusBadgeStatus }) {
         : status === "error"
           ? <AlertCircle className="size-3" strokeWidth={2} />
           : <CheckCircle2 className="size-3" strokeWidth={2} />}
-      <span className="text-[9px] font-medium leading-none">{meta.label}</span>
+      <span className="text-[11px] font-medium leading-none">{meta.label}</span>
     </div>
   );
 }
@@ -164,7 +165,7 @@ export function TextNodeContentToolbar({
     <div className="absolute left-1/2 top-0 z-40 h-0 w-0" data-node-floating-ui>
       <div
         data-text-content-toolbar
-        className="pointer-events-auto absolute left-[-40px] top-[-70px] flex h-10 items-center justify-center gap-1 rounded-[10px] border border-line-strong bg-surface-toolbar px-1 shadow-card"
+        className="pointer-events-auto absolute left-[-40px] top-[-70px] flex h-10 items-center justify-center gap-1 rounded-xl border border-line-strong bg-surface-toolbar px-1 shadow-card"
         style={{ transform: "scale(var(--canvas-inv-zoom, 1))", transformOrigin: "center bottom" }}
         role="toolbar"
         aria-label="文本内容工具条"

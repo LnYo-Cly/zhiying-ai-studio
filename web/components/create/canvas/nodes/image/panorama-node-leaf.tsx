@@ -117,17 +117,17 @@ export function PanoramaNodeLeaf({ node, onMediaDimensions }: WorkflowNodeLeafPr
 
   if (!sourceUrl) {
     return (
-      <div className="flex size-full flex-col items-center justify-center gap-2 bg-surface-app px-4 py-3" data-panorama-empty>
-        <Mountain className="size-8 shrink-0 text-ink/15" aria-hidden />
-        <p className="text-center text-[12px] leading-5 text-ink-muted">连接一张图片后查看全景</p>
+      <div className="flex size-full flex-col items-center justify-center gap-2.5 bg-transparent px-4 py-3" data-panorama-empty>
+        <span className="grid size-11 shrink-0 place-items-center rounded-xl border border-line-soft/70 bg-surface-hover/40 text-ink-floor"><Mountain className="size-5" strokeWidth={1.6} aria-hidden /></span>
+        <p className="text-center text-xs leading-5 text-ink-muted">连接一张图片后查看全景</p>
       </div>
     );
   }
   if (loadError) {
     return (
-      <div className="flex size-full flex-col items-center justify-center gap-2 bg-surface-app px-4 py-3" data-panorama-error>
-        <Mountain className="size-8 shrink-0 text-ink/15" aria-hidden />
-        <p className="text-center text-[12px] leading-5 text-ink-muted">上游图片加载失败（链接失效或格式不支持）</p>
+      <div className="flex size-full flex-col items-center justify-center gap-2.5 bg-transparent px-4 py-3" data-panorama-error>
+        <span className="grid size-11 shrink-0 place-items-center rounded-xl border border-line-soft/70 bg-surface-hover/40 text-ink-floor"><Mountain className="size-5" strokeWidth={1.6} aria-hidden /></span>
+        <p className="text-center text-xs leading-5 text-ink-muted">上游图片加载失败（链接失效或格式不支持）</p>
       </div>
     );
   }
@@ -137,7 +137,7 @@ export function PanoramaNodeLeaf({ node, onMediaDimensions }: WorkflowNodeLeafPr
   const offset = aspect > 0 && viewport.w > 0 ? panoramaTrackOffset(view, aspect, viewport.w / viewport.h) : { x: 0, y: 0 };
 
   return (
-    <div className="relative size-full overflow-hidden bg-black" data-panorama-leaf data-projection={projection}>
+    <div className="relative size-full overflow-hidden bg-surface-deep" data-panorama-leaf data-projection={projection}>
       <div
         ref={viewportRef}
         className="absolute inset-0 cursor-grab touch-none select-none active:cursor-grabbing"

@@ -151,7 +151,7 @@ export function MediaConversionNode({ node, onMediaDimensions }: WorkflowNodeLea
   const pickFile = () => fileInputRef.current?.click();
 
   return (
-    <div className="flex size-full flex-col bg-surface-app" data-media-conversion-node data-conversion-phase={phase}>
+    <div className="flex size-full flex-col bg-transparent" data-media-conversion-node data-conversion-phase={phase}>
       <input
         ref={fileInputRef}
         type="file"
@@ -173,7 +173,7 @@ export function MediaConversionNode({ node, onMediaDimensions }: WorkflowNodeLea
 
       {phase === "empty" ? (
         <div className="flex size-full flex-col items-center justify-center gap-3 px-5 py-4">
-          <Film className="size-10 shrink-0 text-ink/10" aria-hidden="true" />
+          <span className="grid size-11 shrink-0 place-items-center rounded-xl border border-line-soft/70 bg-surface-hover/40 text-ink-floor"><Film className="size-5" strokeWidth={1.6} aria-hidden="true" /></span>
           <p className="text-center text-xs leading-5 text-ink-muted">连接一个图片或视频节点，或选择本地文件转换</p>
           <Button
             type="button"

@@ -168,8 +168,8 @@ export function BatchTableNodeLeaf({ node, projectId }: WorkflowNodeLeafProps) {
   // 空态：引导连接参考图/文本输入或添加首行（统一空态语法：中性图标 + 引导语 + 尝试项）。
   if (table.rows.length === 0) {
     return (
-      <div className="flex size-full flex-col items-center justify-center gap-3 bg-surface-app px-5 py-4" data-batch-table-empty>
-        <Table className="size-10 shrink-0 text-ink/10" aria-hidden="true" />
+      <div className="flex size-full flex-col items-center justify-center gap-3 bg-transparent px-5 py-4" data-batch-table-empty>
+        <span className="grid size-11 shrink-0 place-items-center rounded-xl border border-line-soft/70 bg-surface-hover/40 text-ink-floor"><Table className="size-5" strokeWidth={1.6} aria-hidden="true" /></span>
         <p className="text-center text-xs leading-5 text-ink-muted">连接参考图或文本输入作为列来源，添加行后逐行填写提示词批量生成</p>
         <button
           type="button"
@@ -186,7 +186,7 @@ export function BatchTableNodeLeaf({ node, projectId }: WorkflowNodeLeafProps) {
   const failedEnabledIds = table.rows.filter((row) => row.enabled && row.status === "failed").map((row) => row.id);
 
   return (
-    <div className="flex size-full flex-col bg-surface-app" data-batch-table>
+    <div className="flex size-full flex-col bg-transparent" data-batch-table>
       <div
         className="flex items-center gap-1.5 border-b border-line-soft px-2 py-1"
         onPointerDown={(event) => event.stopPropagation()}
@@ -216,7 +216,7 @@ export function BatchTableNodeLeaf({ node, projectId }: WorkflowNodeLeafProps) {
       <div className="min-h-0 flex-1 overflow-auto">
         <table className="w-full border-collapse text-[11px]">
           <thead>
-            <tr className="sticky top-0 bg-surface-app text-left text-[11px] font-semibold text-ink-floor">
+            <tr className="sticky top-0 bg-[var(--canvas-node-fill)] text-left text-[11px] font-semibold text-ink-floor">
               <th className="w-8 px-2 py-1">启用</th>
               <th className="min-w-24 px-1.5 py-1">提示词</th>
               {table.columns.map((column) => (
