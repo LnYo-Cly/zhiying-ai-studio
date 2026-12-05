@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 快速上手与本地部署文档
+    url: https://github.com/LnYo-Cly/zhiying-ai-studio#readme
+    about: 查看 5 分钟 Docker Compose 部署与本地开发说明
+  - name: 示例工作流便携包（.zhiying.json）
+    url: https://github.com/LnYo-Cly/zhiying-ai-studio/tree/master/docs/examples
+    about: 下载并一键导入开箱即用的短剧/漫剧画布模板
+  - name: 配套 Java AI SDK（ai4j）
+    url: https://github.com/LnYo-Cly/ai4j
+    about: 查看底层模型中立多模态与 Agent SDK 仓库

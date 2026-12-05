@@ -1,0 +1,409 @@
+{
+  "format": "zhiying-workflow",
+  "version": 1,
+  "exportedAt": "2026-12-05T00:00:00.000Z",
+  "workflow": {
+    "schemaVersion": 1,
+    "projectId": "example_dialogue_scene",
+    "title": "短剧双人对白 · 声画同轨",
+    "prompt": "短剧双人对白声画同轨工作流",
+    "updatedAt": "2026-12-04T00:00:00.000Z",
+    "nodes": [
+      {
+        "id": "node_fnq21w",
+        "kind": "character",
+        "title": "角色 A · 调查员",
+        "subtitle": "",
+        "summary": "冷静克制的都市悬疑主角，负责主导追问",
+        "detail": "",
+        "tags": [
+          "主角",
+          "对白"
+        ],
+        "metrics": [],
+        "actions": [],
+        "preview": {
+          "kind": "image-grid",
+          "assets": [],
+          "caption": "角色三视图 / 表情 / 服装"
+        },
+        "box": {
+          "x": 140,
+          "y": 80,
+          "width": 196,
+          "height": 146
+        },
+        "status": "default",
+        "config": {}
+      },
+      {
+        "id": "node_ghov4t",
+        "kind": "character",
+        "title": "角色 B · 线人",
+        "subtitle": "",
+        "summary": "神色紧张的旧识线人，掌握关键线索",
+        "detail": "",
+        "tags": [
+          "配角",
+          "对白"
+        ],
+        "metrics": [],
+        "actions": [],
+        "preview": {
+          "kind": "image-grid",
+          "assets": [],
+          "caption": "角色三视图 / 表情 / 服装"
+        },
+        "box": {
+          "x": 140,
+          "y": 310,
+          "width": 196,
+          "height": 146
+        },
+        "status": "default",
+        "config": {}
+      },
+      {
+        "id": "node_1b3eja6",
+        "kind": "scene",
+        "title": "场景 · 深夜茶餐厅",
+        "subtitle": "",
+        "summary": "暖黄吊灯与冷雨窗景形成明暗对峙氛围",
+        "detail": "",
+        "tags": [
+          "室内",
+          "夜景"
+        ],
+        "metrics": [],
+        "actions": [],
+        "preview": {
+          "kind": "image",
+          "assets": [],
+          "caption": "场景背景 / 主光源 / 氛围"
+        },
+        "box": {
+          "x": 140,
+          "y": 540,
+          "width": 184,
+          "height": 126
+        },
+        "status": "default",
+        "config": {}
+      },
+      {
+        "id": "node_1gsnc25",
+        "kind": "script",
+        "title": "双人对白分镜板",
+        "subtitle": "",
+        "summary": "含双人正反打镜头，可在资产准备页批量配声线",
+        "detail": "",
+        "tags": [],
+        "metrics": [],
+        "actions": [],
+        "preview": {
+          "kind": "text",
+          "text": "多输入汇总后输出一段可执行脚本，继续喂给分镜与视频候选。",
+          "caption": "允许多入的汇聚节点"
+        },
+        "box": {
+          "x": 520,
+          "y": 260,
+          "width": 920,
+          "height": 360
+        },
+        "status": "default",
+        "config": {},
+        "content": {
+          "kind": "script",
+          "aspectRatio": "16:9",
+          "scenes": [
+            {
+              "id": "sc_dlg_1",
+              "heading": "内 · 深夜茶餐厅卡座 · 夜",
+              "synopsis": "调查员与线人在深夜茶餐厅隔桌试探对峙。",
+              "body": "雨点拍打玻璃窗，两人在昏暗卡座隔桌对峙。",
+              "characterRefs": [
+                "node_fnq21w",
+                "node_ghov4t"
+              ],
+              "shots": [
+                {
+                  "id": "sh_dlg_1",
+                  "number": 1,
+                  "shotSize": "MS",
+                  "cameraAngle": "eye",
+                  "cameraMove": "static",
+                  "visual": "过肩中景，调查员推过一张旧照片，神情沉静",
+                  "dialogue": "这张照片，你应该比我更清楚来源。",
+                  "sfx": "茶杯轻放桌面的清脆声",
+                  "durationSeconds": 4,
+                  "characterRefs": [
+                    "node_fnq21w",
+                    "node_ghov4t"
+                  ]
+                },
+                {
+                  "id": "sh_dlg_2",
+                  "number": 2,
+                  "shotSize": "CU",
+                  "cameraAngle": "eye",
+                  "cameraMove": "dolly-in",
+                  "visual": "线人特写，目光短暂躲闪后压低声音",
+                  "dialogue": "别再查下去了，他们已经盯上你了。",
+                  "sfx": "窗外闷雷与雨声",
+                  "durationSeconds": 4,
+                  "characterRefs": [
+                    "node_ghov4t"
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": "node_7y47xi",
+        "kind": "image",
+        "title": "双人对峙主画面",
+        "subtitle": "",
+        "summary": "融合双角色与茶餐厅氛围生成定场首帧",
+        "detail": "",
+        "tags": [],
+        "metrics": [],
+        "actions": [],
+        "preview": {
+          "kind": "stack",
+          "assets": [],
+          "caption": "拖入参考图或上传"
+        },
+        "box": {
+          "x": 900,
+          "y": 140,
+          "width": 350,
+          "height": 350
+        },
+        "status": "default",
+        "config": {},
+        "content": {
+          "kind": "image",
+          "prompt": "电影剧照，深夜港式茶餐厅卡座，两位男女隔桌对峙，暖黄钨丝吊灯与窗外冷青雨夜对比，35mm 胶片质感",
+          "ratio": "16:9",
+          "resolution": "1k",
+          "count": 1
+        }
+      },
+      {
+        "id": "node_r5yh1s",
+        "kind": "audio",
+        "title": "主角关键台词配音",
+        "subtitle": "",
+        "summary": "按角色声线合成对白音轨，可拖入多轨剪辑台",
+        "detail": "",
+        "tags": [],
+        "metrics": [],
+        "actions": [],
+        "preview": {
+          "kind": "text",
+          "text": "点击合成语音或上传音频文件",
+          "caption": "音频节点"
+        },
+        "box": {
+          "x": 900,
+          "y": 440,
+          "width": 350,
+          "height": 200
+        },
+        "status": "default",
+        "config": {},
+        "content": {
+          "kind": "audio",
+          "text": "这张照片，你应该比我更清楚来源。"
+        }
+      },
+      {
+        "id": "node_ugp9z1",
+        "kind": "video",
+        "title": "对峙镜头视频候选",
+        "subtitle": "",
+        "summary": "由定场主画面驱动微表情与自然运镜",
+        "detail": "",
+        "tags": [],
+        "metrics": [],
+        "actions": [],
+        "preview": {
+          "kind": "video",
+          "assets": [],
+          "caption": "Agnes · 3 候选",
+          "scores": [
+            {
+              "label": "一致",
+              "value": "91"
+            },
+            {
+              "label": "连贯",
+              "value": "86"
+            }
+          ]
+        },
+        "box": {
+          "x": 1260,
+          "y": 140,
+          "width": 350,
+          "height": 350
+        },
+        "status": "default",
+        "config": {},
+        "content": {
+          "kind": "video",
+          "prompt": "镜头微推进，角色微微抬眼注视对方，窗外雨滴滑落，台灯光影稳定",
+          "generationType": "first-frame",
+          "settings": {
+            "ratio": "16:9",
+            "quality": "720p",
+            "durationSeconds": 5,
+            "generateAudio": true,
+            "count": 1
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "edge_1mzvkmy",
+        "kind": "reference",
+        "source": {
+          "nodeId": "node_fnq21w",
+          "side": "output"
+        },
+        "target": {
+          "nodeId": "node_1gsnc25",
+          "side": "input"
+        },
+        "label": "角色 A",
+        "note": "主角声画绑定"
+      },
+      {
+        "id": "edge_1r8z0lf",
+        "kind": "reference",
+        "source": {
+          "nodeId": "node_ghov4t",
+          "side": "output"
+        },
+        "target": {
+          "nodeId": "node_1gsnc25",
+          "side": "input"
+        },
+        "label": "角色 B",
+        "note": "对手角色绑定"
+      },
+      {
+        "id": "edge_46xrp5",
+        "kind": "reference",
+        "source": {
+          "nodeId": "node_1b3eja6",
+          "side": "output"
+        },
+        "target": {
+          "nodeId": "node_1gsnc25",
+          "side": "input"
+        },
+        "label": "主场景",
+        "note": "场景空间绑定"
+      },
+      {
+        "id": "edge_s9sy1h",
+        "kind": "reference",
+        "source": {
+          "nodeId": "node_fnq21w",
+          "side": "output"
+        },
+        "target": {
+          "nodeId": "node_7y47xi",
+          "side": "input"
+        },
+        "label": "角色参考",
+        "note": "主画面人物一致"
+      },
+      {
+        "id": "edge_tvwx3k",
+        "kind": "reference",
+        "source": {
+          "nodeId": "node_1b3eja6",
+          "side": "output"
+        },
+        "target": {
+          "nodeId": "node_7y47xi",
+          "side": "input"
+        },
+        "label": "场景参考",
+        "note": "茶餐厅环境一致"
+      },
+      {
+        "id": "edge_1guph7f",
+        "kind": "reference",
+        "source": {
+          "nodeId": "node_1gsnc25",
+          "side": "output"
+        },
+        "target": {
+          "nodeId": "node_r5yh1s",
+          "side": "input"
+        },
+        "label": "台词",
+        "note": "对白配音来源"
+      },
+      {
+        "id": "edge_i08haa",
+        "kind": "reference",
+        "source": {
+          "nodeId": "node_7y47xi",
+          "side": "output"
+        },
+        "target": {
+          "nodeId": "node_ugp9z1",
+          "side": "input"
+        },
+        "label": "首帧",
+        "note": "图生视频驱动"
+      }
+    ]
+  },
+  "worldbook": {
+    "schemaVersion": 1,
+    "projectId": "example_dialogue_scene",
+    "tone": "",
+    "style": "",
+    "hardRules": [
+      "保持人物脸型、发型和关键服饰稳定。"
+    ],
+    "entries": [
+      {
+        "id": "world_character_linch",
+        "kind": "character",
+        "title": "示例：林澈",
+        "summary": "冷静的年轻调查员。",
+        "details": "黑色短发、偏瘦高、黑色短夹克；谨慎、观察力强。",
+        "tags": [
+          "主角",
+          "一致性"
+        ],
+        "hard": false,
+        "updatedAt": "2026-07-13T00:00:00.000Z"
+      },
+      {
+        "id": "world_scene_rooftop",
+        "kind": "scene",
+        "title": "示例：雨夜天台",
+        "summary": "旧城区写字楼天台。",
+        "details": "蓝紫霓虹背光，地面积水反射，护栏在画面右侧。",
+        "tags": [
+          "地点",
+          "雨夜"
+        ],
+        "hard": false,
+        "updatedAt": "2026-07-13T00:00:00.000Z"
+      }
+    ],
+    "updatedAt": "2026-07-13T00:00:00.000Z"
+  }
+}

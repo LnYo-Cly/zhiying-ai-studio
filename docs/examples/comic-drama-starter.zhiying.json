@@ -1,0 +1,407 @@
+{
+  "format": "zhiying-workflow",
+  "version": 1,
+  "exportedAt": "2026-12-05T00:00:00.000Z",
+  "workflow": {
+    "schemaVersion": 1,
+    "projectId": "example_comic_drama",
+    "title": "漫剧角色一致 · 双镜试拍",
+    "prompt": "漫剧角色一致双镜试拍工作流",
+    "updatedAt": "2026-12-04T00:00:00.000Z",
+    "nodes": [
+      {
+        "id": "node_16sv5aa",
+        "kind": "image",
+        "title": "角色三视图定妆",
+        "subtitle": "",
+        "summary": "正面/侧面/背面三视图，作为全剧主角视觉锚点",
+        "detail": "",
+        "tags": [
+          "角色锚点",
+          "漫剧"
+        ],
+        "metrics": [],
+        "actions": [],
+        "preview": {
+          "kind": "stack",
+          "assets": [],
+          "caption": "拖入参考图或上传"
+        },
+        "box": {
+          "x": 140,
+          "y": 80,
+          "width": 350,
+          "height": 350
+        },
+        "status": "default",
+        "config": {},
+        "content": {
+          "kind": "image",
+          "prompt": "二次元国漫赛博女主林晚，黑短发微卷，深青机能风衣，正面侧面背面三视图设定稿，干净浅灰底，线条利落统一光源",
+          "ratio": "16:9",
+          "resolution": "1k",
+          "count": 1
+        }
+      },
+      {
+        "id": "node_gp0hse",
+        "kind": "image",
+        "title": "主场景定调 · 雨夜天台",
+        "subtitle": "",
+        "summary": "锁定赛博雨夜冷青霓虹光影氛围",
+        "detail": "",
+        "tags": [
+          "场景锚点",
+          "漫剧"
+        ],
+        "metrics": [],
+        "actions": [],
+        "preview": {
+          "kind": "stack",
+          "assets": [],
+          "caption": "拖入参考图或上传"
+        },
+        "box": {
+          "x": 140,
+          "y": 420,
+          "width": 350,
+          "height": 350
+        },
+        "status": "default",
+        "config": {},
+        "content": {
+          "kind": "image",
+          "prompt": "赛博朋克雨夜都市高楼天台，蓝青与珊瑚红霓虹倒映积水，空气雾气感，国漫电影厚涂美术风格，宽银幕构图",
+          "ratio": "16:9",
+          "resolution": "1k",
+          "count": 1
+        }
+      },
+      {
+        "id": "node_wpiwtn",
+        "kind": "script",
+        "title": "漫剧分镜剧本 · 第 1 集",
+        "subtitle": "",
+        "summary": "已预填 2 镜开场示范，可直接拆镜或保真导入表格",
+        "detail": "",
+        "tags": [],
+        "metrics": [],
+        "actions": [],
+        "preview": {
+          "kind": "text",
+          "text": "多输入汇总后输出一段可执行脚本，继续喂给分镜与视频候选。",
+          "caption": "允许多入的汇聚节点"
+        },
+        "box": {
+          "x": 520,
+          "y": 240,
+          "width": 920,
+          "height": 360
+        },
+        "status": "default",
+        "config": {},
+        "content": {
+          "kind": "script",
+          "aspectRatio": "16:9",
+          "scenes": [
+            {
+              "id": "sc_comic_1",
+              "heading": "外 · 赛博雨夜天台 · 夜",
+              "synopsis": "主角林晚在赛博雨夜天台做最后决断。",
+              "body": "林晚站在天台边缘凝视霓虹雨幕，风衣猎猎作响。",
+              "characterRefs": [
+                "node_16sv5aa"
+              ],
+              "shots": [
+                {
+                  "id": "sh_comic_1",
+                  "number": 1,
+                  "shotSize": "WS",
+                  "cameraAngle": "eye",
+                  "cameraMove": "dolly-in",
+                  "visual": "雨夜天台全景缓慢推进，林晚背影立于积水霓虹倒影中",
+                  "dialogue": "今晚必须做个了断。",
+                  "sfx": "雨声与远方霓虹电流声",
+                  "durationSeconds": 5,
+                  "characterRefs": [
+                    "node_16sv5aa"
+                  ]
+                },
+                {
+                  "id": "sh_comic_2",
+                  "number": 2,
+                  "shotSize": "CU",
+                  "cameraAngle": "low",
+                  "cameraMove": "static",
+                  "visual": "林晚侧颜特写，雨滴沿风衣领口滑落，眼神锐利坚定",
+                  "dialogue": "",
+                  "sfx": "低沉电子鼓点",
+                  "durationSeconds": 4,
+                  "characterRefs": [
+                    "node_16sv5aa"
+                  ],
+                  "continuityFromPrev": "match-cut"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": "node_txms83",
+        "kind": "image",
+        "title": "镜头 #1 首帧参考",
+        "subtitle": "",
+        "summary": "承接主角三视图与雨夜天台场景锚点",
+        "detail": "",
+        "tags": [],
+        "metrics": [],
+        "actions": [],
+        "preview": {
+          "kind": "stack",
+          "assets": [],
+          "caption": "拖入参考图或上传"
+        },
+        "box": {
+          "x": 900,
+          "y": 120,
+          "width": 350,
+          "height": 350
+        },
+        "status": "default",
+        "config": {},
+        "content": {
+          "kind": "image",
+          "prompt": "电影全景，林晚站在赛博雨夜天台边缘，风衣随风摆动，脚下积水倒映冷青霓虹，电影浅景深",
+          "ratio": "16:9",
+          "resolution": "1k",
+          "count": 1
+        }
+      },
+      {
+        "id": "node_nbnrzt",
+        "kind": "video",
+        "title": "镜头 #1 草稿试拍",
+        "subtitle": "",
+        "summary": "先以 480P 低耗试拍验证推镜节奏，满意后一键升正片",
+        "detail": "",
+        "tags": [],
+        "metrics": [],
+        "actions": [],
+        "preview": {
+          "kind": "video",
+          "assets": [],
+          "caption": "Agnes · 3 候选",
+          "scores": [
+            {
+              "label": "一致",
+              "value": "91"
+            },
+            {
+              "label": "连贯",
+              "value": "86"
+            }
+          ]
+        },
+        "box": {
+          "x": 1260,
+          "y": 120,
+          "width": 350,
+          "height": 350
+        },
+        "status": "default",
+        "config": {
+          "draftMode": true
+        },
+        "content": {
+          "kind": "video",
+          "prompt": "镜头缓慢向前推进，细雨飘落，风衣衣角自然摆动，天台积水泛起霓虹涟漪",
+          "draft": true,
+          "finalQuality": "1080p",
+          "generationType": "first-frame",
+          "settings": {
+            "ratio": "16:9",
+            "quality": "480p",
+            "durationSeconds": 5,
+            "generateAudio": true,
+            "count": 1
+          }
+        }
+      },
+      {
+        "id": "node_10iawc8",
+        "kind": "video",
+        "title": "镜头 #2 承接试拍",
+        "subtitle": "",
+        "summary": "承接上镜角色状态，低耗试拍特写转场",
+        "detail": "",
+        "tags": [],
+        "metrics": [],
+        "actions": [],
+        "preview": {
+          "kind": "video",
+          "assets": [],
+          "caption": "Agnes · 3 候选",
+          "scores": [
+            {
+              "label": "一致",
+              "value": "91"
+            },
+            {
+              "label": "连贯",
+              "value": "86"
+            }
+          ]
+        },
+        "box": {
+          "x": 1260,
+          "y": 440,
+          "width": 350,
+          "height": 350
+        },
+        "status": "default",
+        "config": {
+          "draftMode": true
+        },
+        "content": {
+          "kind": "video",
+          "prompt": "仰拍特写，雨滴滑过冷峻侧脸，主角微微侧头看向镜头，霓虹冷光在瞳孔闪烁",
+          "draft": true,
+          "finalQuality": "1080p",
+          "generationType": "first-frame",
+          "settings": {
+            "ratio": "16:9",
+            "quality": "480p",
+            "durationSeconds": 4,
+            "generateAudio": true,
+            "count": 1
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "edge_15f378q",
+        "kind": "reference",
+        "source": {
+          "nodeId": "node_16sv5aa",
+          "side": "output"
+        },
+        "target": {
+          "nodeId": "node_wpiwtn",
+          "side": "input"
+        },
+        "label": "角色锚点",
+        "note": "三视图角色绑定"
+      },
+      {
+        "id": "edge_9yh1ea",
+        "kind": "reference",
+        "source": {
+          "nodeId": "node_gp0hse",
+          "side": "output"
+        },
+        "target": {
+          "nodeId": "node_wpiwtn",
+          "side": "input"
+        },
+        "label": "场景锚点",
+        "note": "雨夜天台主场景"
+      },
+      {
+        "id": "edge_o33d26",
+        "kind": "reference",
+        "source": {
+          "nodeId": "node_16sv5aa",
+          "side": "output"
+        },
+        "target": {
+          "nodeId": "node_txms83",
+          "side": "input"
+        },
+        "label": "参考",
+        "note": "锁定角色外观"
+      },
+      {
+        "id": "edge_1h30guu",
+        "kind": "reference",
+        "source": {
+          "nodeId": "node_gp0hse",
+          "side": "output"
+        },
+        "target": {
+          "nodeId": "node_txms83",
+          "side": "input"
+        },
+        "label": "参考",
+        "note": "锁定场景光影"
+      },
+      {
+        "id": "edge_1agxahz",
+        "kind": "reference",
+        "source": {
+          "nodeId": "node_txms83",
+          "side": "output"
+        },
+        "target": {
+          "nodeId": "node_nbnrzt",
+          "side": "input"
+        },
+        "label": "首帧",
+        "note": "图生视频草稿试拍"
+      },
+      {
+        "id": "edge_goighe",
+        "kind": "reference",
+        "source": {
+          "nodeId": "node_16sv5aa",
+          "side": "output"
+        },
+        "target": {
+          "nodeId": "node_10iawc8",
+          "side": "input"
+        },
+        "label": "角色参考",
+        "note": "跨镜角色一致"
+      }
+    ]
+  },
+  "worldbook": {
+    "schemaVersion": 1,
+    "projectId": "example_comic_drama",
+    "tone": "",
+    "style": "",
+    "hardRules": [
+      "保持人物脸型、发型和关键服饰稳定。"
+    ],
+    "entries": [
+      {
+        "id": "world_character_linch",
+        "kind": "character",
+        "title": "示例：林澈",
+        "summary": "冷静的年轻调查员。",
+        "details": "黑色短发、偏瘦高、黑色短夹克；谨慎、观察力强。",
+        "tags": [
+          "主角",
+          "一致性"
+        ],
+        "hard": false,
+        "updatedAt": "2026-07-13T00:00:00.000Z"
+      },
+      {
+        "id": "world_scene_rooftop",
+        "kind": "scene",
+        "title": "示例：雨夜天台",
+        "summary": "旧城区写字楼天台。",
+        "details": "蓝紫霓虹背光，地面积水反射，护栏在画面右侧。",
+        "tags": [
+          "地点",
+          "雨夜"
+        ],
+        "hard": false,
+        "updatedAt": "2026-07-13T00:00:00.000Z"
+      }
+    ],
+    "updatedAt": "2026-07-13T00:00:00.000Z"
+  }
+}
