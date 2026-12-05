@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Clapperboard, Landmark, RefreshCw, Search, UserRound } from "lucide-react";
 import { api } from "@/lib/auth/auth-client";
-import { Card } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 
 export type PortalSkill = {
   id: string;
@@ -82,10 +82,10 @@ export function AgentSkillCards({ onUse }: { onUse: (skill: PortalSkill) => void
     return (
       <div className="grid w-full max-w-[357px] grid-cols-2 gap-2" data-skill-cards="loading" aria-label="Skill 目录加载中">
         {Array.from({ length: 4 }, (_, i) => (
-          <Card key={i} className="h-[63px] animate-pulse justify-center gap-1.5 rounded-2xl border border-line-strong bg-surface-input px-3 py-2 ring-0">
-            <span className="flex items-center gap-2"><span className="size-6 rounded-md bg-surface-hover" /><span className="h-3 w-20 rounded bg-surface-hover" /></span>
+          <div key={i} className="flex h-[63px] animate-pulse flex-col justify-center gap-1.5 rounded-xl bg-ink/[0.04] px-3 py-2">
+            <span className="flex items-center gap-2"><span className="size-6 rounded-lg bg-surface-hover" /><span className="h-3 w-20 rounded bg-surface-hover" /></span>
             <span className="h-2.5 w-28 rounded bg-surface-hover/70" />
-          </Card>
+          </div>
         ))}
       </div>
     );
@@ -96,14 +96,16 @@ export function AgentSkillCards({ onUse }: { onUse: (skill: PortalSkill) => void
       <div className="flex flex-col items-center gap-1.5 py-6 text-center" data-skill-cards="error">
         <Clapperboard className="size-4 text-muted-foreground" />
         <p className="text-xs text-muted-foreground">Skill 目录暂时不可用，在输入框描述你的创意，Agent 会帮你落到画布。</p>
-        <button
+        <Button
           type="button"
-          className="mt-0.5 inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-ink-muted transition hover:bg-surface-hover hover:text-ink"
+          variant="ghost"
+          size="xs"
+          className="mt-0.5 text-ink-muted hover:text-ink"
           onClick={() => void load(null)}
           data-skill-retry
         >
           <RefreshCw className="size-3" /> 重试
-        </button>
+        </Button>
       </div>
     );
   }
@@ -121,39 +123,37 @@ export function AgentSkillCards({ onUse }: { onUse: (skill: PortalSkill) => void
       {/* 空态主标题在上（EmptyState）——这里只留「换一批」入口，不再起第二行标题。 */}
       {hasMore || cursor ? (
         <div className="mb-1.5 flex justify-end">
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="xs"
             disabled={loading}
-            className="rounded-md px-1.5 py-0.5 text-[11px] text-ink-muted transition-[background-color,color,transform] duration-150 hover:bg-surface-hover hover:text-ink active:scale-[0.96] disabled:cursor-wait disabled:opacity-60"
+            className="h-6 px-2 text-[11px] text-ink-muted hover:text-ink"
             onClick={() => void load(cursor)}
             data-skill-shuffle
           >
             {loading ? "加载中…" : "换一批"}
-          </button>
+          </Button>
         </div>
       ) : null}
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-2 gap-1.5">
         {skills.map((skill) => (
-          <Card
+          <button
             key={skill.id}
-            className="h-[63px] justify-center rounded-2xl border border-line-strong bg-surface-input p-0 ring-0 transition-[background-color,transform] duration-150 hover:bg-surface-hover active:scale-[0.96]"
+            type="button"
+            className="flex h-[63px] w-full flex-col justify-center gap-1 rounded-xl bg-ink/[0.035] px-3 py-2 text-left transition-[background-color,transform] duration-150 hover:bg-ink/[0.075] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong active:scale-[0.98]"
+            onClick={() => onUse(skill)}
+            aria-label={`使用 Skill ${skill.name}`}
           >
-            <button
-              type="button"
-              className="flex size-full flex-col justify-center gap-1 rounded-2xl px-3 py-2 text-left"
-              onClick={() => onUse(skill)}
-              aria-label={`使用 Skill ${skill.name}`}
-            >
-              <span className="flex w-full items-center gap-2">
-                <span className="grid size-6 shrink-0 place-items-center overflow-hidden rounded-md bg-surface-hover">
-                  {skillIconUrl(skill.iconAssetId) ? <img src={skillIconUrl(skill.iconAssetId)!} alt="" className="size-full object-contain" /> : <CategoryIcon category={skill.category} name={skill.name} />}
-                </span>
-                <span className="truncate text-xs font-bold text-ink">{skill.name}</span>
+            <span className="flex w-full items-center gap-2">
+              <span className="grid size-6 shrink-0 place-items-center overflow-hidden rounded-lg bg-ink/[0.06]">
+                {skillIconUrl(skill.iconAssetId) ? <img src={skillIconUrl(skill.iconAssetId)!} alt="" className="size-full object-contain" /> : <CategoryIcon category={skill.category} name={skill.name} />}
               </span>
-              {/* ponytail: LibTV 174×63 卡只放得下单行描述；更长文案由数据侧收敛 */}
-              <span className="line-clamp-3 text-[11px] leading-4 text-ink-floor">{skill.description ?? "点击直接使用该 Skill"}</span>
-            </button>
-          </Card>
+              <span className="truncate text-xs font-semibold text-ink">{skill.name}</span>
+            </span>
+            {/* ponytail: 紧凑入口只放得下单行/简短描述；更长文案由数据侧收敛 */}
+            <span className="line-clamp-1 text-[11px] leading-4 text-ink-floor">{skill.description ?? "点击直接使用该 Skill"}</span>
+          </button>
         ))}
       </div>
     </div>

@@ -3,7 +3,6 @@
 import { useRef, useState } from "react";
 import { FileUp, LayoutTemplate } from "lucide-react";
 
-import { Card } from "@/components/ui/card";
 import { toast } from "@/components/ui/toast";
 import { buildStoryAdaptPrompt } from "@/lib/zhiying/script-doc";
 import { ScriptPresetDialog } from "@/components/canvas/script/script-preset-dialog";
@@ -35,40 +34,36 @@ export function AgentScriptEntries({ onSubmit }: { onSubmit: (text: string) => v
 
   return (
     <div className="w-full max-w-[357px]" data-agent-script-entries>
-      <div className="mb-1.5 text-[10px] font-medium uppercase tracking-wider text-ink-floor">剧本</div>
-      <div className="grid grid-cols-2 gap-2">
-        <Card className="h-[63px] justify-center rounded-2xl border border-line-strong bg-surface-input p-0 ring-0 transition-[background-color,transform] duration-150 hover:bg-surface-hover active:scale-[0.96]">
-          <button
-            type="button"
-            className="flex size-full flex-col justify-center gap-1 rounded-2xl px-3 py-2 text-left"
-            onClick={() => setPresetOpen(true)}
-            aria-label="从爆款预设开始剧本原创"
-          >
-            <span className="flex w-full items-center gap-2">
-              <span className="grid size-6 shrink-0 place-items-center rounded-md bg-surface-hover">
-                <LayoutTemplate className="size-3.5 text-ink-muted" />
-              </span>
-              <span className="truncate text-xs font-bold text-ink">从爆款预设开始剧本原创</span>
+      <div className="mb-1.5 text-xs font-medium text-ink-floor">剧本</div>
+      <div className="grid grid-cols-2 gap-1.5">
+        <button
+          type="button"
+          className="flex h-[63px] w-full flex-col justify-center gap-1 rounded-xl bg-ink/[0.035] px-3 py-2 text-left transition-[background-color,transform] duration-150 hover:bg-ink/[0.075] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong active:scale-[0.98]"
+          onClick={() => setPresetOpen(true)}
+          aria-label="从爆款预设开始剧本原创"
+        >
+          <span className="flex w-full items-center gap-2">
+            <span className="grid size-6 shrink-0 place-items-center rounded-lg bg-ink/[0.06]">
+              <LayoutTemplate className="size-3.5 text-ink-muted" />
             </span>
-            <span className="line-clamp-3 text-[11px] leading-4 text-ink-floor">Top8 题材 + 参数设定器</span>
-          </button>
-        </Card>
-        <Card className="h-[63px] justify-center rounded-2xl border border-line-strong bg-surface-input p-0 ring-0 transition-[background-color,transform] duration-150 hover:bg-surface-hover active:scale-[0.96]">
-          <button
-            type="button"
-            className="flex size-full flex-col justify-center gap-1 rounded-2xl px-3 py-2 text-left"
-            onClick={() => fileRef.current?.click()}
-            aria-label="上传故事来改编"
-          >
-            <span className="flex w-full items-center gap-2">
-              <span className="grid size-6 shrink-0 place-items-center rounded-md bg-surface-hover">
-                <FileUp className="size-3.5 text-ink-muted" />
-              </span>
-              <span className="truncate text-xs font-bold text-ink">上传故事来改编</span>
+            <span className="truncate text-xs font-semibold text-ink">从爆款预设开始剧本原创</span>
+          </span>
+          <span className="line-clamp-1 text-[11px] leading-4 text-ink-floor">Top8 题材 + 参数设定器</span>
+        </button>
+        <button
+          type="button"
+          className="flex h-[63px] w-full flex-col justify-center gap-1 rounded-xl bg-ink/[0.035] px-3 py-2 text-left transition-[background-color,transform] duration-150 hover:bg-ink/[0.075] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong active:scale-[0.98]"
+          onClick={() => fileRef.current?.click()}
+          aria-label="上传故事来改编"
+        >
+          <span className="flex w-full items-center gap-2">
+            <span className="grid size-6 shrink-0 place-items-center rounded-lg bg-ink/[0.06]">
+              <FileUp className="size-3.5 text-ink-muted" />
             </span>
-            <span className="line-clamp-3 text-[11px] leading-4 text-ink-floor">txt / md / fountain</span>
-          </button>
-        </Card>
+            <span className="truncate text-xs font-semibold text-ink">上传故事来改编</span>
+          </span>
+          <span className="line-clamp-1 text-[11px] leading-4 text-ink-floor">txt / md / fountain</span>
+        </button>
       </div>
       <input
         ref={fileRef}
