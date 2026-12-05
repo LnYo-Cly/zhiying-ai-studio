@@ -98,7 +98,7 @@ function AudioPlayerPreview({ src, projectId, assetId }: { src: string; projectI
   if (delivery.failed) {
     return (
       <div className="grid size-full place-items-center bg-surface-deep px-3 text-center" data-media-broken>
-        <p className="text-[12px] leading-5 text-ink-floor">预览失效，请重新上传音频</p>
+        <p className="text-xs leading-5 text-ink-floor">预览失效，请重新上传音频</p>
       </div>
     );
   }

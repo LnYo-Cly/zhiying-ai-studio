@@ -25,7 +25,7 @@ export function CanvasDirectorNodePanel({ node, scene, readNodeContent, onOpen }
                         <div className="truncate text-[11px]" style={{ color: "var(--color-ink-muted)" }}>{shot?.name || "未设置镜头"}</div>
                     </div>
                 </div>
-                <span className="shrink-0 text-[11px] font-semibold" style={{ color: "var(--color-accent)" }}>3D</span>
+                <span className="shrink-0 rounded-full bg-surface-hover px-1.5 py-0.5 text-[11px] font-semibold text-ink-soft">3D</span>
             </div>
 
             <button
@@ -61,7 +61,7 @@ function DirectorPreviewState({ kind }: { kind: "loading" | "empty" }) {
     const loading = kind === "loading";
     return (
         <div className="flex h-full w-full flex-col items-center justify-center gap-2 px-3 pb-10 text-center">
-            <span className="grid size-10 shrink-0 place-items-center rounded-xl" style={{ background: "var(--color-surface-hover)" }}>
+            <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-line-soft/70 bg-surface-hover/40">
                 <Clapperboard className="size-4" style={{ color: "var(--color-ink-muted)" }} aria-hidden />
             </span>
             <span className="max-w-full truncate text-[11px] font-semibold" style={{ color: "var(--color-ink)" }}>{loading ? "正在准备场景" : "尚未生成预览"}</span>

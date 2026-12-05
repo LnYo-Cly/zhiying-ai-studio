@@ -41,7 +41,7 @@ export function NodeGeneratingShimmer({
   const etaHint = kind === "image" ? "（约 1 分钟）" : kind === "video" ? "（约 2–5 分钟）" : "";
   return (
     <div
-      className={`pointer-events-none absolute inset-0 z-10 overflow-hidden rounded-[18px] ${hasContent ? "bg-surface-deep/80" : "bg-surface-deep/92"}`}
+      className={`pointer-events-none absolute inset-0 z-10 overflow-hidden rounded-[12px] ${hasContent ? "bg-surface-deep/80" : "bg-surface-deep/92"}`}
       role="status"
       aria-live="polite"
       data-node-generating-shimmer
@@ -49,7 +49,7 @@ export function NodeGeneratingShimmer({
       {/* 骨架（仅空体）：媒体位 + 标题行，读作「内容将至」 */}
       {!hasContent ? (
         <div className="absolute inset-0 flex flex-col gap-2 p-3" aria-hidden="true">
-          <Skeleton className="min-h-0 flex-1 rounded-[8px]" />
+          <Skeleton className="min-h-0 flex-1 rounded-lg" />
           <div className="flex shrink-0 items-center gap-2">
             <Skeleton className="size-4 shrink-0 rounded-full" />
             <Skeleton className="h-3 w-2/5 rounded" />
@@ -66,14 +66,14 @@ export function NodeGeneratingShimmer({
 
       {/* 状态胶囊：底部居中，含取消 */}
       <div className="absolute inset-x-0 bottom-2.5 z-10 flex justify-center">
-        <div className="pointer-events-auto flex min-h-8 items-center gap-2 rounded-lg border border-line bg-surface-toolbar/95 px-3.5 py-1.5 shadow-card">
+        <div className="pointer-events-auto flex min-h-8 items-center gap-2 rounded-lg border border-line bg-surface-toolbar/95 px-3.5 py-1.5 shadow-card backdrop-blur-sm">
           <Icon className="size-3.5 shrink-0 text-ink-muted" aria-hidden="true" />
-          <span className="whitespace-nowrap text-[13px] font-medium text-ink">
+          <span className="whitespace-nowrap text-xs font-medium text-ink">
             {percent != null ? `${stageLabel} ${percent}%` : `${stageLabel}…${etaHint}`}
           </span>
           <button
             type="button"
-            className="whitespace-nowrap text-[13px] text-ink-muted transition-colors hover:text-ink"
+            className="whitespace-nowrap text-xs text-ink-muted transition-colors hover:text-ink"
             onClick={(e) => {
               e.stopPropagation();
               window.dispatchEvent(new CustomEvent("zhiying:canvas-cancel-generation", { detail: { nodeId } }));

@@ -75,9 +75,9 @@ function Badge({ label, title, accent }: { label: string; title?: string; accent
   return (
     <span
       title={title}
-      className="max-w-full shrink-0 truncate rounded-md px-1.5 py-1 text-[9px] font-medium leading-none backdrop-blur-sm"
+      className="max-w-full shrink-0 truncate rounded-lg border border-line-soft/60 px-1.5 py-0.5 text-[11px] font-medium leading-none backdrop-blur-sm"
       style={accent
-        ? { background: "color-mix(in oklch, var(--color-primary) 18%, transparent)", color: "var(--color-primary)" }
+        ? { background: "color-mix(in oklch, var(--color-primary) 18%, transparent)", borderColor: "color-mix(in oklch, var(--color-primary) 28%, transparent)", color: "var(--color-primary)" }
         : { background: "color-mix(in srgb, var(--color-surface-toolbar) 88%, transparent)", color: "var(--color-ink-soft)" }}
     >
       {label}

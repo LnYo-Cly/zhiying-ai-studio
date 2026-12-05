@@ -17,9 +17,9 @@ function timeLabel(createdAt: string): string {
 /** 历史结果媒体预览：图片缩略图、视频/音频播放器（地址为资产签名投递形）。 */
 function HistoryPreview({ item }: { item: NodeMediaHistoryItem }) {
   const src = item.urls[0];
-  if (!src) return <div className="grid h-16 w-16 shrink-0 place-items-center rounded bg-surface-hover text-[10px] text-ink-floor">无预览</div>;
+  if (!src) return <div className="grid h-16 w-16 shrink-0 place-items-center rounded-lg bg-surface-hover text-[11px] text-ink-floor">无预览</div>;
   if (item.modality === "video") {
-    return <video src={src} controls preload="metadata" className="h-16 w-24 shrink-0 rounded bg-black object-cover" data-history-preview />;
+    return <video src={src} controls preload="metadata" className="h-16 w-24 shrink-0 rounded-lg bg-surface-deep object-cover" data-history-preview />;
   }
   if (item.modality === "audio") {
     return <audio src={src} controls preload="metadata" className="h-9 w-44 shrink-0" data-history-preview />;
@@ -87,8 +87,8 @@ export function NodeMediaHistoryDialog({ projectId, nodeId, open, onOpenChange, 
                 <li key={item.submissionId} className="flex items-center gap-2 rounded px-1.5 py-1.5 hover:bg-surface-hover/60" data-history-item>
                   <HistoryPreview item={item} />
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-[11px] font-semibold text-ink">{item.promptSummary || "（无提示词）"}</p>
-                    <p className="truncate text-[10px] text-ink-floor">
+                    <p className="truncate text-xs font-semibold text-ink">{item.promptSummary || "（无提示词）"}</p>
+                    <p className="truncate text-[11px] text-ink-floor">
                       {timeLabel(item.createdAt)} · {item.model || "未知模型"} · {item.assetIds.length} 个结果
                     </p>
                   </div>
@@ -96,7 +96,7 @@ export function NodeMediaHistoryDialog({ projectId, nodeId, open, onOpenChange, 
                     type="button"
                     onClick={() => apply(item)}
                     disabled={!item.urls.length}
-                    className="shrink-0 rounded border border-line px-1.5 py-0.5 text-[10px] text-ink-muted transition hover:bg-surface-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
+                    className="shrink-0 rounded-lg border border-line px-2 py-1 text-[11px] text-ink-muted transition hover:bg-surface-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     设为当前
                   </button>
@@ -105,7 +105,7 @@ export function NodeMediaHistoryDialog({ projectId, nodeId, open, onOpenChange, 
             </ul>
           </ScrollArea>
         )}
-        <p className="text-[10px] text-ink-floor">「设为当前」把该次结果的地址与资产写回节点（可撤销），历史记录不删除。</p>
+        <p className="text-[11px] text-ink-floor">「设为当前」把该次结果的地址与资产写回节点（可撤销），历史记录不删除。</p>
       </DialogContent>
     </Dialog>
   );

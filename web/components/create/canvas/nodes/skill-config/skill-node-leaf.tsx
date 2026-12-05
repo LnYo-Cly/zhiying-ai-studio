@@ -18,11 +18,11 @@ export function SkillNodeLeaf({ node }: WorkflowNodeLeafProps) {
   if (!snapshot) {
     return (
       <div
-        className="flex size-full flex-col items-center justify-center gap-3 bg-surface-app px-5 py-4"
+        className="flex size-full flex-col items-center justify-center gap-3 bg-transparent px-5 py-4"
         data-node-empty
         data-skill-node-leaf="empty"
       >
-        <SkillIcon className="size-10 shrink-0 text-ink/10" aria-hidden="true" />
+        <span className="grid size-11 shrink-0 place-items-center rounded-xl border border-line-soft/70 bg-surface-hover/40 text-ink-floor"><SkillIcon className="size-5" strokeWidth={1.6} aria-hidden="true" /></span>
         <p className="text-center text-xs leading-5 text-ink-muted">
           连接到文本/图片节点后作为提示词上下文生效
         </p>
@@ -32,7 +32,7 @@ export function SkillNodeLeaf({ node }: WorkflowNodeLeafProps) {
 
   const icon = skillIconUrl(snapshot.iconAssetId);
   return (
-    <div className="flex size-full flex-col gap-1.5 overflow-hidden bg-surface-app p-3" data-skill-node-leaf="ready">
+    <div className="flex size-full flex-col gap-1.5 overflow-hidden bg-transparent p-3" data-skill-node-leaf="ready">
       <div className="flex items-center gap-1.5">
         <span className="grid size-6 shrink-0 place-items-center overflow-hidden rounded-lg bg-surface-hover">
           {icon
@@ -59,7 +59,7 @@ export function SkillNodeLeaf({ node }: WorkflowNodeLeafProps) {
       ) : null}
 
       {snapshot.template ? (
-        <p className="line-clamp-2 border-l-2 border-line-strong/60 pl-2 text-[11px] leading-4 text-ink-floor">
+        <p className="line-clamp-2 rounded-lg bg-surface-hover/40 px-2 py-1 text-[11px] leading-4 text-ink-floor">
           {snapshot.template}
         </p>
       ) : null}

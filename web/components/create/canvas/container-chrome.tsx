@@ -48,7 +48,7 @@ function ExpandedContainerChip({ node, childCount, onDragStart }: { node: Workfl
       style={{ left: node.box.x, top: node.box.y, width: node.box.width }}
       data-container-chrome={node.id}
     >
-      <div className="pointer-events-auto flex items-center gap-0.5 rounded-md border border-line-soft bg-surface-node/90 px-1 shadow-sm">
+      <div className="pointer-events-auto flex items-center gap-0.5 rounded-lg border border-line-soft bg-surface-node/95 px-1 shadow-sm backdrop-blur-sm">
         <button
           type="button"
           className="grid size-5 cursor-move place-items-center rounded-sm text-ink-muted hover:bg-surface-hover hover:text-ink"
@@ -58,7 +58,7 @@ function ExpandedContainerChip({ node, childCount, onDragStart }: { node: Workfl
         >
           <Move className="size-3" />
         </button>
-        {childCount ? <span className="px-0.5 text-[10px] leading-4 text-ink-muted">{childCount} 项</span> : null}
+        {childCount ? <span className="px-0.5 text-[11px] leading-4 tabular-nums text-ink-muted">{childCount} 项</span> : null}
         <button
           type="button"
           className="grid size-5 place-items-center rounded-sm text-ink-muted hover:bg-surface-hover hover:text-ink"
@@ -88,14 +88,14 @@ function CollapsedContainerCard({ node, childCount, onDragStart }: { node: Workf
       onClick={stop}
       onDoubleClick={stop}
     >
-      <div className="flex h-full flex-col justify-between rounded-[12px] border border-line bg-surface-node p-2 shadow-card">
+      <div className="flex h-full flex-col justify-between rounded-[12px] border border-line bg-surface-node p-2.5 shadow-card">
         <div className="flex min-w-0 items-center gap-1.5">
           <span className="min-w-0 flex-1 truncate text-xs font-medium text-ink">{node.title}</span>
-          <span className="shrink-0 rounded-full bg-ink/10 px-1.5 py-0.5 text-[10px] text-ink-muted">{childCount} 项</span>
+          <span className="shrink-0 rounded-full bg-ink/10 px-1.5 py-0.5 text-[11px] tabular-nums text-ink-muted">{childCount} 项</span>
         </div>
         <button
           type="button"
-          className="flex h-6 w-fit items-center gap-1 rounded-md bg-ink/10 px-2 text-[11px] text-ink transition hover:bg-ink/15"
+          className="flex h-6 w-fit items-center gap-1 rounded-lg bg-ink/10 px-2 text-[11px] text-ink transition hover:bg-ink/15"
           onPointerDown={stop}
           onClick={(event) => { event.stopPropagation(); emitContainerOp({ action: "expand", nodeIds: [node.id] }); }}
         >

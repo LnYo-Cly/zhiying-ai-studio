@@ -76,11 +76,11 @@ export function ConfigNodeLeaf({ node, projectId }: WorkflowNodeLeafProps) {
   if (isEmpty) {
     return (
       <div
-        className="flex size-full flex-col items-center justify-center gap-3 bg-surface-app px-5 py-4"
+        className="flex size-full flex-col items-center justify-center gap-3 bg-transparent px-5 py-4"
         data-node-empty
         data-config-node-leaf="empty"
       >
-        <ConfigIcon className="size-10 shrink-0 text-ink/10" aria-hidden="true" />
+        <span className="grid size-11 shrink-0 place-items-center rounded-xl border border-line-soft/70 bg-surface-hover/40 text-ink-floor"><ConfigIcon className="size-5" strokeWidth={1.6} aria-hidden="true" /></span>
         <p className="text-center text-xs leading-5 text-ink-muted">
           配置生成模式、模型与参数后运行；连线素材作为生成输入
         </p>
@@ -120,7 +120,7 @@ export function ConfigNodeLeaf({ node, projectId }: WorkflowNodeLeafProps) {
   }
 
   return (
-    <div className="flex size-full flex-col gap-1.5 overflow-hidden bg-surface-app p-3" data-config-node-leaf="ready">
+    <div className="flex size-full flex-col gap-1.5 overflow-hidden bg-transparent p-3" data-config-node-leaf="ready">
       <div className="flex items-center gap-1.5">
         <span className="grid size-6 shrink-0 place-items-center rounded-lg bg-surface-hover">
           <ConfigIcon className="size-3.5 text-ink-muted" aria-hidden="true" />
@@ -136,7 +136,7 @@ export function ConfigNodeLeaf({ node, projectId }: WorkflowNodeLeafProps) {
       </p>
 
       {params.prompt.trim() ? (
-        <p className="line-clamp-2 border-l-2 border-line-strong/60 pl-2 text-[11px] leading-4 text-ink-floor">
+        <p className="line-clamp-2 rounded-lg bg-surface-hover/40 px-2 py-1 text-[11px] leading-4 text-ink-floor">
           {params.prompt}
         </p>
       ) : null}

@@ -34,7 +34,7 @@ export function RichTextPreview({ document, fontSize }: { document: RichTextDocu
   const baseClass = "markdown-content max-h-full overflow-auto leading-[1.8] text-ink [&_h1]:mb-[0.5em] [&_h1]:text-[1.5em] [&_h1]:font-bold [&_h1]:leading-tight [&_h2]:mb-[0.5em] [&_h2]:text-[1.25em] [&_h2]:font-semibold [&_h2]:leading-tight [&_h3]:mb-[0.5em] [&_h3]:text-[1.1em] [&_h3]:font-semibold [&_h3]:leading-tight [&_p]:mb-[0.5em] [&_p:last-child]:mb-0 [&_ul]:my-[0.5em] [&_ul]:list-disc [&_ul]:pl-[1.5em] [&_ol]:my-[0.5em] [&_ol]:list-decimal [&_ol]:pl-[1.5em] [&_li]:my-[0.15em] [&_hr]:my-[0.75em] [&_hr]:border-0 [&_hr]:border-t [&_hr]:border-line-strong";
   return (
     <div
-      className={fontSize ? baseClass : `${baseClass} text-[14px]`}
+      className={fontSize ? baseClass : `${baseClass} text-sm`}
       style={fontSize ? { fontSize: `${fontSize}px` } : undefined}
       data-rich-text-preview-content
     >
@@ -68,7 +68,7 @@ function renderRichTextPreviewNode(node: JSONContent, key: string): ReactNode {
     case "blockquote":
       return <blockquote key={key} className="border-l-2 border-line-strong pl-3 text-ink-muted">{children}</blockquote>;
     case "codeBlock":
-      return <pre key={key} className="overflow-x-auto rounded-md bg-surface-deep px-3 py-2 font-mono text-[12px] leading-[1.6] text-ink-soft"><code>{children}</code></pre>;
+      return <pre key={key} className="overflow-x-auto rounded-lg bg-surface-deep px-3 py-2 font-mono text-xs leading-[1.6] text-ink-soft"><code>{children}</code></pre>;
     case "horizontalRule":
       return <hr key={key} className="my-[0.75em] border-0 border-t border-line-strong" />;
     default:
@@ -121,9 +121,9 @@ function NodeEmptyState({
 }) {
   const Icon = node.kind === "audio" ? Music : (nodeKindMeta[node.kind]?.icon ?? FileText);
   return (
-    <div className="flex size-full flex-col items-center justify-center gap-3 bg-surface-app px-5 py-4" data-node-empty>
-      <Icon className="size-10 shrink-0 text-ink/10" aria-hidden="true" />
-      {hint ? <p className="text-center text-[13px] leading-5 text-ink-muted">{hint}</p> : null}
+    <div className="flex size-full flex-col items-center justify-center gap-3 bg-transparent px-5 py-4" data-node-empty>
+      <span className="grid size-11 shrink-0 place-items-center rounded-xl border border-line-soft/70 bg-surface-hover/40 text-ink-floor"><Icon className="size-5" strokeWidth={1.6} aria-hidden="true" /></span>
+      {hint ? <p className="text-center text-xs leading-5 text-ink-muted">{hint}</p> : null}
       {actions.length > 0 ? (
         <div className="flex w-full max-w-[230px] flex-col gap-0.5" data-node-empty-actions>
           {actions.slice(0, 3).map((action) => {
@@ -135,8 +135,8 @@ function NodeEmptyState({
                 className="flex min-h-8 items-center gap-2 rounded-lg px-2.5 text-left transition-colors hover:bg-surface-hover"
                 onClick={(e) => { e.stopPropagation(); onTryAction(action.action); }}
               >
-                <ActionIcon className="size-4 shrink-0 text-ink-muted" aria-hidden="true" />
-                <span className="truncate text-[13px] text-ink">{action.label}</span>
+                <ActionIcon className="size-3.5 shrink-0 text-ink-muted" aria-hidden="true" />
+                <span className="truncate text-xs font-medium text-ink">{action.label}</span>
               </button>
             );
           })}
@@ -167,9 +167,9 @@ function UnimplementedNodePreview({ node }: { node: WorkflowNode }) {
   const meta = isWorkflowNodeKind(node.kind) ? nodeKindMeta[node.kind] : undefined;
   const Icon = meta?.icon ?? FileText;
   return (
-    <div className="flex size-full flex-col items-center justify-center gap-2 bg-surface-app px-4 py-3" data-node-unimplemented>
-      <Icon className="size-8 shrink-0 text-ink/15" aria-hidden="true" />
-      <p className="text-center text-[12px] leading-5 text-ink-muted">{meta?.label ?? node.kind} · 内容预览未实现</p>
+    <div className="flex size-full flex-col items-center justify-center gap-2.5 bg-transparent px-4 py-3" data-node-unimplemented>
+      <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-line-soft/70 bg-surface-hover/40 text-ink-floor"><Icon className="size-4.5" strokeWidth={1.6} aria-hidden="true" /></span>
+      <p className="text-center text-xs leading-5 text-ink-muted">{meta?.label ?? node.kind} · 内容预览未实现</p>
     </div>
   );
 }
@@ -208,10 +208,10 @@ export function renderMiniPreview(
       ? readTextFontSize(node)
       : null;
     return (
-      <div className="size-full overflow-hidden bg-surface-app px-6 py-5 text-left" data-rich-text-preview data-text-font-size={fontSize ?? undefined}>
+      <div className="size-full overflow-hidden bg-transparent px-6 py-5 text-left" data-rich-text-preview data-text-font-size={fontSize ?? undefined}>
         {node.content?.kind === "text" && node.content.document
           ? <RichTextPreview document={node.content.document} fontSize={fontSize} />
-          : <p className={`whitespace-pre-wrap break-words leading-[1.8] text-ink ${fontSize ? "" : "text-[14px]"}`} style={fontSize ? { fontSize: `${fontSize}px` } : undefined}>{previewText}</p>}
+          : <p className={`whitespace-pre-wrap break-words leading-[1.8] text-ink ${fontSize ? "" : "text-sm"}`} style={fontSize ? { fontSize: `${fontSize}px` } : undefined}>{previewText}</p>}
       </div>
     );
   }
@@ -221,9 +221,9 @@ export function renderMiniPreview(
     const timeline = nodeTimeline(node);
     const clipCount = timeline?.tracks.reduce((sum, track) => sum + track.clips.length, 0) ?? 0;
     return (
-      <div className="flex size-full flex-col justify-between bg-surface-app p-2.5" data-smart-clip-preview>
+      <div className="flex size-full flex-col justify-between bg-transparent p-3" data-smart-clip-preview>
         <div className="flex items-center gap-1.5">
-          <span className="grid size-6 place-items-center rounded-md border border-line-soft bg-surface-node text-ink-muted"><Film className="size-3.5" /></span>
+          <span className="grid size-6 place-items-center rounded-lg border border-line-soft bg-surface-hover/50 text-ink-muted"><Film className="size-3.5" /></span>
           <span className="text-[11px] font-semibold text-ink">成片时间线</span>
         </div>
         {timeline && clipCount > 0 ? (
@@ -233,10 +233,10 @@ export function renderMiniPreview(
                 <span key={clip.id} className={`h-3 min-w-2 flex-1 rounded-[2px] ${track.kind === "video" ? "bg-accent-info/50" : track.kind === "audio" ? "bg-accent-success/50" : "bg-accent-warning/50"}`} />
               )))}
             </div>
-            <p className="text-[10px] tabular-nums text-ink-floor">{timeline.tracks.length} 轨 · {clipCount} clip · {timelineDuration(timeline).toFixed(1)}s</p>
+            <p className="text-[11px] tabular-nums text-ink-floor">{timeline.tracks.length} 轨 · {clipCount} clip · {timelineDuration(timeline).toFixed(1)}s</p>
           </div>
         ) : (
-          <p className="text-[10px] leading-4 text-ink-floor">双击打开剪辑页签，从故事板或资产板装配时间线</p>
+          <p className="text-[11px] leading-4 text-ink-floor">双击打开剪辑页签，从故事板或资产板装配时间线</p>
         )}
       </div>
     );

@@ -145,19 +145,19 @@ export function WorkflowNodeMenu({
             <CommandList className="max-h-[308px] p-1">
               {rerenderVisible ? (
                 <div className="mb-1 border-b border-line-soft pb-1.5" data-menu-rerender-section>
-                  <div className="px-2 pb-1 pt-0.5 text-[10px] font-black text-ink-floor">非破坏重拍</div>
+                  <div className="px-2 pb-1 pt-0.5 text-[11px] font-semibold text-ink-floor">非破坏重拍</div>
                   <CommandItem
                     value="__rerender-new-node"
                     data-menu-action="rerender-new-node"
                     onSelect={handleRerender}
-                    className="group w-full items-center gap-2 rounded-lg border border-line-soft bg-surface-panel/85 px-2 py-2 text-xs transition hover:border-line-strong data-selected:bg-surface-card data-selected:text-ink [&>svg:last-child]:hidden"
+                    className="group w-full items-center gap-2 rounded-lg px-2 py-2 text-xs transition hover:bg-surface-hover data-selected:bg-surface-card data-selected:text-ink [&>svg:last-child]:hidden"
                   >
                     <span className="grid size-6 shrink-0 place-items-center rounded-md bg-accent-info-tint text-accent-info">
                       <RefreshCw className="size-3.5" aria-hidden="true" />
                     </span>
                     <span className="flex min-w-0 flex-1 flex-col">
                       <span className="truncate font-semibold text-ink">新节点重拍</span>
-                      <span className="truncate text-[10px] text-ink-muted">保留原稿与参考</span>
+                      <span className="truncate text-[11px] text-ink-muted">保留原稿与参考</span>
                     </span>
                     <Sparkles className="size-3 shrink-0 text-ink-floor transition group-hover:text-canvas-emphasis" aria-hidden="true" />
                   </CommandItem>
@@ -168,7 +168,7 @@ export function WorkflowNodeMenu({
                   {visibleGroups.map((group) => (
                     <div key={group.id}>
                       {group.label ? (
-                        <div data-menu-group={group.id} className="px-2 pb-1 pt-0.5 text-[10px] font-black text-ink-floor">{group.label}</div>
+                        <div data-menu-group={group.id} className="px-2 pb-1 pt-0.5 text-[11px] font-semibold text-ink-floor">{group.label}</div>
                       ) : null}
                       {group.templates.map((template) => {
                         const meta = nodeKindMeta[template.kind];
@@ -186,7 +186,7 @@ export function WorkflowNodeMenu({
                             </span>
                             <span className="min-w-0 flex-1 truncate font-medium text-ink-soft">{template.label}</span>
                             {NODE_MENU_BADGES[template.kind] ? (
-                              <span data-menu-badge className="shrink-0 text-[10px] font-medium leading-none text-ink-floor">
+                              <span data-menu-badge className="shrink-0 text-[11px] font-medium leading-none text-ink-floor">
                                 {NODE_MENU_BADGES[template.kind]}
                               </span>
                             ) : null}
@@ -213,7 +213,7 @@ export function WorkflowNodeMenu({
                 </div>
               ) : null}
               <div className="mt-1 border-t border-line-soft py-1">
-                <div className="px-2 pb-1 pt-0.5 text-[10px] font-black text-ink-floor">添加资源</div>
+                <div className="px-2 pb-1 pt-0.5 text-[11px] font-semibold text-ink-floor">添加资源</div>
                 <CommandItem value="__upload" className="w-full gap-2 rounded-md px-2 py-1.5 text-xs transition data-selected:bg-surface-card [&>svg:last-child]:hidden" onSelect={() => onPickResource("upload")}>
                   <span className="grid size-4 shrink-0 place-items-center rounded bg-surface-hover text-ink-floor"><Upload className="size-2.5" /></span>
                   <span className="min-w-0 flex-1 truncate font-medium text-ink-soft">上传</span>

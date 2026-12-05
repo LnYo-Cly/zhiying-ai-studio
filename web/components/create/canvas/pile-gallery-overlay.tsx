@@ -51,7 +51,7 @@ export function PileGalleryMount({ groups, nodeMap, onGroupAction }: {
   );
 }
 
-const footerButton = "flex h-7 items-center gap-1 rounded-md px-2.5 text-[12px] transition";
+const footerButton = "flex h-7 items-center gap-1 rounded-lg px-2.5 text-xs transition";
 
 function PileGalleryOverlay({ group, members, onClose, onOpenMember, onDissolve, onSendAgent }: {
   group: NodeGroup;
@@ -68,7 +68,7 @@ function PileGalleryOverlay({ group, members, onClose, onOpenMember, onDissolve,
         data-pile-gallery
         className="max-h-[86vh] w-[min(720px,92vw)] gap-3 p-4 sm:max-w-[92vw]"
       >
-        <DialogTitle className="text-[13px] font-semibold text-popover-foreground">
+        <DialogTitle className="text-sm font-semibold text-popover-foreground">
           {group.title} · {members.length} 项
         </DialogTitle>
         <div className={`grid grid-cols-2 gap-3 overflow-y-auto ${members.length > 4 ? "sm:grid-cols-3 md:grid-cols-4" : ""}`}>
@@ -110,13 +110,13 @@ function PileMemberTile({ node, onOpen }: { node: WorkflowNode; onOpen: () => vo
       ) : media?.type === "video" ? (
         <DeliveryVideo src={media.url} muted playsInline preload="metadata" className="size-full object-cover" />
       ) : text ? (
-        <span className="block size-full overflow-hidden p-2 text-left text-[10px] leading-4 text-muted-foreground">{text.slice(0, 120)}</span>
+        <span className="block size-full overflow-hidden p-2 text-left text-[11px] leading-4 text-muted-foreground">{text.slice(0, 120)}</span>
       ) : (
         <span className="grid size-full place-items-center text-muted-foreground">
           {node.kind === "audio" ? <Music className="size-6" /> : node.kind === "text" ? <FileText className="size-6" /> : <Layers className="size-6" />}
         </span>
       )}
-      <span className="absolute inset-x-0 bottom-0 truncate bg-black/60 px-1.5 py-0.5 text-left text-[10px] text-white/90">{node.title}</span>
+      <span className="absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-black/75 via-black/45 to-transparent px-1.5 pb-1 pt-3 text-left text-[11px] text-white/90">{node.title}</span>
     </button>
   );
 }

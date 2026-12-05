@@ -85,7 +85,7 @@ export function CanvasNodeSearch({ nodes, onLocate }: CanvasNodeSearchProps) {
               >
                 {Icon ? <Icon className="size-3.5 shrink-0 text-ink-floor" aria-hidden="true" /> : null}
                 <span className="min-w-0 flex-1 truncate">{node.title || "未命名节点"}</span>
-                <span className="shrink-0 rounded bg-surface-hover px-1 py-0.5 text-[10px] text-ink-muted">{meta?.label ?? node.kind}</span>
+                <span className="shrink-0 rounded bg-surface-hover px-1.5 py-0.5 text-[11px] text-ink-muted">{meta?.label ?? node.kind}</span>
               </CommandItem>
             );
           })}

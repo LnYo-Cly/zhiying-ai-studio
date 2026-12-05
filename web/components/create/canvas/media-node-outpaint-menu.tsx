@@ -5,8 +5,8 @@ import { Film, Frame, RectangleHorizontal, RectangleVertical, Square } from "luc
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
 /** 媒体条共用按钮样式（从 media-node-toolbar 随扩图菜单迁出，两处共用）。 */
-export const itemClass = "flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-[13px] text-ink transition hover:bg-surface-hover";
-export const menuItemClass = "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-[12px] text-ink transition hover:bg-surface-hover";
+export const itemClass = "flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-xs text-ink transition hover:bg-surface-hover";
+export const menuItemClass = "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-xs text-ink transition hover:bg-surface-hover";
 
 const OUTPAINT_MODES = [
   { mode: "expand-4", label: "四向扩展", icon: Frame },

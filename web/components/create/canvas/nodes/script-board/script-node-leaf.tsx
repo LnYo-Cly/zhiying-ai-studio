@@ -117,7 +117,7 @@ export function ScriptNodeLeaf({ node }: WorkflowNodeLeafProps) {
   };
 
   return (
-    <div className="flex size-full flex-col overflow-hidden bg-surface-app" data-script-board>
+    <div className="flex size-full flex-col overflow-hidden bg-transparent" data-script-board>
       <div className="flex shrink-0 items-center justify-between gap-2 border-b border-line-soft px-3 py-1.5">
         <p className="text-[11px] font-semibold tabular-nums text-ink-muted">
           {progress.total} 镜 · {Math.round(totalSeconds)}s
@@ -169,9 +169,9 @@ export function ScriptNodeLeaf({ node }: WorkflowNodeLeafProps) {
             placeholder="粘贴剧本或描述剧情与总时长，AI 自动拆成镜头"
             aria-label="分镜生成提示词"
             onChange={(event) => setPrompt(event.target.value)}
-            className="resize-none text-[12px]"
+            className="resize-none text-xs"
           />
-          {error ? <p className="text-[12px] text-accent-error" role="alert">{error}</p> : null}
+          {error ? <p className="text-xs text-accent-danger" role="alert">{error}</p> : null}
           <Button type="button" size="sm" disabled={!prompt.trim() || busy} onClick={runGenerate}>
             <Sparkles className="size-3.5" aria-hidden="true" />
             {busy ? "生成中…" : "AI 生成分镜"}

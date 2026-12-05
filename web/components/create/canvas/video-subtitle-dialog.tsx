@@ -60,18 +60,18 @@ export function VideoSubtitleDialog({
       <DialogContent
         showCloseButton
         data-video-subtitle-dialog
-        className="flex h-[min(88dvh,760px)] w-[min(1020px,calc(100vw-24px))] max-w-none flex-col overflow-hidden rounded-[16px] border border-line-strong bg-surface-toolbar p-0 shadow-pop sm:max-w-none"
+        className="flex h-[min(88dvh,760px)] w-[min(1020px,calc(100vw-24px))] max-w-none flex-col overflow-hidden rounded-2xl border border-line-strong bg-surface-toolbar p-0 shadow-pop sm:max-w-none"
       >
         <DialogTitle className="sr-only">{`字幕 ${node.title}`}</DialogTitle>
         <header className="flex h-12 shrink-0 items-center gap-2 border-b border-line-soft px-5">
-          <span className="shrink-0 text-[10px] font-bold uppercase tracking-[0.14em] text-ink-floor">视频字幕</span>
-          <h2 className="min-w-0 flex-1 truncate text-[15px] font-bold text-ink">{node.title}</h2>
+          <span className="shrink-0 text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-floor">视频字幕</span>
+          <h2 className="min-w-0 flex-1 truncate text-sm font-bold text-ink">{node.title}</h2>
           <Button size="sm" variant="outline" disabled={!transcript} onClick={exportSrt} data-subtitle-export title="导出 SRT 字幕文件">
             <Download className="size-3.5" />导出 SRT
           </Button>
         </header>
         <div className="grid min-h-0 flex-1 grid-cols-1 overflow-hidden md:grid-cols-2">
-          <div className="relative flex min-h-0 items-center justify-center bg-black/60 p-4">
+          <div className="relative flex min-h-0 items-center justify-center bg-surface-deep p-4">
             {videoUrl ? (
               <video
                 ref={videoRef}
