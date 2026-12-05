@@ -74,7 +74,7 @@ export function DrawingNodeLeaf({ node, onMediaDimensions }: WorkflowNodeLeafPro
     body = (
       <div className="flex size-full flex-col items-center justify-center gap-3 bg-surface-app px-5 py-4" data-drawing-error>
         <ImageIcon className="size-10 shrink-0 text-ink/10" aria-hidden="true" />
-        <p className="text-center text-[13px] leading-5 text-ink-muted">{node.errorDetails || "绘图内容不可用"}</p>
+        <p className="text-center text-xs leading-5 text-ink-muted">{node.errorDetails || "绘图内容不可用"}</p>
         <Button type="button" variant="outline" size="sm" onClick={openEditor}>重新打开绘图</Button>
       </div>
     );
@@ -87,7 +87,7 @@ export function DrawingNodeLeaf({ node, onMediaDimensions }: WorkflowNodeLeafPro
         data-drawing-empty
       >
         <PencilLine className="size-8 shrink-0 text-ink/15" aria-hidden="true" />
-        <span className="text-[13px]">打开绘图</span>
+        <span className="text-xs">打开绘图</span>
       </button>
     );
   } else {

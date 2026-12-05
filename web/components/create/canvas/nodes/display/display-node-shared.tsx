@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Pencil, TriangleAlert, type LucideIcon } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import type { WorkflowNode } from "@/lib/zhiying/workflow-model";
 import { nodeKindMeta } from "../../canvas-types";
 
@@ -47,15 +48,17 @@ export function DisplayNodeEmpty({ node, hint, onEdit }: { node: WorkflowNode; h
   return (
     <div className="flex size-full flex-col items-center justify-center gap-3 px-5 py-4" data-node-empty>
       <Icon className="size-10 shrink-0 text-ink/10" aria-hidden="true" />
-      <p className="text-center text-[13px] leading-5 text-ink-muted">{hint}</p>
-      <button
+      <p className="text-center text-xs leading-5 text-ink-muted">{hint}</p>
+      <Button
         type="button"
-        className="flex min-h-8 items-center gap-2 rounded-lg px-2.5 text-[13px] text-ink transition-colors hover:bg-surface-hover"
+        variant="ghost"
+        size="sm"
+        className="text-xs text-ink"
         onClick={(event) => { event.stopPropagation(); onEdit(); }}
       >
-        <Pencil className="size-4 shrink-0 text-ink-muted" aria-hidden="true" />
+        <Pencil className="size-3.5 shrink-0 text-ink-muted" aria-hidden="true" />
         编辑内容
-      </button>
+      </Button>
     </div>
   );
 }
@@ -65,23 +68,27 @@ export function DisplayNodeError({ message, onFix, onReset }: { message: string;
   return (
     <div className="flex size-full flex-col items-center justify-center gap-2 px-5 py-4" data-node-error>
       <TriangleAlert className="size-8 shrink-0 text-accent-danger/70" aria-hidden="true" />
-      <p className="text-center text-[12px] leading-5 text-ink-muted">{message}</p>
+      <p className="text-center text-xs leading-5 text-ink-muted">{message}</p>
       <div className="flex items-center gap-1">
-        <button
+        <Button
           type="button"
-          className="flex min-h-7 items-center gap-1.5 rounded-lg px-2 text-[12px] text-ink transition-colors hover:bg-surface-hover"
+          variant="ghost"
+          size="sm"
+          className="text-xs text-ink"
           onClick={(event) => { event.stopPropagation(); onFix(); }}
         >
           <Pencil className="size-3.5 text-ink-muted" aria-hidden="true" />
           编辑修复
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
-          className="min-h-7 rounded-lg px-2 text-[12px] text-ink-muted transition-colors hover:bg-surface-hover"
+          variant="ghost"
+          size="sm"
+          className="text-xs text-ink-muted"
           onClick={(event) => { event.stopPropagation(); onReset(); }}
         >
           清空内容
-        </button>
+        </Button>
       </div>
     </div>
   );
@@ -113,7 +120,7 @@ export function SourceEditor({
         value={draft}
         placeholder={placeholder}
         spellCheck={false}
-        className="min-h-0 flex-1 resize-none bg-surface-app px-3 py-2 font-mono text-[12px] leading-[1.6] text-ink outline-none placeholder:text-ink-floor"
+        className="min-h-0 flex-1 resize-none bg-surface-app px-3 py-2 font-mono text-xs leading-[1.6] text-ink outline-none placeholder:text-ink-floor"
         onChange={(event) => setDraft(event.target.value)}
         onKeyDown={(event) => {
           event.stopPropagation();
@@ -122,20 +129,24 @@ export function SourceEditor({
         onPointerDown={(event) => event.stopPropagation()}
       />
       <div className="flex shrink-0 items-center justify-end gap-1 border-t border-line-soft px-2 py-1">
-        <button
+        <Button
           type="button"
-          className="min-h-6 rounded-md px-2 text-[11px] text-ink-muted transition-colors hover:bg-surface-hover"
+          variant="ghost"
+          size="xs"
+          className="text-[11px] text-ink-muted"
           onClick={(event) => { event.stopPropagation(); onCancel(); }}
         >
           取消
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
-          className="min-h-6 rounded-md bg-surface-node px-2 text-[11px] font-semibold text-ink transition-colors hover:bg-surface-hover"
+          variant="secondary"
+          size="xs"
+          className="text-[11px] font-semibold"
           onClick={(event) => { event.stopPropagation(); onCommit(draft); }}
         >
           保存
-        </button>
+        </Button>
       </div>
     </div>
   );
