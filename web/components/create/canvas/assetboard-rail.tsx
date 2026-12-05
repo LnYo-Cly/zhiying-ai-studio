@@ -1,13 +1,26 @@
 "use client";
 
-import { FolderOpen, Layers } from "lucide-react";
+import { BookOpen, FolderOpen, Layers } from "lucide-react";
 import type { WorkspaceView } from "@/components/create/workspace-shell";
 
-/** 左 dock 收起后的 48px 图标窄轨：点击图标展开面板并直达对应 tab。
- *  worldbook 视图面板无 tab（展开键已在窄轨），不渲染重复入口。 */
-export function AssetboardRail({ view, onOpenTab }: { view: WorkspaceView; onOpenTab: (tab: "canvas" | "assets") => void }) {
-  if (view === "worldbook") return null;
+/** 左缘浮动窄轨图标：普通视图直达画布/资产 tab，世界书视图提供条目目录开关。 */
+export function AssetboardRail({
+  view,
+  onOpenTab,
+  onToggleWorldbook,
+}: {
+  view: WorkspaceView;
+  onOpenTab: (tab: "canvas" | "assets") => void;
+  onToggleWorldbook?: () => void;
+}) {
   const item = "grid size-8 place-items-center rounded-lg text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong";
+  if (view === "worldbook") {
+    return (
+      <button type="button" onClick={onToggleWorldbook} aria-label="世界书目录" title="世界书目录" className={item}>
+        <BookOpen className="size-4" />
+      </button>
+    );
+  }
   return (
     <>
       <button type="button" onClick={() => onOpenTab("canvas")} aria-label="画布" title="画布" className={item}>

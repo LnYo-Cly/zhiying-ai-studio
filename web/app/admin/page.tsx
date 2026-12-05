@@ -114,18 +114,18 @@ export default function AdminOverviewPage() {
     return (
       <div className="p-4 lg:p-6">
         <AdminPageHeader title="概览" description="库存与活动的运营快照。" />
-        <div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
-          {Array.from({ length: 7 }).map((_, i) => (
-            <div key={i} className="rounded-md border border-border/60 p-3">
+        <div className="mt-5 grid divide-y divide-border/60 border-y border-border/60 sm:grid-cols-2 sm:divide-x sm:divide-y-0 xl:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div key={i} className="px-4 py-3.5 first:pl-0">
               <Skeleton className="h-3 w-16" />
               <Skeleton className="mt-2 h-6 w-20" />
               <Skeleton className="mt-2 h-3 w-24" />
             </div>
           ))}
         </div>
-        <div className="mt-6 grid grid-cols-1 gap-3 lg:grid-cols-2">
+        <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-2">
           {Array.from({ length: 2 }).map((_, i) => (
-            <div key={i} className="rounded-md border border-border/60 p-3">
+            <div key={i} className="border-t border-border/60 pt-4">
               <Skeleton className="h-3 w-24" />
               <Skeleton className="mt-3 h-52 w-full" />
             </div>
@@ -202,18 +202,16 @@ export default function AdminOverviewPage() {
         ))}
       </StatGroup>
 
-      <div className="mt-6">
-        <h2 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-          趋势
-        </h2>
-        <div className="mt-2 grid grid-cols-1 gap-3 lg:grid-cols-2">
-          <div className="rounded-md border border-border/60 p-3">
+      <div className="mt-8">
+        <h2 className="text-xs font-semibold text-muted-foreground">趋势</h2>
+        <div className="mt-3 grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <div className="border-t border-border/60 pt-4">
             <p className="text-xs text-muted-foreground">近 30 天新增用户（按日）</p>
             <div className="mt-2">
               <NewUsersChart users={state.users} />
             </div>
           </div>
-          <div className="rounded-md border border-border/60 p-3">
+          <div className="border-t border-border/60 pt-4">
             <p className="text-xs text-muted-foreground">审计活动（近 14 天，按日）</p>
             <div className="mt-2">
               <AuditActivityChart events={state.auditEvents} />
@@ -227,10 +225,12 @@ export default function AdminOverviewPage() {
 
 function StatGroup({ title, children, cols = 4 }: { title: string; children: React.ReactNode; cols?: 3 | 4 }) {
   return (
-    <div className="mt-4">
-      <h2 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{title}</h2>
-      <div className={`mt-2 grid gap-2 sm:grid-cols-2 ${cols === 4 ? "xl:grid-cols-4" : "xl:grid-cols-3"}`}>{children}</div>
-    </div>
+    <section className="mt-6">
+      <h2 className="text-xs font-semibold text-muted-foreground">{title}</h2>
+      <div className={`mt-2 grid divide-y divide-border/60 border-y border-border/60 sm:grid-cols-2 sm:divide-x sm:divide-y-0 ${cols === 4 ? "xl:grid-cols-4" : "xl:grid-cols-3"}`}>
+        {children}
+      </div>
+    </section>
   );
 }
 
@@ -248,10 +248,10 @@ function StatCard({
   return (
     <Link
       href={href}
-      className="block rounded-md border border-border/60 p-3 transition-colors hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+      className="block px-4 py-3.5 transition-colors first:sm:pl-0 hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
     >
       <div className="text-xs text-muted-foreground">{label}</div>
-      <div className="mt-1 text-xl font-semibold tabular-nums text-foreground">{value}</div>
+      <div className="mt-1 text-2xl font-semibold tracking-tight tabular-nums text-foreground">{value}</div>
       <div className="mt-0.5 text-xs text-muted-foreground">{sub}</div>
     </Link>
   );

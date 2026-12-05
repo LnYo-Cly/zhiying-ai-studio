@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertCircle, ArrowLeft, Check, LoaderCircle, MessageCircle, ShieldCheck, Sparkles } from "lucide-react";
+import { AlertCircle, ArrowLeft, Check, LoaderCircle, MessageCircle, Sparkles } from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 
 import { fetchCurrentUser, forgotPassword, getStoredUser, loginWithEmail, logout, registerWithEmail, resetPassword, type AuthError, type AuthUser } from "@/lib/auth/auth-client";
@@ -32,32 +32,34 @@ type FormState = "idle" | "loading" | "error" | "success";
 
 const DEFAULT_RETURN_TO = "/";
 
-const modeCopy: Record<AuthMode, { eyebrow: string; title: string; description: string; action: string }> = {
+const modeCopy: Record<AuthMode, { title: string; description: string; action: string }> = {
   login: {
-    eyebrow: "欢迎回来",
     title: "登录知影",
     description: "使用邮箱和密码进入你的创作空间。",
     action: "登录",
   },
   register: {
-    eyebrow: "从一个故事开始",
     title: "创建知影账号",
     description: "注册后请打开验证邮件，验证完成会自动建立登录态。",
     action: "创建账号",
   },
   forgot: {
-    eyebrow: "找回访问权限",
     title: "重置密码",
     description: "输入注册邮箱，我们会发送重置链接（30 分钟内有效）。",
     action: "发送重置邮件",
   },
   reset: {
-    eyebrow: "设置新密码",
     title: "重置密码",
     description: "为新密码至少设置 10 位，完成后返回登录。",
     action: "重置密码",
   },
 };
+
+const STUDIO_PILLARS = [
+  { index: "01", title: "资产锚点连续", detail: "角色卡、场景卡与世界书硬规则自动注入每一镜，减少抽卡漂移。" },
+  { index: "02", title: "草稿试拍先行", detail: "480P 低耗预览跑通节奏与运镜，满意后再一键升级正片。" },
+  { index: "03", title: "模型中立编排", detail: "支持自带 API Key（BYOK）与多模型路由，资产归属你的创作空间。" },
+] as const;
 
 export function AuthPage({ mode, returnTo, oidcError, resetToken }: AuthPageProps) {
   const safeReturnTo = sanitizeReturnTo(returnTo);
@@ -166,29 +168,25 @@ export function AuthPage({ mode, returnTo, oidcError, resetToken }: AuthPageProp
               <span className="text-2xl font-black tracking-[-0.08em]">知影</span>
             </Link>
             <div className="mt-16 max-w-[420px] pb-2">
-              <p className="text-xs font-black uppercase tracking-[0.24em] text-white/55">Creative Workbench</p>
-              <h1 className="mt-4 text-3xl font-black leading-[1.08] tracking-[-0.07em] text-[#f5f2ea] xl:text-4xl">
+              <h1 className="text-3xl font-black leading-[1.12] tracking-[-0.06em] text-[#f5f2ea] xl:text-4xl">
                 把故事留在<br />一条可控的创作线上
               </h1>
+              <p className="mt-4 text-sm leading-6 text-white/65">
+                面向短剧、漫剧与 AI 影视的开放节点工作台。
+              </p>
             </div>
           </div>
 
-          <div className="relative z-10 max-w-[460px]">
-            <div className="rounded-[16px] border border-white/15 bg-white/[0.06] p-3.5 shadow-pop backdrop-blur-[2px]">
-              <div className="mb-3 flex items-center justify-between px-1">
-                <span className="text-[11px] font-black uppercase tracking-[0.18em] text-white/60">Asset Continuity</span>
-                <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-bold text-white/80">v1</span>
+          <div className="relative z-10 max-w-[440px] divide-y divide-white/10 border-t border-white/10">
+            {STUDIO_PILLARS.map((item) => (
+              <div key={item.index} className="flex items-baseline gap-4 py-3.5">
+                <span className="font-mono text-xs font-semibold tabular-nums text-white/45">{item.index}</span>
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-[#f5f2ea]">{item.title}</p>
+                  <p className="mt-0.5 text-xs leading-5 text-white/60">{item.detail}</p>
+                </div>
               </div>
-              <div className="grid grid-cols-[1.12fr_0.88fr] gap-2.5">
-                <StoryFrame label="角色卡" tone="bg-[linear-gradient(145deg,#1f2429,#3a4248_50%,#6b7280)]" />
-                <StoryFrame label="场景卡" tone="bg-[linear-gradient(145deg,#1f2429,#3a4248_54%,#9ca3af)]" />
-                <StoryFrame label="首尾帧" tone="bg-[linear-gradient(145deg,#2a2a2a,#4b4b4b_52%,#9ca3af)]" wide />
-              </div>
-              <div className="mt-3 flex items-center gap-2 rounded-[12px] bg-black/30 px-3 py-2 text-xs font-medium text-white/75">
-                <ShieldCheck className="size-4 shrink-0 text-white/70" />
-                你的资产属于你的创作空间
-              </div>
-            </div>
+            ))}
           </div>
         </aside>
 
@@ -213,8 +211,7 @@ export function AuthPage({ mode, returnTo, oidcError, resetToken }: AuthPageProp
             </div>
 
             <div>
-              <p className="text-xs font-black uppercase tracking-[0.2em] text-auth-ink-muted">{copy.eyebrow}</p>
-              <h2 className="mt-2 text-[28px] font-black tracking-[-0.07em] text-auth-ink sm:text-[32px]">{copy.title}</h2>
+              <h2 className="text-2xl font-black tracking-[-0.05em] text-auth-ink sm:text-3xl">{copy.title}</h2>
               <p className="mt-2 max-w-[380px] text-sm leading-6 text-auth-ink-soft">{copy.description}</p>
             </div>
 
@@ -230,13 +227,13 @@ export function AuthPage({ mode, returnTo, oidcError, resetToken }: AuthPageProp
               <form method="post" className="mt-5 flex flex-col gap-3.5" onSubmit={handleSubmit} noValidate>
                 {mode !== "reset" ? (
                   <Field label="邮箱" htmlFor="email" hint="用于登录和接收验证邮件">
-                    <Input id="email" name="email" type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" className="h-11 rounded-md" />
+                    <Input id="email" name="email" type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" className="h-11 rounded-md border-auth-line bg-white text-auth-ink placeholder:text-auth-ink-floor focus-visible:border-auth-line-strong" />
                   </Field>
                 ) : null}
 
                 {mode === "register" ? (
                   <Field label="显示名" htmlFor="display-name" hint="可选">
-                    <Input id="display-name" name="displayName" type="text" autoComplete="name" maxLength={80} value={displayName} onChange={(event) => setDisplayName(event.target.value)} placeholder="创作者名称" className="h-11 rounded-md" />
+                    <Input id="display-name" name="displayName" type="text" autoComplete="name" maxLength={80} value={displayName} onChange={(event) => setDisplayName(event.target.value)} placeholder="创作者名称" className="h-11 rounded-md border-auth-line bg-white text-auth-ink placeholder:text-auth-ink-floor focus-visible:border-auth-line-strong" />
                   </Field>
                 ) : null}
 
@@ -314,10 +311,6 @@ function Field({ label, htmlFor, hint, children }: { label: string; htmlFor: str
 function Notice({ tone, children }: { tone: "error" | "info"; children: ReactNode }) {
   const cls = tone === "error" ? "bg-auth-error-tint text-auth-error" : "bg-auth-card-warm text-auth-ink-muted";
   return <div role={tone === "error" ? "alert" : "status"} className={`flex items-start gap-2 rounded-[12px] px-3.5 py-3 text-xs leading-5 ${cls}`}>{tone === "error" ? <AlertCircle className="mt-0.5 size-4 shrink-0" /> : <MessageCircle className="mt-0.5 size-4 shrink-0" />}{children}</div>;
-}
-
-function StoryFrame({ label, tone, wide = false }: { label: string; tone: string; wide?: boolean }) {
-  return <div className={`${wide ? "col-span-2" : ""} relative h-20 overflow-hidden rounded-[12px] border border-white/15 ${tone}`}><div className="absolute inset-0 bg-[linear-gradient(transparent_49%,rgba(255,255,255,0.16)_50%,transparent_51%),linear-gradient(90deg,transparent_49%,rgba(255,255,255,0.16)_50%,transparent_51%)] bg-[size:100%_22px,22px_100%] opacity-40" /><div className="absolute inset-x-3 bottom-3 flex items-center justify-between text-[11px] font-black uppercase tracking-[0.16em] text-white/85"><span>{label}</span><span>01</span></div></div>;
 }
 
 function SuccessState({ mode, message, successHref, onReset }: { mode: AuthMode; message: string; successHref: string; onReset: () => void }) {
