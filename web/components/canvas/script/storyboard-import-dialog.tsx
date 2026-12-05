@@ -109,10 +109,10 @@ export function StoryboardImportDialog({
 
         {/* 文件拖拽上传区 + 粘贴输入 */}
         <div
-          className={`flex flex-col gap-2 rounded-xl border p-2.5 transition-colors ${
+          className={`flex flex-col gap-2 transition-colors ${
             dragActive
-              ? "border-accent-info bg-accent-info/10"
-              : "border-line-soft bg-surface-node/60"
+              ? "rounded-lg border border-accent-info bg-accent-info/10 p-2.5"
+              : "border-t border-line-soft/70 pt-2.5"
           }`}
           onDragOver={(e) => { e.preventDefault(); setDragActive(true); }}
           onDragLeave={() => setDragActive(false)}
@@ -144,7 +144,7 @@ export function StoryboardImportDialog({
               data-import-file-input
             />
             {fileName ? (
-              <Badge variant="secondary" className="gap-1 text-[10px]">
+              <Badge variant="secondary" className="gap-1 text-[11px]">
                 {fileName}
                 <button
                   type="button"
@@ -163,19 +163,19 @@ export function StoryboardImportDialog({
               <div className="flex items-center gap-1.5">
                 <Badge
                   variant={parsed.format === "unknown" ? "outline" : "secondary"}
-                  className="text-[10px]"
+                  className="text-[11px]"
                   data-import-format={parsed.format}
                 >
                   格式：{FORMAT_LABELS[parsed.format]}
                 </Badge>
                 {parsed.shots.length > 0 ? (
-                  <Badge className="gap-1 bg-accent-success/15 text-[10px] text-accent-success" data-import-count={parsed.shots.length}>
+                  <Badge className="gap-1 bg-accent-success/15 text-[11px] text-accent-success" data-import-count={parsed.shots.length}>
                     <CheckCircle2 className="size-3" />
                     已解析 {parsed.shots.length} 镜
                   </Badge>
                 ) : null}
                 {parsed.warnings.length > 0 ? (
-                  <Badge className="gap-1 bg-accent-warning/15 text-[10px] text-accent-warning" data-import-warning-count={parsed.warnings.length}>
+                  <Badge className="gap-1 bg-accent-warning/15 text-[11px] text-accent-warning" data-import-warning-count={parsed.warnings.length}>
                     <AlertTriangle className="size-3" />
                     {parsed.warnings.length} 条提示
                   </Badge>
@@ -201,14 +201,14 @@ export function StoryboardImportDialog({
 
         {/* 警告提示列表（若有部分字段回落或跳过行） */}
         {parsed.warnings.length > 0 ? (
-          <div className="max-h-20 overflow-y-auto rounded-lg border border-accent-warning/30 bg-accent-warning/10 px-2.5 py-1.5 text-[11px] text-accent-warning" data-import-warnings>
+          <div className="max-h-20 overflow-y-auto border-y border-accent-warning/25 bg-accent-warning/8 px-2.5 py-1.5 text-[11px] text-accent-warning" data-import-warnings>
             {parsed.warnings.slice(0, 6).map((w, idx) => (
               <p key={`${w.row}-${idx}`} className="leading-4">
                 {w.row > 0 ? `第 ${w.row} 行：` : ""}{w.message}
               </p>
             ))}
             {parsed.warnings.length > 6 ? (
-              <p className="text-[10px] opacity-80">…其余 {parsed.warnings.length - 6} 条提示已折叠</p>
+              <p className="text-[11px] opacity-80">…其余 {parsed.warnings.length - 6} 条提示已折叠</p>
             ) : null}
           </div>
         ) : null}
@@ -217,7 +217,7 @@ export function StoryboardImportDialog({
         <StoryboardImportPreviewTable shots={parsed.shots} />
 
         {/* 导入模式选择 */}
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line-soft bg-surface-node/50 px-2.5 py-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line-soft/70 pt-2.5">
           <div className="flex items-center gap-2">
             <span className="text-[11px] font-semibold text-ink-muted">写入方式</span>
             <div className="inline-flex rounded-lg bg-surface-hover/60 p-0.5" role="group" aria-label="分镜导入模式">
@@ -243,7 +243,7 @@ export function StoryboardImportDialog({
             </div>
           </div>
           {mode === "replace" && existingShotCount > 0 ? (
-            <span className="text-[10px] text-accent-warning">将覆盖当前 {existingShotCount} 个已有镜头</span>
+            <span className="text-[11px] text-accent-warning">将覆盖当前 {existingShotCount} 个已有镜头</span>
           ) : null}
         </div>
 

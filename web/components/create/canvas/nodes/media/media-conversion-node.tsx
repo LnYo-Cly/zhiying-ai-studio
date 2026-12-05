@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { BufferTarget, Conversion, ConversionCanceledError } from "mediabunny";
 import { Download, Film, ImageIcon, RefreshCcw, TriangleAlert, X } from "lucide-react";
+import { Button, buttonVariants } from "@/components/ui/button";
 import type { WorkflowNodeLeafProps } from "@/components/create/canvas/workflow-node-preview";
 import {
   buildConversionOptions,
@@ -173,29 +174,31 @@ export function MediaConversionNode({ node, onMediaDimensions }: WorkflowNodeLea
       {phase === "empty" ? (
         <div className="flex size-full flex-col items-center justify-center gap-3 px-5 py-4">
           <Film className="size-10 shrink-0 text-ink/10" aria-hidden="true" />
-          <p className="text-center text-[13px] leading-5 text-ink-muted">连接一个图片或视频节点，或选择本地文件转换</p>
-          <button
+          <p className="text-center text-xs leading-5 text-ink-muted">连接一个图片或视频节点，或选择本地文件转换</p>
+          <Button
             type="button"
-            className="rounded-lg border border-line-soft bg-surface-node px-3 py-1.5 text-[12px] text-ink transition-colors hover:bg-surface-hover"
+            variant="outline"
+            size="sm"
+            className="text-xs"
             onClick={(e) => { e.stopPropagation(); pickFile(); }}
             onPointerDown={(e) => e.stopPropagation()}
-          >选择本地文件</button>
+          >选择本地文件</Button>
         </div>
       ) : null}
 
       {phase === "ready" && input ? (
         <div className="flex size-full flex-col gap-2.5 p-3" data-conversion-ready>
-          <div className="flex items-center gap-2 rounded-lg border border-line-soft bg-surface-node px-2.5 py-2">
+          <div className="flex items-center gap-2 border-b border-line-soft/70 pb-2">
             {input.kind === "image"
               ? <ImageIcon className="size-4 shrink-0 text-ink-muted" aria-hidden="true" />
               : <Film className="size-4 shrink-0 text-ink-muted" aria-hidden="true" />}
-            <span className="min-w-0 flex-1 truncate text-[12px] text-ink" title={input.name}>{input.name}</span>
-            <span className="shrink-0 text-[10px] uppercase text-ink-floor">{input.kind === "image" ? "图片" : "视频"}</span>
+            <span className="min-w-0 flex-1 truncate text-xs text-ink" title={input.name}>{input.name}</span>
+            <span className="shrink-0 text-[11px] text-ink-floor">{input.kind === "image" ? "图片" : "视频"}</span>
           </div>
-          <label className="flex items-center gap-2 text-[12px] text-ink-muted">
+          <label className="flex items-center gap-2 text-xs text-ink-muted">
             输出格式
             <select
-              className="min-w-0 flex-1 rounded-md border border-line-soft bg-surface-node px-1.5 py-1 text-[12px] text-ink"
+              className="min-w-0 flex-1 rounded-md border border-line-soft bg-surface-node px-1.5 py-1 text-xs text-ink focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-line-strong"
               value={activeFormat}
               onChange={(e) => setFormat(e.target.value as MediaOutputFormatId)}
               onPointerDown={(e) => e.stopPropagation()}
@@ -203,37 +206,42 @@ export function MediaConversionNode({ node, onMediaDimensions }: WorkflowNodeLea
               {formats.map((f) => <option key={f.id} value={f.id}>{f.id.toUpperCase()}</option>)}
             </select>
           </label>
-          <button
+          <Button
             type="button"
-            className="rounded-lg bg-primary px-3 py-1.5 text-[12px] font-semibold text-primary-foreground transition hover:opacity-90"
+            size="sm"
+            className="w-full text-xs font-semibold"
             onClick={(e) => { e.stopPropagation(); void start(); }}
             onPointerDown={(e) => e.stopPropagation()}
-          >开始转换</button>
+          >开始转换</Button>
           {picked && !linked ? (
-            <button
+            <Button
               type="button"
-              className="text-left text-[11px] text-ink-floor transition-colors hover:text-ink-muted"
+              variant="ghost"
+              size="xs"
+              className="self-start px-1 text-[11px] text-ink-floor hover:text-ink-muted"
               onClick={(e) => { e.stopPropagation(); pickFile(); }}
               onPointerDown={(e) => e.stopPropagation()}
-            >重新选择文件</button>
+            >重新选择文件</Button>
           ) : null}
         </div>
       ) : null}
 
       {phase === "running" ? (
         <div className="flex size-full flex-col items-center justify-center gap-3 px-5 py-4" data-conversion-running>
-          <p className="text-[24px] font-bold tabular-nums text-ink">{percent}%</p>
+          <p className="text-2xl font-bold tabular-nums text-ink">{percent}%</p>
           <div className="h-1.5 w-full max-w-[200px] overflow-hidden rounded-full bg-ink/10" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
             <div className="h-full rounded-full bg-canvas-emphasis transition-[width] duration-200" style={{ width: `${percent}%` }} />
           </div>
-          <button
+          <Button
             type="button"
-            className="flex items-center gap-1 rounded-lg border border-line-soft bg-surface-node px-3 py-1.5 text-[12px] text-ink transition-colors hover:bg-surface-hover"
+            variant="outline"
+            size="sm"
+            className="text-xs"
             onClick={(e) => { e.stopPropagation(); abortRef.current?.abort(); }}
             onPointerDown={(e) => e.stopPropagation()}
           >
             <X className="size-3.5" aria-hidden="true" />取消
-          </button>
+          </Button>
         </div>
       ) : null}
 
@@ -259,47 +267,52 @@ export function MediaConversionNode({ node, onMediaDimensions }: WorkflowNodeLea
             <a
               href={result.url}
               download={result.name}
-              className="flex shrink-0 items-center gap-1 rounded-md bg-primary px-2 py-1 text-[11px] font-semibold text-primary-foreground transition hover:opacity-90"
+              className={buttonVariants({ size: "xs", className: "text-[11px] font-semibold" })}
               onClick={(e) => e.stopPropagation()}
               onPointerDown={(e) => e.stopPropagation()}
             >
               <Download className="size-3" aria-hidden="true" />下载
             </a>
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="icon-xs"
               aria-label="重新转换"
-              className="grid size-6 shrink-0 place-items-center rounded-md border border-line-soft text-ink-muted transition-colors hover:bg-surface-hover"
               onClick={(e) => { e.stopPropagation(); setResult(null); setPhase("ready"); }}
               onPointerDown={(e) => e.stopPropagation()}
             >
               <RefreshCcw className="size-3" aria-hidden="true" />
-            </button>
+            </Button>
           </div>
-          {note ? <p className="border-t border-line-soft px-2.5 py-1 text-[10px] leading-4 text-ink-floor">{note}</p> : null}
+          {note ? <p className="border-t border-line-soft px-2.5 py-1 text-[11px] leading-4 text-ink-floor">{note}</p> : null}
         </div>
       ) : null}
 
       {phase === "error" ? (
         <div className="flex size-full flex-col items-center justify-center gap-2.5 px-5 py-4" data-conversion-error>
           <TriangleAlert className="size-8 shrink-0 text-accent-danger/80" aria-hidden="true" />
-          <p className="line-clamp-3 text-center text-[12px] leading-5 text-ink-muted">{error ?? "转换失败"}</p>
+          <p className="line-clamp-3 text-center text-xs leading-5 text-ink-muted">{error ?? "转换失败"}</p>
           <div className="flex items-center gap-2">
             {input ? (
-              <button
+              <Button
                 type="button"
-                className="flex items-center gap-1 rounded-lg border border-line-soft bg-surface-node px-3 py-1.5 text-[12px] text-ink transition-colors hover:bg-surface-hover"
+                variant="outline"
+                size="sm"
+                className="text-xs"
                 onClick={(e) => { e.stopPropagation(); void start(); }}
                 onPointerDown={(e) => e.stopPropagation()}
               >
                 <RefreshCcw className="size-3.5" aria-hidden="true" />重试
-              </button>
+              </Button>
             ) : null}
-            <button
+            <Button
               type="button"
-              className="rounded-lg border border-line-soft bg-surface-node px-3 py-1.5 text-[12px] text-ink transition-colors hover:bg-surface-hover"
+              variant="outline"
+              size="sm"
+              className="text-xs"
               onClick={(e) => { e.stopPropagation(); pickFile(); }}
               onPointerDown={(e) => e.stopPropagation()}
-            >重新选择文件</button>
+            >重新选择文件</Button>
           </div>
         </div>
       ) : null}

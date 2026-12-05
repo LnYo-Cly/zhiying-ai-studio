@@ -50,12 +50,12 @@ export function TimelineInspector({ project, selection, readOnly, onCommit, onSe
         <div className="flex flex-wrap gap-1.5 text-[11px] text-ink-muted">
           {(["video", "audio", "caption"] as const).map((kind) => {
             const count = hits.filter((hit) => hit.track.kind === kind).length;
-            return count ? <Badge key={kind} variant="outline" className="text-[10px] text-ink-muted">{TRACK_KIND_LABELS[kind]} ×{count}</Badge> : null;
+            return count ? <Badge key={kind} variant="outline" className="text-[11px] text-ink-muted">{TRACK_KIND_LABELS[kind]} ×{count}</Badge> : null;
           })}
         </div>
         <p className="text-[11px] leading-5 text-ink-floor">拖动任一选中片段整组平移；Ctrl 拖拽复制整组；跨轨移动只允许同类型轨道。</p>
         {!readOnly ? (
-          <Button type="button" size="sm" variant="ghost" className="gap-1 self-start text-xs text-accent-danger hover:bg-rose-400/10" onClick={() => { onCommit((p) => removeClips(p, ids)); onSelect(null); }}>
+          <Button type="button" size="sm" variant="ghost" className="gap-1 self-start text-xs text-accent-danger hover:bg-accent-danger/10" onClick={() => { onCommit((p) => removeClips(p, ids)); onSelect(null); }}>
             <Trash2 className="size-3" /> 删除所选
           </Button>
         ) : null}
@@ -77,12 +77,12 @@ export function TimelineInspector({ project, selection, readOnly, onCommit, onSe
             {TRACK_KIND_LABELS[track.kind]} · {track.name}
           </p>
           {!readOnly && !track.locked ? (
-            <Button type="button" size="sm" variant="ghost" className="h-6 shrink-0 gap-1 px-1.5 text-[11px] text-accent-danger hover:bg-rose-400/10" onClick={() => { onCommit((p) => removeClips(p, [clip.id])); onSelect(null); }}>
+            <Button type="button" size="sm" variant="ghost" className="h-6 shrink-0 gap-1 px-1.5 text-[11px] text-accent-danger hover:bg-accent-danger/10" onClick={() => { onCommit((p) => removeClips(p, [clip.id])); onSelect(null); }}>
               <Trash2 className="size-3" /> 删除
             </Button>
           ) : null}
         </div>
-        <div className="flex items-center justify-between rounded-md bg-surface-input/50 px-2 py-1.5 text-[11px] text-ink-muted">
+        <div className="flex items-center justify-between border-y border-line-soft/70 py-1.5 text-[11px] text-ink-muted">
           <span>开始 <span className="tabular-nums text-ink">{formatTimecode(clip.start)}</span></span>
           <span>结束 <span className="tabular-nums text-ink">{formatTimecode(clipEnd(clip))}</span></span>
         </div>
@@ -90,7 +90,7 @@ export function TimelineInspector({ project, selection, readOnly, onCommit, onSe
           标题
           <Input value={clip.title} disabled={readOnly} onChange={(e) => onCommit((p) => updateClip(p, clip.id, { title: e.target.value }), `title:${clip.id}`)} className="h-7 text-xs" />
         </label>
-        <div className="flex items-center justify-between rounded-md bg-surface-input/50 px-2 py-1.5 text-[11px] text-ink-muted">
+        <div className="flex items-center justify-between border-y border-line-soft/70 py-1.5 text-[11px] text-ink-muted">
           <span>入点 <span className="tabular-nums text-ink">{clip.inPoint.toFixed(1)}s</span></span>
           <span>出点 <span className="tabular-nums text-ink">{clip.outPoint.toFixed(1)}s</span></span>
         </div>
@@ -130,7 +130,7 @@ export function TimelineInspector({ project, selection, readOnly, onCommit, onSe
         {track.kind === "audio" ? (
           <label className="flex flex-col gap-1 text-[11px] text-ink-muted">
             音量 <span className="tabular-nums text-ink">{Math.round((clip.volume ?? 1) * 100)}%</span>
-            {clip.role === "bgm" ? <span className="flex items-center gap-1 text-[10px] text-accent-info"><Music className="size-3" /> BGM 槽位（工具条选择会替换本段）</span> : null}
+            {clip.role === "bgm" ? <span className="flex items-center gap-1 text-[11px] text-accent-info"><Music className="size-3" /> BGM 槽位（工具条选择会替换本段）</span> : null}
             <input type="range" min={0} max={1} step={0.05} value={clip.volume ?? 1} disabled={readOnly} onChange={(e) => onCommit((p) => updateClip(p, clip.id, { volume: Number(e.target.value) }), `vol:${clip.id}`)} aria-label="音量" />
           </label>
         ) : null}
@@ -140,8 +140,8 @@ export function TimelineInspector({ project, selection, readOnly, onCommit, onSe
             <Input value={clip.text ?? ""} disabled={readOnly} onChange={(e) => onCommit((p) => updateClip(p, clip.id, { text: e.target.value, title: e.target.value.slice(0, 16) || clip.title }), `cap:${clip.id}`)} className="h-7 text-xs" placeholder="字幕内容（占位）" />
           </label>
         ) : null}
-        <div className="flex flex-col gap-1 rounded-md bg-surface-input/50 px-2 py-1.5 text-[11px] text-ink-muted" data-timeline-source>
-          <span className="truncate">资产 <span className="font-mono text-[10px] text-ink-floor">{clip.assetId || "—"}</span></span>
+        <div className="flex flex-col gap-1.5 border-t border-line-soft/70 pt-2.5 text-[11px] text-ink-muted" data-timeline-source>
+          <span className="truncate">资产 <span className="font-mono text-[11px] text-ink-floor">{clip.assetId || "—"}</span></span>
           {clip.sourceNodeId ? (
             <div className="flex flex-wrap items-center gap-1.5">
               <Button type="button" size="sm" variant="outline" className="h-6 gap-1 px-1.5 text-[11px]" onClick={() => onLocateNode?.(clip.sourceNodeId!)} disabled={!onLocateNode} title="在工作流画布上定位来源节点">
@@ -160,9 +160,9 @@ export function TimelineInspector({ project, selection, readOnly, onCommit, onSe
               ) : null}
             </div>
           ) : mediaType === "image" ? (
-            <span className="text-[10px] text-ink-floor">静帧资产（资产投递进轨）</span>
+            <span className="text-[11px] text-ink-floor">静帧资产（资产投递进轨）</span>
           ) : (
-            <span className="text-[10px] text-ink-floor">无来源节点（手动添加）</span>
+            <span className="text-[11px] text-ink-floor">无来源节点（手动添加）</span>
           )}
         </div>
       </aside>
@@ -173,15 +173,20 @@ export function TimelineInspector({ project, selection, readOnly, onCommit, onSe
   const captionCount = captionTracks.reduce((count, track) => count + track.clips.length, 0);
   return (
     <aside className="flex size-full flex-col gap-3 overflow-y-auto p-3" data-timeline-inspector="none">
-      <p className="text-xs font-bold text-ink">时间线</p>
-      <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-ink-muted">
-        <Badge variant="outline" className="tabular-nums text-[10px] text-ink-muted">{trackClipCount(project)} 段</Badge>
-        <Badge variant="outline" className="tabular-nums text-[10px] text-ink-muted">{formatTimecode(total)}</Badge>
-        <Badge variant="outline" className="text-[10px] text-ink-muted">{project.aspectRatio}</Badge>
-        <Badge variant="outline" className="text-[10px] text-ink-muted">{project.tracks.length} 轨</Badge>
+      <div className="flex flex-col gap-1">
+        <p className="text-xs font-bold text-ink">时间线</p>
+        <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 tabular-nums text-[11px] text-ink-muted">
+          <span>{trackClipCount(project)} 段</span>
+          <span className="text-ink-floor">·</span>
+          <span>{formatTimecode(total)}</span>
+          <span className="text-ink-floor">·</span>
+          <span>{project.aspectRatio}</span>
+          <span className="text-ink-floor">·</span>
+          <span>{project.tracks.length} 轨</span>
+        </p>
       </div>
       {/* 字幕操作面：无字幕轨时给空态说明但不藏按钮（addCaptionItem 会自建字幕轨）。 */}
-      <div className="flex flex-col gap-1.5 rounded-md bg-surface-input/50 px-2 py-2" data-timeline-caption-box>
+      <div className="flex flex-col gap-1.5 border-t border-line-soft/70 pt-2.5" data-timeline-caption-box>
         <p className="text-[11px] font-bold text-ink-muted">字幕</p>
         {captionTracks.length ? (
           <p className="text-[11px] text-ink-floor">{captionTracks.length} 条字幕轨 · {captionCount} 条字幕</p>
@@ -199,7 +204,7 @@ export function TimelineInspector({ project, selection, readOnly, onCommit, onSe
           <Plus className="size-3" /> 在播放头加字幕
         </Button>
       </div>
-      <p className="text-[11px] leading-5 text-ink-floor">点选片段查看与编辑属性；全部快捷键见工具条「?」。</p>
+      <p className="border-t border-line-soft/70 pt-2.5 text-[11px] leading-5 text-ink-floor">点选片段查看与编辑属性；全部快捷键见工具条「?」。</p>
     </aside>
   );
 }
