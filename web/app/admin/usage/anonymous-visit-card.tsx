@@ -57,10 +57,10 @@ export function AnonymousVisitCard() {
   }, [load]);
 
   return (
-    <section className="mt-5 rounded-lg border border-border/60 p-3">
+    <section className="mt-8 border-t border-border/60 pt-5">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h2 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+          <h2 className="text-xs font-semibold text-muted-foreground">
             匿名页面访问统计（零个人数据）
           </h2>
           <p className="mt-1 text-xs text-muted-foreground">
@@ -96,13 +96,13 @@ export function AnonymousVisitCard() {
         </div>
       ) : null}
 
-      <div className="mt-3 grid gap-2 sm:grid-cols-3">
+      <div className="mt-4 grid divide-y divide-border/60 border-y border-border/60 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
         <Metric label={`近 ${summary?.days ?? days} 天 PV`} value={summary?.totalPv} />
         <Metric label="今日 PV" value={summary?.todayPv} />
         <Metric label="昨日 PV" value={summary?.yesterdayPv} />
       </div>
 
-      <div className="mt-3">
+      <div className="mt-4">
         <DataTable<PageVisitDaily>
           columns={dailyColumns}
           data={summary?.daily ?? []}
@@ -118,7 +118,7 @@ export function AnonymousVisitCard() {
 
 function Metric({ label, value }: { label: string; value?: number }) {
   return (
-    <div className="rounded-md border border-border/60 px-3 py-2">
+    <div className="py-3 sm:px-4 sm:first:pl-0 sm:last:pr-0">
       <div className="text-xs text-muted-foreground">{label}</div>
       <div className="mt-0.5 text-base font-semibold tabular-nums">{value ?? "—"}</div>
     </div>

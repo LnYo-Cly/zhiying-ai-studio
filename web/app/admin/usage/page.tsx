@@ -201,12 +201,11 @@ export default function AdminUsagePage() {
     setLoading(true);
     setError(null);
     try {
-      const [r, a, latencySample] = await Promise.all([
-        listLlmUsageRecent({ page: 1, size: PAGE_SIZE, modelId: model || undefined, status: status || undefined }),
-        getLlmUsageAggregates({ modelId: model || undefined }),
+      const [latencySample, a] = await Promise.all([
         listLlmUsageRecent({ page: 1, size: LATENCY_SAMPLE_SIZE, modelId: model || undefined, status: status || undefined }),
+        getLlmUsageAggregates({ modelId: model || undefined }),
       ]);
-      setRecent(r);
+      setRecent({ ...latencySample, items: latencySample.items.slice(0, PAGE_SIZE) });
       // status 只作用于 recent；聚合按 model 过滤，若带 status 再在前端收窄有 error 的天。
       const aggregates = status.trim()
         ? a.filter((row) => {
@@ -262,13 +261,13 @@ export default function AdminUsagePage() {
           value={model}
           onChange={(e) => setModel(e.target.value)}
           aria-label="按模型筛选" placeholder="模型 modelId"
-          className="h-8 w-40 rounded-md border-border/60 text-[13px]"
+          className="h-8 w-40 rounded-md border-border/60 text-xs"
         />
         <Input
           value={status}
           onChange={(e) => setStatus(e.target.value)}
           aria-label="按状态筛选" placeholder="状态 ok / error"
-          className="h-8 w-40 rounded-md border-border/60 text-[13px]"
+          className="h-8 w-40 rounded-md border-border/60 text-xs"
         />
         <Button type="submit" size="sm" variant="secondary" disabled={loading}>
           {loading ? <LoaderCircle className="size-3.5 animate-spin" /> : null}
@@ -287,26 +286,26 @@ export default function AdminUsagePage() {
       ) : null}
 
       {/* Recent raw requests */}
-      <div className="mt-3 grid gap-2 sm:grid-cols-4">
-        <div className="rounded-md border border-border/60 px-3 py-2">
+      <div className="mt-4 grid divide-y divide-border/60 border-y border-border/60 sm:grid-cols-2 sm:divide-x sm:divide-y-0 lg:grid-cols-4">
+        <div className="py-3 lg:px-4 lg:first:pl-0 lg:last:pr-0">
           <div className="text-xs text-muted-foreground">样本数（最近）</div>
           <div className="mt-0.5 text-base font-semibold tabular-nums">{latencyStats.count}</div>
         </div>
-        <div className="rounded-md border border-border/60 px-3 py-2">
+        <div className="py-3 sm:px-4 lg:first:pl-0 lg:last:pr-0">
           <div className="text-xs text-muted-foreground">p50 耗时</div>
           <div className="mt-0.5 text-base font-semibold tabular-nums">{formatMs(latencyStats.p50)}</div>
         </div>
-        <div className="rounded-md border border-border/60 px-3 py-2">
+        <div className="py-3 lg:px-4 lg:first:pl-0 lg:last:pr-0">
           <div className="text-xs text-muted-foreground">p99 耗时</div>
           <div className="mt-0.5 text-base font-semibold tabular-nums">{formatMs(latencyStats.p99)}</div>
         </div>
-        <div className="rounded-md border border-border/60 px-3 py-2">
+        <div className="py-3 sm:px-4 lg:first:pl-0 lg:last:pr-0">
           <div className="text-xs text-muted-foreground">最大耗时</div>
           <div className="mt-0.5 text-base font-semibold tabular-nums">{formatMs(latencyStats.max)}</div>
         </div>
       </div>
 
-      <h2 className="mb-2 mt-5 text-xs font-medium uppercase tracking-wide text-muted-foreground">最近请求</h2>
+      <h2 className="mb-2 mt-6 text-xs font-semibold text-muted-foreground">最近请求</h2>
       <DataTable<LlmUsageRow>
         columns={recentColumns}
         data={recent?.items ?? []}
@@ -319,7 +318,7 @@ export default function AdminUsagePage() {
       />
 
       {/* Daily aggregates */}
-      <h2 className="mb-2 mt-5 text-xs font-medium uppercase tracking-wide text-muted-foreground">按日聚合（近 30 天）</h2>
+      <h2 className="mb-2 mt-6 text-xs font-semibold text-muted-foreground">按日聚合（近 30 天）</h2>
       <DataTable<LlmUsageAggregate>
         columns={aggregateColumns}
         data={aggregates ?? []}

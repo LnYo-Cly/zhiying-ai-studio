@@ -158,7 +158,7 @@ function Body({
       <section className="space-y-2">
         <SectionTitle icon={Cpu} label="主机" right={`运行 ${formatUptime(system.uptimeSeconds)} · 采样 ${ts}`} />
 
-        <div className="grid gap-2 lg:grid-cols-3">
+        <div className="grid divide-y divide-border/60 border-y border-border/60 lg:grid-cols-3 lg:divide-x lg:divide-y-0">
           {/* CPU */}
           <Panel>
             <PanelHead label="CPU" value={cpuPct(system.cpu.systemCpuLoad)} />
@@ -254,7 +254,7 @@ function Body({
           right={system.network.throughputSupported ? "支持吞吐统计" : "吞吐统计不可用"}
         />
         <div className="overflow-x-auto rounded-md border border-border/60">
-          <table className="w-full text-left text-[13px]">
+          <table className="w-full text-left text-xs">
             <thead className="border-b border-border/60 bg-muted/40 text-xs font-medium text-muted-foreground">
               <tr>
                 {["接口", "状态", "MTU", "IPv4", "RX", "TX"].map((c) => (
@@ -310,7 +310,7 @@ function Body({
 }
 
 function Panel({ children }: { children: ReactNode }) {
-  return <div className="rounded-md border border-border/60 p-3">{children}</div>;
+  return <div className="py-3.5 lg:px-4 lg:first:pl-0 lg:last:pr-0">{children}</div>;
 }
 
 function PanelHead({ label, value }: { label: string; value: ReactNode }) {
@@ -324,7 +324,7 @@ function PanelHead({ label, value }: { label: string; value: ReactNode }) {
 
 function StorageCard({ storage }: { storage: StorageSnapshot }) {
   return (
-    <div className="rounded-md border border-border/60 p-3">
+    <div className="border-t border-border/60 pt-3">
       <div className="flex items-center justify-between">
         <span className="text-xs text-muted-foreground">类型 {storage.type}</span>
         <Badge variant={storage.healthy ? "secondary" : "destructive"}>
@@ -343,7 +343,7 @@ function StorageCard({ storage }: { storage: StorageSnapshot }) {
             <span className="text-muted-foreground">未发现 bucket。</span>
           ) : (
             <div className="overflow-x-auto rounded-md border border-border/60">
-              <table className="w-full text-left text-[13px]">
+              <table className="w-full text-left text-xs">
                 <thead className="border-b border-border/60 bg-muted/40 text-xs font-medium text-muted-foreground">
                   <tr>
                     {["Bucket", "创建时间", "对象数(≤1000)"].map((c) => (
@@ -400,10 +400,10 @@ function SectionTitle({
   right?: string;
 }) {
   return (
-    <h2 className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+    <h2 className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">
       <Icon className="size-3.5" />
       {label}
-      {right ? <span className="ml-auto normal-case tracking-normal">{right}</span> : null}
+      {right ? <span className="ml-auto font-normal">{right}</span> : null}
     </h2>
   );
 }
@@ -432,9 +432,9 @@ function Bar({ value }: { value: number }) {
 
 function LoadingGrid() {
   return (
-    <div className="mt-3 grid gap-2 lg:grid-cols-3">
+    <div className="mt-4 grid divide-y divide-border/60 border-y border-border/60 lg:grid-cols-3 lg:divide-x lg:divide-y-0">
       {Array.from({ length: 3 }).map((_, i) => (
-        <div key={i} className="rounded-md border border-border/60 p-3">
+        <div key={i} className="py-3.5 lg:px-4 lg:first:pl-0 lg:last:pr-0">
           <Skeleton className="h-3 w-16" />
           <Skeleton className="mt-2 h-6 w-24" />
           <div className="mt-3 space-y-2">

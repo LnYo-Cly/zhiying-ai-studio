@@ -176,7 +176,7 @@ export function ProviderCallLogsSection() {
 
   return (
     <section>
-      <h2 className="mb-1 mt-5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+      <h2 className="mb-1 mt-6 text-xs font-semibold text-muted-foreground">
         供应商调用（provider_call_log）
       </h2>
       <p className="mb-2 text-xs text-muted-foreground">
