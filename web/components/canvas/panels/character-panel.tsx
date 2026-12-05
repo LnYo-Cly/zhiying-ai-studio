@@ -269,9 +269,10 @@ export function CharacterPanel({ node, projectId, onContentChange }: CharacterPa
         <span className="text-[11px] font-semibold text-ink-floor">
           {saved ? "已自动保存" : "编辑中…"}
         </span>
-        <button
+        <Button
           type="button"
-          className="rounded-md bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground transition hover:bg-surface-hover"
+          size="sm"
+          className="px-3 text-xs font-bold"
           onClick={() => {
             if (timerRef.current) clearTimeout(timerRef.current);
             onContentChange({ kind: "character", profile });
@@ -279,7 +280,7 @@ export function CharacterPanel({ node, projectId, onContentChange }: CharacterPa
           }}
         >
           保存角色
-        </button>
+        </Button>
       </div>
 
       {studioOpen ? (

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { ArrowUpRight, CircleAlert, CircleCheck, Clapperboard, Route as RouteIcon } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import type { WorkflowNode } from "@/lib/zhiying/workflow-model";
 import { validateRoute, type Route } from "@/lib/zhiying/route-editor";
 import { RouteEditor } from "@/lib/zhiying/route-editor/components";
@@ -87,15 +88,15 @@ export function RoutePanel({ node, onRouteChange, onOpenDirectorDesk }: RoutePan
         />
       ) : null}
 
-      <button
+      <Button
         type="button"
-        className="flex w-full items-center justify-center gap-2 rounded-md bg-primary px-3 py-2 text-xs font-bold text-primary-foreground transition hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong"
+        className="w-full gap-2 text-xs font-bold"
         onClick={onOpenDirectorDesk}
       >
         <Clapperboard className="size-4" aria-hidden="true" />
         打开 3D-BOX
         <ArrowUpRight className="size-3.5" aria-hidden="true" />
-      </button>
+      </Button>
     </div>
   );
 }

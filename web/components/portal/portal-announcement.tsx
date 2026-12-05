@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { ArrowRight, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import type { PortalAction, PortalAnnouncement as PortalAnnouncementData } from "./portal-api";
 
 function splitCountdown(ms: number): { days: number; hours: number; minutes: number; seconds: number } | null {
@@ -58,7 +59,7 @@ export function PortalAnnouncement({
             {parts.days > 0 ? `${parts.days}天 ` : ""}{parts.hours}时 {parts.minutes}分 {parts.seconds}秒
           </span>
         ) : null}
-        {announcement.action ? <button type="button" onClick={() => onAction(announcement.action!)} className="inline-flex shrink-0 items-center gap-1 rounded-full bg-primary px-3 py-1 text-[11px] font-black text-primary-foreground transition-[background-color,transform] duration-150 hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong active:scale-[0.96]">立即开始<ArrowRight className="size-3" aria-hidden="true" /></button> : null}
+        {announcement.action ? <Button type="button" size="xs" onClick={() => onAction(announcement.action!)} className="shrink-0 rounded-full px-3 text-[11px] font-bold">立即开始<ArrowRight className="size-3" aria-hidden="true" /></Button> : null}
       </div>
       {announcement.dismissible ? <button type="button" onClick={() => setVisible(false)} aria-label="关闭公告" className="absolute right-2 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-lg text-ink-floor transition-[background-color,color,transform] duration-150 hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong active:scale-[0.96] sm:right-4"><X className="size-4" aria-hidden="true" /></button> : null}
     </aside>
