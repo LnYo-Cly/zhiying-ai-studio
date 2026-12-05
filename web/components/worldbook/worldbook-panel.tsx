@@ -30,10 +30,10 @@ export function WorldbookSidebar({ document, selectedId, query, kind, onSelect, 
           <Search className="size-3.5" />
           <input value={query} onChange={(event) => onQueryChange(event.target.value)} placeholder="搜索条目" className="min-w-0 flex-1 bg-transparent text-xs text-ink-soft outline-none placeholder:text-ink-muted" />
         </label>
-        <div className="mt-2 flex gap-1 overflow-x-auto pb-0.5">
-          <button type="button" className={`shrink-0 rounded-md px-2 py-1 text-[11px] font-semibold transition-colors ${kind === "all" ? "bg-surface-hover text-ink" : "text-ink-floor hover:bg-surface-hover hover:text-ink"}`} onClick={() => onKindChange("all")}>全部</button>
+        <div className="mt-2 flex flex-wrap gap-1">
+          <button type="button" className={`rounded-md px-1.5 py-1 text-[11px] font-semibold transition-colors ${kind === "all" ? "bg-surface-hover text-ink" : "text-ink-floor hover:bg-surface-hover hover:text-ink"}`} onClick={() => onKindChange("all")}>全部</button>
           {worldbookEntryKinds.map((item) => (
-            <button key={item.kind} type="button" className={`shrink-0 rounded-md px-2 py-1 text-[11px] font-semibold transition-colors ${kind === item.kind ? "bg-surface-hover text-ink" : "text-ink-floor hover:bg-surface-hover hover:text-ink"}`} onClick={() => onKindChange(item.kind)}>{item.label}</button>
+            <button key={item.kind} type="button" className={`rounded-md px-1.5 py-1 text-[11px] font-semibold transition-colors ${kind === item.kind ? "bg-surface-hover text-ink" : "text-ink-floor hover:bg-surface-hover hover:text-ink"}`} onClick={() => onKindChange(item.kind)}>{item.label}</button>
           ))}
         </div>
       </div>
