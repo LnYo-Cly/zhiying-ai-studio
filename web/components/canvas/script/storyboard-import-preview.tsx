@@ -16,9 +16,9 @@ export function StoryboardImportPreviewTable({ shots }: { shots: readonly Import
         <span className="font-semibold text-ink">导入预览</span>
         <span className="tabular-nums text-ink-floor">总时长 {totalSeconds}s</span>
       </div>
-      <ScrollArea className="max-h-52 rounded-lg border border-line-soft bg-surface-deep/60" data-import-preview>
+      <ScrollArea className="max-h-52 border-y border-line-soft/70 bg-surface-deep/30" data-import-preview>
         <table className="w-full border-collapse text-left text-[11px]">
-          <thead className="sticky top-0 z-10 border-b border-line-soft bg-surface-node text-[10px] font-semibold text-ink-muted">
+          <thead className="sticky top-0 z-10 border-b border-line-soft bg-surface-node text-[11px] font-semibold text-ink-muted">
             <tr>
               <th className="w-10 px-2 py-1.5">#</th>
               {hasScenes ? <th className="w-24 px-2 py-1.5">场次</th> : null}
@@ -44,7 +44,7 @@ export function StoryboardImportPreviewTable({ shots }: { shots: readonly Import
                 <td className="max-w-[240px] truncate px-2 py-1.5 text-ink" title={shot.promptOverride || shot.visual}>
                   {shot.visual}
                   {shot.promptOverride && shot.promptOverride !== shot.visual ? (
-                    <span className="ml-1 rounded bg-surface-hover px-1 text-[9px] text-ink-muted">含提示词</span>
+                    <span className="ml-1 rounded bg-surface-hover px-1 text-[11px] text-ink-muted">含提示词</span>
                   ) : null}
                 </td>
                 <td className="max-w-28 truncate px-2 py-1.5 text-ink-muted" title={shot.dialogue}>

@@ -64,17 +64,17 @@ export function FilmTrack({ rows, selectedNumber, onPatchTransition, onPatchDura
             onDragOver={canDragScene || canDragShot ? (e) => e.preventDefault() : undefined}
             onDrop={() => dropOnScene(group.sceneId)}
           >
-            <span className="h-4 shrink-0 text-[10px] font-bold tabular-nums text-ink-floor">场 {sceneIdx + 1}</span>
+            <span className="h-4 shrink-0 text-[11px] font-bold tabular-nums text-ink-floor">场 {sceneIdx + 1}</span>
             <div
               draggable={canDragScene}
               onDragStart={() => setDrag({ kind: "scene", sceneId: group.sceneId })}
               onDragEnd={() => setDrag(null)}
-              className={`flex flex-1 flex-col justify-between gap-1 rounded-lg border border-dashed px-2 py-1.5 ${
-                canDragScene ? "cursor-grab border-line-strong bg-surface-node/50" : "border-line-soft bg-surface-node/30"
+              className={`flex flex-1 flex-col justify-between gap-1 rounded-md px-2 py-1.5 transition-colors ${
+                canDragScene ? "cursor-grab bg-surface-node/45 hover:bg-surface-node/70" : "bg-surface-node/25"
               } ${drag?.kind === "scene" && drag.sceneId === group.sceneId ? "opacity-40" : ""}`}
               title={group.heading}
             >
-              <p className="line-clamp-3 text-[10px] leading-4 text-ink-muted">{group.heading || "未命名场次"}</p>
+              <p className="line-clamp-3 text-[11px] leading-4 text-ink-muted">{group.heading || "未命名场次"}</p>
               {canDragScene ? <GripVertical className="size-3 self-end text-ink-floor" aria-hidden /> : null}
             </div>
           </div>
@@ -89,7 +89,7 @@ export function FilmTrack({ rows, selectedNumber, onPatchTransition, onPatchDura
                 onDragOver={canDragShot ? (e) => e.preventDefault() : undefined}
                 onDrop={() => dropOnShot(group.sceneId, i)}
               >
-                <span className={`h-4 shrink-0 text-[10px] tabular-nums ${row.ready ? "text-ink-muted" : "text-ink-floor"}`}>
+                <span className={`h-4 shrink-0 text-[11px] tabular-nums ${row.ready ? "text-ink-muted" : "text-ink-floor"}`}>
                   {row.ready ? formatTimecode(start) : "--:--"}
                 </span>
                 <div
@@ -100,7 +100,7 @@ export function FilmTrack({ rows, selectedNumber, onPatchTransition, onPatchDura
                   onClick={() => (row.ready ? onSelect(row) : onJumpShot(row))}
                   className={`flex flex-1 cursor-pointer flex-col overflow-hidden rounded-lg border text-xs transition ${
                     row.ready
-                      ? `border-line-soft bg-surface-node/60 hover:border-line-strong ${selected ? "border-sky-400/60 ring-1 ring-accent-info/50" : ""}`
+                      ? `border-line-soft/80 bg-surface-node/45 hover:border-line-strong ${selected ? "border-accent-info/60 ring-1 ring-accent-info/50" : ""}`
                       : "border-dashed border-accent-danger/50 bg-accent-danger/5 hover:bg-accent-danger/10"
                   } ${drag?.kind === "shot" && drag.sceneId === group.sceneId && drag.index === i ? "opacity-40" : ""}`}
                 >
@@ -110,11 +110,11 @@ export function FilmTrack({ rows, selectedNumber, onPatchTransition, onPatchDura
                     {row.audioAssetId ? <Music className="size-3 shrink-0 text-accent-info" data-film-dub aria-label="已配音" /> : null}
                   </div>
                   {row.ready && row.videoUrl ? (
-                    <DeliveryVideo src={row.videoUrl} assetId={row.assetId} muted preload="metadata" className="min-h-20 w-full flex-1 bg-black object-cover" />
+                    <DeliveryVideo src={row.videoUrl} assetId={row.assetId} muted preload="metadata" className="min-h-20 w-full flex-1 bg-surface-deep object-cover" />
                   ) : (
                     <button
                       type="button"
-                      className="flex min-h-20 flex-1 flex-col items-center justify-center gap-1 text-[10px] text-accent-danger"
+                      className="flex min-h-20 flex-1 flex-col items-center justify-center gap-1 text-[11px] text-accent-danger"
                       data-film-generate={row.number}
                       onClick={(e) => { e.stopPropagation(); onJumpShot(row); }}
                     >
@@ -123,7 +123,7 @@ export function FilmTrack({ rows, selectedNumber, onPatchTransition, onPatchDura
                     </button>
                   )}
                   <div className="flex items-center gap-1 px-1.5 pb-1">
-                    <label className="flex shrink-0 items-center gap-0.5 text-[10px] text-ink-muted">
+                    <label className="flex shrink-0 items-center gap-0.5 text-[11px] text-ink-muted">
                       {row.measured ? "" : "~"}
                       <input
                         type="number" min={1} max={60} step={0.5} value={row.durationSeconds}
@@ -136,13 +136,13 @@ export function FilmTrack({ rows, selectedNumber, onPatchTransition, onPatchDura
                     </label>
                     <div className="min-w-0 flex-1" />
                     {row.transition === "match-cut" ? (
-                      <Badge variant="outline" className="shrink-0 px-1 text-[9px] text-ink-muted">承接上镜</Badge>
+                      <Badge variant="outline" className="shrink-0 px-1 text-[11px] text-ink-muted">承接上镜</Badge>
                     ) : (
                       <Select
                         value={compileTransition(row.transition)}
                         onValueChange={(next) => { if (next) onPatchTransition(row.number, next as "cut" | "dissolve"); }}
                       >
-                        <SelectTrigger className="h-5 w-[56px] px-1 text-[10px]" aria-label={`第${row.number}镜转场`}>
+                        <SelectTrigger className="h-5 w-[60px] px-1 text-[11px]" aria-label={`第${row.number}镜转场`}>
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
