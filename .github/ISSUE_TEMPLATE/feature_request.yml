@@ -1,0 +1,34 @@
+name: Feature Request（特性 / 适配器建议）
+description: 提出新创作工作流、UI 体验改进或模型适配器接入建议
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: 创作痛点 / 使用场景
+      description: 在短剧、漫剧或影视制作中遇到了什么具体效率瓶颈？
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 期望方案
+      description: 描述你希望知影如何支持该能力（注意保持模型中立，避免耦合单一厂商私有概念）。
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: 归属方向
+      options:
+        - 无限画布与节点工作流
+        - 剧本 / 分镜 / 世界书一致性
+        - 多轨时间线与成片导出
+        - 模型适配器 / ai4j 集成
+        - 协作 / 权限 / 部署运维
+  - type: textarea
+    id: extra
+    attributes:
+      label: 补充参考（可选）
+      description: 任何示例、竞品对比或工作流截图。

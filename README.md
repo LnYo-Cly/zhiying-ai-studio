@@ -154,6 +154,13 @@ mvn -B -ntp test -f backend/pom.xml
 
 ---
 
+## 参与贡献与示例工作流
+
+- **10 秒导入示例工作流**：[`docs/examples/`](./docs/examples/README.md) 提供开箱即用的 `.zhiying.json` 短剧/漫剧便携包，可在 `/canvas` 顶部菜单一键导入体验。
+- **贡献指南**：环境准备、多模块构建、分支/PR 规范与代码门禁见 [`CONTRIBUTING.md`](./CONTRIBUTING.md)。
+
+---
+
 ## 开源协议
 
 本项目基于 **[Apache License 2.0](./LICENSE)** 开源，欢迎自由使用、修改与二次分发。

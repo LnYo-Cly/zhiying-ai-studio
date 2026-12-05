@@ -1,0 +1,48 @@
+name: Bug Report（缺陷反馈）
+description: 报告功能异常、界面问题或本地部署故障
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: 问题描述
+      description: 简明描述你遇到的问题以及预期行为。
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      placeholder: |
+        1. 打开 `/canvas` 或 `/settings`
+        2. 点击 ...
+        3. 观察到 ...
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: 影响模块
+      options:
+        - 前端画布 / 故事板 / 剪辑（web）
+        - 前端门户 / 设置 / 后台（web）
+        - 后端 API / 生成调度 / 计费（backend）
+        - Docker / 本地启动部署
+        - 其他
+    validations:
+      required: true
+  - type: textarea
+    id: env
+    attributes:
+      label: 环境信息
+      placeholder: |
+        - OS: Windows / macOS / Linux
+        - JDK / Node 版本: JDK 25 / Node 22
+        - 浏览器: Chrome / Edge / Safari
+        - 部署方式: Docker Compose / 本地源码
+  - type: textarea
+    id: logs
+    attributes:
+      label: 截图或日志（请勿粘贴 API Key / Token）
+      description: 可贴控制台报错、requestId 或界面截图。
