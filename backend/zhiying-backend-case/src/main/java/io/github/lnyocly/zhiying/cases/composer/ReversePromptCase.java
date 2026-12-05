@@ -1,28 +1,22 @@
 package io.github.lnyocly.zhiying.cases.composer;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.lnyocly.zhiying.api.error.ApiProblem;
+import io.github.lnyocly.zhiying.domain.billing.adapter.port.ProviderResolver;
+import io.github.lnyocly.zhiying.domain.identity.adapter.port.CurrentUserPort;
 import io.github.lnyocly.zhiying.domain.library.adapter.port.StorageService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.Locale;
 
 /**
  * 反推提示词（P-backlog）：媒体（图/视频）→ 多模态 LLM → AI 绘画提示词。
- * 走 agnes 的 OpenAI 兼容 chat（vision/video_url）；key 与 ProviderSeeder 同一 env 面
- * （ZY_AGNES_*），渠道收口后不再直连 unorouter。
- * 素材走模型可直接拉取的 URL：storage_uri → RustFS 公网 presigned（S3StorageService），
- * 公网直链原样透传；仅 presigner 异常时回落 base64 内联。
+ * 渠道优先经 {@link ProviderResolver} 解析（支持后台配置/禁用与 BYOK），
+ * 仅数据库尚无实例行时回落 env 引导凭据；素材与请求收发复用 {@link OpenAiVisionChatClient}。
  */
 @Service
 public class ReversePromptCase {
@@ -34,90 +28,54 @@ public class ReversePromptCase {
 
     private final ObjectMapper mapper;
     private final StorageService storage;
-    private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(20)).build();
-    private final String baseUrl;
-    private final String apiKey;
+    private final ProviderResolver providerResolver;
+    private final CurrentUserPort currentUser;
+    private final String providerId;
+    private final String fallbackBaseUrl;
+    private final String fallbackApiKey;
     private final String model;
 
-    public ReversePromptCase(ObjectMapper mapper, StorageService storage,
-                             @Value("${zhiying.agnes.base-url:${ZY_AGNES_BASE_URL:https://apihub.agnes-ai.com}}") String baseUrl,
-                             @Value("${zhiying.agnes.api-key:${ZY_AGNES_API_KEY:}}") String apiKey,
-                             @Value("${zhiying.agnes.reverse-model:agnes-2.5-flash}") String model) {
+    @Autowired
+    public ReversePromptCase(
+            ObjectMapper mapper,
+            StorageService storage,
+            ProviderResolver providerResolver,
+            CurrentUserPort currentUser,
+            @Value("${zhiying.vision.provider-id:" + OpenAiVisionChatClient.DEFAULT_PROVIDER_ID + "}") String providerId,
+            @Value("${zhiying.agnes.base-url:${ZY_AGNES_BASE_URL:https://apihub.agnes-ai.com}}") String fallbackBaseUrl,
+            @Value("${zhiying.agnes.api-key:${ZY_AGNES_API_KEY:}}") String fallbackApiKey,
+            @Value("${zhiying.agnes.reverse-model:agnes-2.5-flash}") String model) {
         this.mapper = mapper;
         this.storage = storage;
-        this.baseUrl = baseUrl.replaceAll("/$", "");
-        this.apiKey = apiKey;
+        this.providerResolver = providerResolver;
+        this.currentUser = currentUser;
+        this.providerId = providerId;
+        this.fallbackBaseUrl = fallbackBaseUrl;
+        this.fallbackApiKey = fallbackApiKey;
         this.model = model;
+    }
+
+    public ReversePromptCase(ObjectMapper mapper, StorageService storage, String baseUrl, String apiKey, String model) {
+        this(mapper, storage, null, null, OpenAiVisionChatClient.DEFAULT_PROVIDER_ID, baseUrl, apiKey, model);
     }
 
     public record ReverseRequest(String storageUri, String url, String kind) {
     }
 
     public String reverse(ReverseRequest request) {
-        if (apiKey == null || apiKey.isBlank()) {
-            throw problem(HttpStatus.SERVICE_UNAVAILABLE, "reverse_prompt_unconfigured", "反推提示词渠道未配置", false);
-        }
+        OpenAiVisionChatClient.Endpoint endpoint = OpenAiVisionChatClient.resolveEndpoint(
+                providerResolver, currentUser, providerId, fallbackBaseUrl, fallbackApiKey,
+                "reverse_prompt_unconfigured", "反推提示词渠道未配置");
         String kind = request.kind() == null ? "image" : request.kind().toLowerCase(Locale.ROOT);
-        String dataUrl;
-        try {
-            if (request.storageUri() != null && !request.storageUri().isBlank()) {
-                // 公网部署的 RustFS 有 presigned GET：直传 URL 省 base64 33% 膨胀（视频尤其）；
-                // 本地/无公网实现返回 null → 回落内联 data URL
-                String presigned = storage.presignGetUrl(request.storageUri(), Duration.ofMinutes(15));
-                if (presigned != null) {
-                    dataUrl = presigned;
-                } else {
-                    dataUrl = VisionMediaDataUri.dataUri(storage.read(request.storageUri()),
-                            "video".equals(kind) ? "video/mp4" : "image/png");
-                }
-            } else if (request.url() != null && request.url().startsWith("http")) {
-                dataUrl = request.url(); // 公网直链直接给模型拉取，后端不中转不内联
-            } else {
-                throw problem(HttpStatus.BAD_REQUEST, "invalid_request", "缺少素材地址", false);
-            }
-        } catch (ApiProblem problem) {
-            throw problem;
-        } catch (Exception exception) {
-            throw problem(HttpStatus.UNPROCESSABLE_ENTITY, "reverse_prompt_media", "素材读取失败: " + exception.getMessage(), false);
+        String mediaUrl = OpenAiVisionChatClient.resolveMediaUrl(
+                storage, request.storageUri(), request.url(), kind, "reverse_prompt_media");
+        String mediaField = "video".equals(kind) ? "video_url" : "image_url";
+        String text = OpenAiVisionChatClient.complete(
+                mapper, endpoint, model, INSTRUCTION, mediaField, mediaUrl,
+                400, Duration.ofSeconds(120), "reverse_prompt_upstream", "reverse_prompt_failed", "反推失败");
+        if (text.isBlank()) {
+            throw new ApiProblem(HttpStatus.BAD_GATEWAY, "reverse_prompt_empty", "模型未返回描述", true);
         }
-        try {
-            ObjectNode body = mapper.createObjectNode();
-            body.put("model", model);
-            body.put("max_tokens", 400);
-            ArrayNode messages = body.putArray("messages");
-            ObjectNode message = messages.addObject();
-            message.put("role", "user");
-            ArrayNode content = message.putArray("content");
-            content.addObject().put("type", "text").put("text", INSTRUCTION);
-            String field = "video".equals(kind) ? "video_url" : "image_url";
-            ObjectNode media = content.addObject();
-            media.put("type", field);
-            media.putObject(field).put("url", dataUrl);
-            HttpRequest httpRequest = HttpRequest.newBuilder(URI.create(baseUrl + "/v1/chat/completions"))
-                    .header("Authorization", "Bearer " + apiKey)
-                    .header("Content-Type", "application/json")
-                    .timeout(Duration.ofSeconds(120))
-                    .POST(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(body)))
-                    .build();
-            HttpResponse<String> response = http.send(httpRequest, HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() != 200) {
-                throw problem(HttpStatus.BAD_GATEWAY, "reverse_prompt_upstream",
-                        "上游返回 " + response.statusCode() + ": " + response.body().substring(0, Math.min(200, response.body().length())), true);
-            }
-            JsonNode content0 = mapper.readTree(response.body()).path("choices").path(0).path("message").path("content");
-            String text = content0.isTextual() ? content0.asText().trim() : "";
-            if (text.isBlank()) {
-                throw problem(HttpStatus.BAD_GATEWAY, "reverse_prompt_empty", "模型未返回描述", true);
-            }
-            return text;
-        } catch (ApiProblem problem) {
-            throw problem;
-        } catch (Exception exception) {
-            throw problem(HttpStatus.BAD_GATEWAY, "reverse_prompt_failed", "反推失败: " + exception.getMessage(), true);
-        }
-    }
-
-    private ApiProblem problem(HttpStatus status, String code, String message, boolean retryable) {
-        return new ApiProblem(status, code, message, retryable);
+        return text;
     }
 }

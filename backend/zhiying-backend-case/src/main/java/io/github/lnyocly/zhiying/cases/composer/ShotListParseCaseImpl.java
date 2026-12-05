@@ -2,18 +2,15 @@ package io.github.lnyocly.zhiying.cases.composer;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.lnyocly.zhiying.api.error.ApiProblem;
+import io.github.lnyocly.zhiying.domain.billing.adapter.port.ProviderResolver;
+import io.github.lnyocly.zhiying.domain.identity.adapter.port.CurrentUserPort;
 import io.github.lnyocly.zhiying.domain.library.adapter.port.StorageService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -21,8 +18,7 @@ import java.util.Locale;
 
 /**
  * 「解析→分镜」（G11）：媒体（图/视频）→ 多模态 LLM → 结构化镜头列表。
- * 通道与反推提示词同（agnes OpenAI 兼容 chat，video_url/image_url，ZY_AGNES_* env）；
- * 素材同样支持 storage_uri → presigned/内联、公网 URL 透传。
+ * 渠道与素材解析复用 {@link OpenAiVisionChatClient}，优先走 {@link ProviderResolver}（含 BYOK）。
  */
 @Service
 public class ShotListParseCaseImpl implements IShotListParseCase {
@@ -39,84 +35,54 @@ public class ShotListParseCaseImpl implements IShotListParseCase {
 
     private final ObjectMapper mapper;
     private final StorageService storage;
-    private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(20)).build();
-    private final String baseUrl;
-    private final String apiKey;
+    private final ProviderResolver providerResolver;
+    private final CurrentUserPort currentUser;
+    private final String providerId;
+    private final String fallbackBaseUrl;
+    private final String fallbackApiKey;
     private final String model;
 
-    public ShotListParseCaseImpl(ObjectMapper mapper, StorageService storage,
-                                 @Value("${zhiying.agnes.base-url:${ZY_AGNES_BASE_URL:https://apihub.agnes-ai.com}}") String baseUrl,
-                                 @Value("${zhiying.agnes.api-key:${ZY_AGNES_API_KEY:}}") String apiKey,
-                                 @Value("${zhiying.agnes.shotlist-model:agnes-2.5-flash}") String model) {
+    @Autowired
+    public ShotListParseCaseImpl(
+            ObjectMapper mapper,
+            StorageService storage,
+            ProviderResolver providerResolver,
+            CurrentUserPort currentUser,
+            @Value("${zhiying.vision.provider-id:" + OpenAiVisionChatClient.DEFAULT_PROVIDER_ID + "}") String providerId,
+            @Value("${zhiying.agnes.base-url:${ZY_AGNES_BASE_URL:https://apihub.agnes-ai.com}}") String fallbackBaseUrl,
+            @Value("${zhiying.agnes.api-key:${ZY_AGNES_API_KEY:}}") String fallbackApiKey,
+            @Value("${zhiying.agnes.shotlist-model:agnes-2.5-flash}") String model) {
         this.mapper = mapper;
         this.storage = storage;
-        this.baseUrl = baseUrl.replaceAll("/$", "");
-        this.apiKey = apiKey;
+        this.providerResolver = providerResolver;
+        this.currentUser = currentUser;
+        this.providerId = providerId;
+        this.fallbackBaseUrl = fallbackBaseUrl;
+        this.fallbackApiKey = fallbackApiKey;
         this.model = model;
+    }
+
+    public ShotListParseCaseImpl(ObjectMapper mapper, StorageService storage, String baseUrl, String apiKey, String model) {
+        this(mapper, storage, null, null, OpenAiVisionChatClient.DEFAULT_PROVIDER_ID, baseUrl, apiKey, model);
     }
 
     @Override
     public ShotListResult parse(ShotListRequest request) {
-        if (apiKey == null || apiKey.isBlank()) {
-            throw problem(HttpStatus.SERVICE_UNAVAILABLE, "shot_list_unconfigured", "解析分镜渠道未配置", false);
-        }
+        OpenAiVisionChatClient.Endpoint endpoint = OpenAiVisionChatClient.resolveEndpoint(
+                providerResolver, currentUser, providerId, fallbackBaseUrl, fallbackApiKey,
+                "shot_list_unconfigured", "解析分镜渠道未配置");
         String kind = request.kind() == null ? "video" : request.kind().toLowerCase(Locale.ROOT);
-        String dataUrl;
-        try {
-            if (request.storageUri() != null && !request.storageUri().isBlank()) {
-                String presigned = storage.presignGetUrl(request.storageUri(), Duration.ofMinutes(15));
-                if (presigned != null) {
-                    dataUrl = presigned;
-                } else {
-                    dataUrl = VisionMediaDataUri.dataUri(storage.read(request.storageUri()),
-                            "video".equals(kind) ? "video/mp4" : "image/png");
-                }
-            } else if (request.url() != null && request.url().startsWith("http")) {
-                dataUrl = request.url();
-            } else {
-                throw problem(HttpStatus.BAD_REQUEST, "invalid_request", "缺少素材地址", false);
-            }
-        } catch (ApiProblem problem) {
-            throw problem;
-        } catch (Exception exception) {
-            throw problem(HttpStatus.UNPROCESSABLE_ENTITY, "shot_list_media", "素材读取失败: " + exception.getMessage(), false);
+        String mediaUrl = OpenAiVisionChatClient.resolveMediaUrl(
+                storage, request.storageUri(), request.url(), kind, "shot_list_media");
+        String mediaField = "video".equals(kind) ? "video_url" : "image_url";
+        String text = OpenAiVisionChatClient.complete(
+                mapper, endpoint, model, INSTRUCTION, mediaField, mediaUrl,
+                2400, Duration.ofSeconds(180), "shot_list_upstream", "shot_list_failed", "解析分镜失败");
+        List<ShotItem> shots = parseShots(text, mapper);
+        if (shots.isEmpty()) {
+            throw new ApiProblem(HttpStatus.BAD_GATEWAY, "shot_list_empty", "模型未返回可解析的分镜", true);
         }
-        try {
-            ObjectNode body = mapper.createObjectNode();
-            body.put("model", model);
-            body.put("max_tokens", 2400);
-            ArrayNode messages = body.putArray("messages");
-            ObjectNode message = messages.addObject();
-            message.put("role", "user");
-            ArrayNode content = message.putArray("content");
-            content.addObject().put("type", "text").put("text", INSTRUCTION);
-            String field = "video".equals(kind) ? "video_url" : "image_url";
-            ObjectNode media = content.addObject();
-            media.put("type", field);
-            media.putObject(field).put("url", dataUrl);
-            HttpRequest httpRequest = HttpRequest.newBuilder(URI.create(baseUrl + "/v1/chat/completions"))
-                    .header("Authorization", "Bearer " + apiKey)
-                    .header("Content-Type", "application/json")
-                    .timeout(Duration.ofSeconds(180))
-                    .POST(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(body)))
-                    .build();
-            HttpResponse<String> response = http.send(httpRequest, HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() != 200) {
-                throw problem(HttpStatus.BAD_GATEWAY, "shot_list_upstream",
-                        "上游返回 " + response.statusCode() + ": " + response.body().substring(0, Math.min(200, response.body().length())), true);
-            }
-            JsonNode content0 = mapper.readTree(response.body()).path("choices").path(0).path("message").path("content");
-            String text = content0.isTextual() ? content0.asText().trim() : "";
-            List<ShotItem> shots = parseShots(text, mapper);
-            if (shots.isEmpty()) {
-                throw problem(HttpStatus.BAD_GATEWAY, "shot_list_empty", "模型未返回可解析的分镜", true);
-            }
-            return new ShotListResult(shots, model);
-        } catch (ApiProblem problem) {
-            throw problem;
-        } catch (Exception exception) {
-            throw problem(HttpStatus.BAD_GATEWAY, "shot_list_failed", "解析分镜失败: " + exception.getMessage(), true);
-        }
+        return new ShotListResult(shots, model);
     }
 
     /** 模型文本 → 镜头列表：截取首个 JSON 数组，逐元素容错读字段，visual 为空的丢弃。 */
@@ -163,9 +129,5 @@ public class ShotListParseCaseImpl implements IShotListParseCase {
     private static Double number(JsonNode node, String field) {
         JsonNode value = node.path(field);
         return value.isNumber() ? value.asDouble() : null;
-    }
-
-    private ApiProblem problem(HttpStatus status, String code, String message, boolean retryable) {
-        return new ApiProblem(status, code, message, retryable);
     }
 }
