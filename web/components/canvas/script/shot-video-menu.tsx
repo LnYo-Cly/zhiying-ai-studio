@@ -64,9 +64,9 @@ export function ShotVideoMenu({ busy, hasFrame, matchCut, hasRefs, videoCandidat
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="flex items-center gap-1 font-semibold text-ink-soft">
                   {label}
-                  {mode === defaultMode ? <span className="rounded bg-sky-400/15 px-1 text-[9px] font-bold text-accent-info">默认</span> : null}
+                  {mode === defaultMode ? <span className="rounded bg-accent-info/15 px-1 text-[11px] font-bold text-accent-info">默认</span> : null}
                 </span>
-                <span className="truncate text-[10px] text-ink-floor">{hint}</span>
+                <span className="truncate text-[11px] text-ink-floor">{hint}</span>
               </span>
             </>
           );
@@ -75,7 +75,7 @@ export function ShotVideoMenu({ busy, hasFrame, matchCut, hasRefs, videoCandidat
               <div key={mode}>
                 <DropdownMenuSeparator className="my-0.5" />
                 <DropdownMenuSub>
-                  <DropdownMenuSubTrigger disabled={disabledOf(mode)} className="gap-2 py-1.5 text-[12px]">
+                  <DropdownMenuSubTrigger disabled={disabledOf(mode)} className="gap-2 py-1.5 text-xs">
                     {head}
                   </DropdownMenuSubTrigger>
                   <DropdownMenuSubContent className="w-44 p-1">

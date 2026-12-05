@@ -291,7 +291,7 @@ function SceneBlock({
           <span className="flex items-center gap-1.5 text-[11px] font-semibold text-accent-warning">
             <TriangleAlert className="size-3" /> 正文已修改，{scene.shots.length} 个镜头待重拆
           </span>
-          <Button type="button" size="sm" variant="outline" className="h-6 border-amber-400/40 px-2 text-[11px] text-accent-warning hover:bg-accent-warning/15" onClick={onReshoot}>
+          <Button type="button" size="sm" variant="outline" className="h-6 border-accent-warning/40 px-2 text-[11px] text-accent-warning hover:bg-accent-warning/15" onClick={onReshoot}>
             重拆此场
           </Button>
         </div>

@@ -34,13 +34,13 @@ export function OutlineRow({ scene, index, active, onDragStart, onDropRow, onSel
     >
       <GripVertical className="mt-0.5 size-3 shrink-0 text-ink-floor opacity-0 group-hover:opacity-100" aria-hidden />
       <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-1.5 text-[12px]">
+        <div className="flex items-center gap-1.5 text-xs">
           <span className={`size-1.5 shrink-0 rounded-full ${statusDot}`} title={scene.stale ? "已过期，需重拆" : undefined} />
           <span className="shrink-0 tabular-nums font-semibold">{meta.number}</span>
           <span className="min-w-0 flex-1 truncate">{head.location || scene.heading}</span>
         </div>
-        <div className="mt-0.5 flex items-center gap-1 text-[9px] text-ink-floor">
-          {meta.intExt ? <span className="shrink-0 rounded bg-accent-info/10 px-1 py-px text-[8px] font-bold tracking-wide text-accent-info/90">{meta.intExt}</span> : null}
+        <div className="mt-0.5 flex items-center gap-1 text-[11px] text-ink-floor">
+          {meta.intExt ? <span className="shrink-0 rounded bg-accent-info/10 px-1 py-px text-[11px] font-bold tracking-wide text-accent-info/90">{meta.intExt}</span> : null}
           {meta.time ? <span className="min-w-0 truncate">{meta.time}</span> : null}
           <span className="ml-auto shrink-0 tabular-nums">{meta.secondsLabel}</span>
         </div>

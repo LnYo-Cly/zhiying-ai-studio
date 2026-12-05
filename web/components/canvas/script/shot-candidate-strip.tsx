@@ -39,7 +39,7 @@ export function ShotCandidateStrip({ shotNumber, thumbs, selectedNodeId, onSelec
           >
             <DeliveryImage src={t.url} alt="" className="size-full object-cover" />
           </button>
-          {t.nodeId === selectedNodeId ? <span className="pointer-events-none absolute bottom-0 right-0 rounded-tl bg-white px-0.5 text-[7px] font-black text-black">画面</span> : null}
+          {t.nodeId === selectedNodeId ? <span className="pointer-events-none absolute bottom-0 right-0 rounded-tl bg-primary px-0.5 text-[11px] font-bold leading-none text-primary-foreground">画面</span> : null}
           <DropdownMenu>
             <DropdownMenuTrigger render={(
               <button type="button" className="absolute right-0 top-0 grid size-4 place-items-center rounded bg-black/60 text-white opacity-0 transition group-hover:opacity-100 hover:bg-black/80" aria-label="候选动作菜单" />
