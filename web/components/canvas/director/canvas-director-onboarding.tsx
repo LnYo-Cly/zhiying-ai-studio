@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
 
 import {
     advanceDirectorOnboarding,
@@ -144,11 +145,8 @@ export function useDirectorOnboarding({ scope, enabled = true, storage }: { scop
     return { view: progress ? resolveDirectorOnboardingView(progress) : null, busy, next, back, dismiss, complete, reset };
 }
 
-/** 焦点环与既有 director 控件一致：token 化的 outline，不引入新的全局样式。 */
-const FOCUS_RING = "focus-visible:[outline:2px_solid_var(--ring)] focus-visible:[outline-offset:1px]";
-
 /**
- * 引导卡片。
+ * 引导浮层。
  *
  * scope 必须由调用方显式传入已认证用户 id —— 组件不读取 guest fallback 或当前活跃
  * scope，避免绕过「显式用户 scope」这条边界。
@@ -169,83 +167,42 @@ export function CanvasDirectorOnboarding({ scope, open = true, restartSignal = 0
 
     return (
         <section
-            className={`grid gap-[8px] ${className || ""}`}
+            className={`grid gap-2 rounded-xl border border-line bg-surface-popover p-3 text-ink shadow-pop ${className || ""}`}
             aria-label="导演台上手引导"
-            style={{
-                padding: "12px",
-                border: "1px solid var(--color-line)",
-                borderRadius: "12px",
-                background: "var(--color-surface-popover)",
-                boxShadow: "var(--shadow-pop)",
-                color: "var(--color-ink)",
-            }}
         >
-            <header className="flex min-w-0 items-center justify-between gap-[8px]">
-                <p className="m-0 min-w-0 truncate" style={{ fontSize: "11px", fontWeight: 600 }}>
+            <header className="flex min-w-0 items-center justify-between gap-2">
+                <p className="m-0 min-w-0 truncate text-[11px] font-semibold">
                     {step.title}
                 </p>
-                <span style={{ flex: "0 0 auto", color: "var(--color-ink-muted)", fontSize: "10px" }}>{`第 ${position} 步 / 共 ${total} 步`}</span>
+                <span className="shrink-0 text-[11px] tabular-nums text-ink-muted">{`第 ${position} 步 / 共 ${total} 步`}</span>
             </header>
 
             {/* 步骤切换靠 aria-live 播报，不靠焦点转移：焦点必须留在用户正在操作的地方。 */}
-            <p className="m-0" aria-live="polite" style={{ color: "var(--color-ink-muted)", fontSize: "12px", lineHeight: 1.5 }}>
+            <p className="m-0 text-xs leading-normal text-ink-muted" aria-live="polite">
                 {step.detail}
             </p>
 
             {/* 进度点是纯装饰，真实进度由上面的「第 N 步 / 共 M 步」文本承担。 */}
-            <div className="flex items-center gap-[4px]" aria-hidden>
+            <div className="flex items-center gap-1" aria-hidden>
                 {Array.from({ length: total }, (_, index) => (
                     <span
                         key={index}
-                        style={{
-                            width: "6px",
-                            height: "6px",
-                            borderRadius: "9999px",
-                            background: index < position ? "var(--color-ink-bright)" : "var(--color-line)",
-                        }}
+                        className={`size-1.5 rounded-full ${index < position ? "bg-ink-bright" : "bg-line"}`}
                     />
                 ))}
             </div>
 
-            <div className="flex items-center justify-between gap-[8px]">
-                <button type="button" className={FOCUS_RING} onClick={dismiss} disabled={busy} style={{ height: "24px", padding: "0 8px", borderRadius: "6px", color: "var(--color-ink-muted)", fontSize: "10px" }}>
+            <div className="flex items-center justify-between gap-2">
+                <Button type="button" variant="ghost" size="xs" onClick={dismiss} disabled={busy} className="text-[11px] text-ink-muted hover:text-ink">
                     跳过引导
-                </button>
-                <div className="flex items-center gap-[4px]">
-                    <button
-                        type="button"
-                        className={FOCUS_RING}
-                        onClick={back}
-                        disabled={busy || isFirst}
-                        style={{
-                            height: "24px",
-                            padding: "0 12px",
-                            border: "1px solid var(--color-line-strong)",
-                            borderRadius: "6px",
-                            background: "color-mix(in srgb, var(--color-ink) 12%, transparent)",
-                            color: isFirst ? "var(--color-ink-floor)" : "var(--color-ink-bright)",
-                            fontSize: "10px",
-                        }}
-                    >
+                </Button>
+                <div className="flex items-center gap-1">
+                    <Button type="button" variant="outline" size="xs" onClick={back} disabled={busy || isFirst} className="px-3 text-[11px]">
                         上一步
-                    </button>
-                    <button
-                        type="button"
-                        className={FOCUS_RING}
-                        onClick={next}
-                        disabled={busy}
-                        style={{
-                            height: "24px",
-                            padding: "0 12px",
-                            border: "1px solid var(--color-ink-bright)",
-                            borderRadius: "6px",
-                            background: "var(--color-ink-bright)",
-                            color: "var(--color-surface-deep)",
-                            fontSize: "10px",
-                        }}
-                    >
+                    </Button>
+                    <Button type="button" variant="default" size="xs" onClick={next} disabled={busy} className="px-3 text-[11px]">
                         {isLast ? "结束引导" : "下一步"}
-                    </button>
+                    </Button>
                 </div>
             </div>
         </section>

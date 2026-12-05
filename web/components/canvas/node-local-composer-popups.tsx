@@ -45,9 +45,9 @@ function RatioButton({ ratio, active, disabled, onClick }: {
       <span className="flex h-4 items-center justify-center" aria-hidden="true">
         {dims
           ? <span className="block rounded-[2px] border-[1.5px] border-current" style={{ width: dims[0], height: dims[1] }} />
-          : <span className="text-[10px] font-bold leading-none">A</span>}
+          : <span className="text-[11px] font-bold leading-none">A</span>}
       </span>
-      <span className="text-[10px] font-normal leading-none">{ratio === "Auto" ? "自动" : ratio}</span>
+      <span className="text-[11px] font-normal leading-none">{ratio === "Auto" ? "自动" : ratio}</span>
     </button>
   );
 }
@@ -65,18 +65,18 @@ export function ImageSettingsPopup({ settings, onChange, advanced, onAdvancedCha
   return (
     <div className="w-72 rounded-xl border border-line-soft bg-surface-panel p-3.5 shadow-pop">
       {/* 该模型忽略分辨率/比例（真机实测），因此禁用并说明，不做假开关。 */}
-      <p className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-ink-floor">
-        分辨率{ignoresSize ? <span className="normal-case tracking-normal text-ink-floor">当前模型不支持</span> : null}
+      <p className="mb-2 flex items-center gap-1.5 text-[11px] font-medium text-ink-muted">
+        分辨率{ignoresSize ? <span className="text-ink-floor">当前模型不支持</span> : null}
       </p>
       <div className="mb-3 flex gap-1.5">{options.resolutions.map((resolution) => <button key={resolution} type="button" disabled={ignoresSize} className={`${optionButtonClass(settings.resolution === resolution)} disabled:cursor-not-allowed disabled:opacity-40`} onClick={() => onChange({ ...settings, resolution })}>{resolution.toUpperCase()}</button>)}</div>
-      <p className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-ink-floor">
-        比例{ignoresSize ? <span className="normal-case tracking-normal text-ink-floor">当前模型不支持</span> : null}
+      <p className="mb-2 flex items-center gap-1.5 text-[11px] font-medium text-ink-muted">
+        比例{ignoresSize ? <span className="text-ink-floor">当前模型不支持</span> : null}
       </p>
       <div className="mb-3 flex flex-wrap gap-1.5">{options.ratios.map((ratio) => <RatioButton key={ratio} ratio={ratio} active={settings.ratio === ratio} disabled={ignoresSize} onClick={() => onChange({ ...settings, ratio })} />)}</div>
-      <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-ink-floor">生成数量</p>
+      <p className="mb-2 text-[11px] font-medium text-ink-muted">生成数量</p>
       <div className="mb-3 flex gap-1.5">{([1, 2, 3, 4] as const).map((count) => <button key={count} type="button" className={optionButtonClass(settings.count === count)} onClick={() => onChange({ ...settings, count })}>{count}张</button>)}</div>
       {/* 参考强度（图生图遵循度，即梦式 0~100）：默认不传（渠道默认），拖动即启用。 */}
-      <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-ink-floor">参考强度（图生图）</p>
+      <p className="mb-2 text-[11px] font-medium text-ink-muted">参考强度（图生图）</p>
       <div className="mb-3 flex items-center gap-2">
         <input
           type="range" min={0} max={100} step={1} value={settings.referenceStrength ?? 50}
@@ -101,15 +101,15 @@ export function VideoSettingsPopup({ settings, onChange, advanced, onAdvancedCha
 }) {
   return (
     <div className="w-80 rounded-xl border border-line-soft bg-surface-panel p-3.5 shadow-pop">
-      <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-ink-floor">比例</p>
+      <p className="mb-2 text-[11px] font-medium text-ink-muted">比例</p>
       <div className="mb-3 flex flex-wrap gap-1.5">{VIDEO_RATIOS.map((ratio) => <RatioButton key={ratio} ratio={ratio} active={settings.ratio === ratio} onClick={() => onChange({ ...settings, ratio })} />)}</div>
-      <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-ink-floor">清晰度</p>
+      <p className="mb-2 text-[11px] font-medium text-ink-muted">清晰度</p>
       <div className="mb-3 flex gap-1.5">{VIDEO_QUALITIES.map((quality) => <button key={quality} type="button" className={optionButtonClass(settings.quality === quality)} onClick={() => onChange({ ...settings, quality })}>{quality.toUpperCase()}</button>)}</div>
-      <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-ink-floor">视频时长</p>
-      <div className="mb-3 flex items-center gap-3"><input type="range" min={1} max={10} step={1} value={settings.durationSeconds} onChange={(event) => onChange({ ...settings, durationSeconds: Number(event.target.value) })} className="flex-1 accent-accent-info" /><span className="w-7 text-right text-[11px] text-ink-soft">{settings.durationSeconds}s</span></div>
-      <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-ink-floor">生成音频</p>
+      <p className="mb-2 text-[11px] font-medium text-ink-muted">视频时长</p>
+      <div className="mb-3 flex items-center gap-3"><input type="range" min={1} max={10} step={1} value={settings.durationSeconds} onChange={(event) => onChange({ ...settings, durationSeconds: Number(event.target.value) })} className="flex-1 accent-accent-info" /><span className="w-7 text-right text-[11px] tabular-nums text-ink-soft">{settings.durationSeconds}s</span></div>
+      <p className="mb-2 text-[11px] font-medium text-ink-muted">生成音频</p>
       <div className="mb-3 flex gap-1.5"><button type="button" className={optionButtonClass(settings.generateAudio)} onClick={() => onChange({ ...settings, generateAudio: true })}>开启</button><button type="button" className={optionButtonClass(!settings.generateAudio)} onClick={() => onChange({ ...settings, generateAudio: false })}>关闭</button></div>
-      <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-ink-floor">生成数量</p>
+      <p className="mb-2 text-[11px] font-medium text-ink-muted">生成数量</p>
       <div className="mb-3 flex gap-1.5">{([1, 2, 3, 4] as const).map((count) => <button key={count} type="button" className={optionButtonClass(settings.count === count)} onClick={() => onChange({ ...settings, count })}>{count}个</button>)}</div>
       {advanced && onAdvancedChange ? <AdvancedSettingsBlock advanced={advanced} onChange={onAdvancedChange} /> : null}
     </div>
@@ -122,12 +122,12 @@ function AdvancedSettingsBlock({ advanced, onChange }: {
 }) {
   return (
     <div className="mt-3 border-t border-line-soft pt-3" data-composer-advanced-settings>
-      <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-ink-floor">高级设置</p>
-      <label className="mb-2 flex cursor-pointer items-center justify-between gap-2 text-[12px] text-ink-soft">
+      <p className="mb-2 text-[11px] font-medium text-ink-muted">高级设置</p>
+      <label className="mb-2 flex cursor-pointer items-center justify-between gap-2 text-xs text-ink-soft">
         <span>自动校验素材</span>
         <input type="checkbox" className="size-3.5 accent-accent-info" checked={advanced.autoValidateAssets} onChange={(event) => onChange({ ...advanced, autoValidateAssets: event.target.checked })} />
       </label>
-      <label className="flex cursor-pointer items-center justify-between gap-2 text-[12px] text-ink-soft">
+      <label className="flex cursor-pointer items-center justify-between gap-2 text-xs text-ink-soft">
         <span>智能引用 AutoLink</span>
         <input type="checkbox" className="size-3.5 accent-accent-info" checked={advanced.autoLinkReferences} onChange={(event) => onChange({ ...advanced, autoLinkReferences: event.target.checked })} />
       </label>
