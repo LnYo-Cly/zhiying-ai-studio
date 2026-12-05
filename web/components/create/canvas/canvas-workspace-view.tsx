@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { WorkspaceShell } from "@/components/create/workspace-shell";
 import { WorldbookEditor, WorldbookSidebar } from "@/components/worldbook/worldbook-panel";
 import type { WorkflowNodeId } from "@/lib/zhiying/workflow-model";
@@ -26,6 +26,7 @@ import { useStoryboardActions } from "./storyboard-actions";
 import { useShotClaimHost } from "../hooks/use-shot-claim-host";
 import { CanvasViewSurface } from "./canvas-view-surface";
 import { CanvasWorkflowSurface } from "./canvas-workflow-surface";
+import { CanvasCommandPalette } from "./canvas-command-palette";
 
 export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTemplate?: (flow: string) => void }) {
   const {
@@ -52,7 +53,8 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
   });
   // 协作 P1-4/P2：presence 发送（光标/选区/视口 camera——follow 的数据源）
   useCollabPresenceSend({ viewportRef: canvasViewportRef, sendPresence, toCanvasPoint, selectedNodeIds, camera: { x: canvasPan.x, y: canvasPan.y, zoom: canvasZoom } });
-  const [followActorId, setFollowActorId] = useState(null as string | null);  const [historyOpen, setHistoryOpen] = useState(false);  const [leftTab, setLeftTab] = useState<"canvas" | "assets">("canvas");
+  const [followActorId, setFollowActorId] = useState(null as string | null);  const [historyOpen, setHistoryOpen] = useState(false);  const [commandOpen, setCommandOpen] = useState(false);  const [leftTab, setLeftTab] = useState<"canvas" | "assets">("canvas");
+  const paletteImportRef = useRef<HTMLInputElement | null>(null);
   const { commentMode, setCommentMode, pendingAnchor, setPendingAnchor, onStageBackgroundClick } = useCommentMode(toCanvasPoint, (selectedNodeId as string | null) ?? null, handleBackgroundClick);
   useCollabBring({ setFollowActorId, setBanner });
   const writeFollowCamera = useCallback((pan: { x: number; y: number }, zoom: number) => { canvasZoomRef.current = zoom; setCanvasPanPosition(pan); setCanvasZoom(zoom); }, [canvasZoomRef, setCanvasPanPosition, setCanvasZoom]);
@@ -88,7 +90,7 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
           onCloseMobileLeft={() => setMobileLeftOpen(false)} onCloseMobileAgent={() => setMobileAgentOpen(false)}
           persistenceLabel={getPersistenceLabel(persistenceState)} projectId={workflow.projectId}
           presenceAvatars={<CollabPresenceAvatars presences={remotePresences} followActorId={followActorId} onFollow={setFollowActorId} onBringEveryone={() => sendPresence({ cursor: null, selectedNodeIds, camera: { x: canvasPan.x, y: canvasPan.y, zoom: canvasZoom }, bring: Date.now() })} />}
-          onExportWorkflow={exportWorkflow} onImportWorkflow={props.launch?.readOnly ? undefined : importWorkflow} onClearCanvas={clearCanvas} onOpenHistory={() => setHistoryOpen(true)} commentMode={commentMode} onToggleCommentMode={() => setCommentMode((v) => !v)}
+          onExportWorkflow={exportWorkflow} onImportWorkflow={props.launch?.readOnly ? undefined : importWorkflow} onClearCanvas={clearCanvas} onOpenHistory={() => setHistoryOpen(true)} onOpenCommandPalette={() => setCommandOpen(true)} commentMode={commentMode} onToggleCommentMode={() => setCommentMode((v) => !v)}
           leftRail={<AssetboardRail view={workspaceView} onOpenTab={(tab: "canvas" | "assets") => { setLeftTab(tab); setLeftOpen(true); }} onToggleWorldbook={() => setLeftOpen((current: boolean) => !current)} />}
           leftPanel={workspaceView !== "worldbook" ? <AssetboardPanel defaultTab={leftTab} onTabChange={setLeftTab} workflow={workflow} library={assetLibrary} selectedNodeId={selectedNodeId} onLocateNode={(nodeId: WorkflowNodeId) => { if (workspaceView !== "workflow") setWorkspaceView("workflow"); locateNode(nodeId); }} onRenameNode={handleTitleRename} onDuplicateNode={duplicateNode} onSendToAgent={(nodeId) => focusAgentOnNode(nodeId)} onCreateAssetNode={(assetId: string) => (workspaceView === "editing" ? dispatchTimelineDeliver(assetId) : createNodeFromAsset(assetId))} /> : <WorldbookSidebar document={worldbook} selectedId={worldbookSelectedId} query={worldbookQuery} kind={worldbookKind} onSelect={selectWorldbookEntry} onQueryChange={setWorldbookQuery} onKindChange={setWorldbookKind} onCreate={createWorldbookEntry} />}
           agentPanel={<AgentPanelSlot {...props} selectedNodeId={selectedNodeId} agentTargetTitle={agentTargetTitle} />}
@@ -120,6 +122,37 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
       </section>
       {followNodeId ? <FollowPill title={getNodeTitle(workflow, followNodeId)} onCancel={() => setFollowNodeId(null)} /> : null}
       <WorkspaceHistoryDialog projectId={workflow.projectId} open={historyOpen} onOpenChange={setHistoryOpen} />
+      <CanvasCommandPalette
+        open={commandOpen}
+        onOpenChange={setCommandOpen}
+        nodes={props.visibleNodes ?? []}
+        worldbookEntries={worldbook.entries ?? []}
+        readOnly={Boolean(props.launch?.readOnly)}
+        onLocateNode={(nodeId) => { if (workspaceView !== "workflow") setWorkspaceView("workflow"); locateNode(nodeId); }}
+        onSelectWorldbookEntry={(entryId) => { setWorkspaceView("worldbook"); if (window.matchMedia("(min-width: 1024px)").matches) setLeftOpen(true); selectWorldbookEntry(entryId); }}
+        onChangeView={(nextView) => { setWorkspaceView(nextView); if (nextView === "worldbook" && window.matchMedia("(min-width: 1024px)").matches) setLeftOpen(true); }}
+        onToggleAgent={() => { if (window.matchMedia("(max-width: 1023px)").matches) { setMobileAgentOpen((current: boolean) => !current); return; } setAgentOpen((current: boolean) => !current); }}
+        onInsertNode={props.launch?.readOnly ? undefined : (kind) => { if (workspaceView !== "workflow") setWorkspaceView("workflow"); props.insertNode(kind); }}
+        onFitCanvas={() => { if (workspaceView !== "workflow") setWorkspaceView("workflow"); props.fitCanvas(); }}
+        onOrganizeCanvas={props.launch?.readOnly ? undefined : () => { if (workspaceView !== "workflow") setWorkspaceView("workflow"); props.organizeCanvas(); }}
+        onExportWorkflow={exportWorkflow}
+        onImportWorkflow={props.launch?.readOnly ? undefined : () => paletteImportRef.current?.click()}
+        onOpenHistory={() => setHistoryOpen(true)}
+      />
+      {!props.launch?.readOnly ? (
+        <input
+          ref={paletteImportRef}
+          type="file"
+          accept=".json,.zhiying.json,application/json"
+          className="hidden"
+          aria-label="通过命令面板导入工作流文件"
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            event.target.value = "";
+            if (file) void importWorkflow(file);
+          }}
+        />
+      ) : null}
       {props.launch?.localFixture ? null : <CanvasCommentsLayer projectId={workflow.projectId} currentUserId={getStoredUser()?.userId ?? ""} commentMode={commentMode} canvasZoom={canvasZoom} canvasPan={canvasPan} pendingAnchor={pendingAnchor} onPendingConsumed={() => setPendingAnchor(null)} />}
 
       {persistenceState === "conflict" ? (

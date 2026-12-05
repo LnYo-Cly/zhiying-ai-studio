@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import { addWorkflowNode, connectWorkflowNodes, createEmptyWorkflow, serializeWorkflow } from "./workflow-model";
 import { createDefaultWorldbook } from "./worldbook-model";
 import {
+  isPortableWorkflowFilename,
   PORTABLE_WORKFLOW_FORMAT,
   PORTABLE_WORKFLOW_VERSION,
   parsePortableWorkflow,
@@ -72,8 +73,12 @@ describe("workflow-portable-io", () => {
     expect(parsePortableWorkflow(JSON.stringify({ hello: "world" }), "p").ok).toBe(false);
   });
 
-  test("builds sanitized .zhiying.json filename", () => {
+  test("builds sanitized .zhiying.json filename and detects bundle filenames", () => {
     expect(portableWorkflowFilename("赛博雨夜: Ep.1 / 试拍")).toBe("赛博雨夜- Ep.1 - 试拍.zhiying.json");
     expect(portableWorkflowFilename("   ")).toBe("zhiying-workflow.zhiying.json");
+    expect(isPortableWorkflowFilename("demo.zhiying.json")).toBe(true);
+    expect(isPortableWorkflowFilename("DEMO.ZHIYING.JSON")).toBe(true);
+    expect(isPortableWorkflowFilename("scene.png")).toBe(false);
+    expect(isPortableWorkflowFilename("plain.json")).toBe(false);
   });
 });

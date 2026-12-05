@@ -50,6 +50,7 @@ export function WorkspaceShell({
   onImportWorkflow,
   onClearCanvas,
   onOpenHistory,
+  onOpenCommandPalette,
   commentMode,
   onToggleCommentMode,
 }: {
@@ -80,6 +81,7 @@ export function WorkspaceShell({
   onImportWorkflow?: (file: File) => void;
   onClearCanvas: () => void;
   onOpenHistory: () => void;
+  onOpenCommandPalette?: () => void;
   commentMode: boolean;
   onToggleCommentMode: () => void;
 }) {
@@ -207,6 +209,7 @@ export function WorkspaceShell({
         onImportWorkflow={onImportWorkflow}
         onClearCanvas={onClearCanvas}
         onOpenHistory={onOpenHistory}
+        onOpenCommandPalette={onOpenCommandPalette}
         commentMode={commentMode}
         onToggleCommentMode={onToggleCommentMode}
       />
