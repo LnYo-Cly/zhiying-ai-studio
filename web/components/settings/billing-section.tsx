@@ -103,7 +103,7 @@ export function BillingSection() {
                         <span
                           className={
                             row.amount > 0
-                              ? "text-xs font-semibold tabular-nums text-emerald-500"
+                              ? "text-xs font-semibold tabular-nums text-accent-success"
                               : "text-xs font-semibold tabular-nums text-ink"
                           }
                         >

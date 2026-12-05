@@ -121,7 +121,7 @@ export function SettingsPage({ linked = false }: { linked?: boolean }) {
           </p>
 
           {actionError ? (
-            <div className="mt-4 flex items-start gap-2 border-l-2 border-destructive bg-destructive/5 px-3 py-2 text-xs text-destructive">
+            <div className="mt-4 flex items-start gap-2 border-y border-destructive/30 bg-destructive/8 px-3 py-2 text-xs text-destructive">
               <AlertCircle className="mt-0.5 size-4 shrink-0" />
               {actionError}
             </div>
@@ -200,7 +200,7 @@ function CredentialRow({
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
           <span
-            className={`size-1.5 shrink-0 rounded-full ${row.configured && row.enabled ? "bg-emerald-500" : row.configured ? "bg-amber-400" : "bg-line-strong"}`}
+            className={`size-1.5 shrink-0 rounded-full ${row.configured && row.enabled ? "bg-accent-success" : row.configured ? "bg-accent-warning" : "bg-line-strong"}`}
             aria-hidden="true"
           />
           <span className="truncate text-sm font-semibold">{row.platformName}</span>
