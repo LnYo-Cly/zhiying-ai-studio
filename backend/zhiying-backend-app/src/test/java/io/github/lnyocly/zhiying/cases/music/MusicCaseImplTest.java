@@ -13,19 +13,25 @@ import io.github.lnyocly.zhiying.domain.music.adapter.port.MusicGenerationPort;
 import io.github.lnyocly.zhiying.domain.music.adapter.repository.MusicTaskRepository;
 import io.github.lnyocly.zhiying.domain.music.model.MusicTask;
 import io.github.lnyocly.zhiying.domain.music.model.MusicTaskStatus;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Queue;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** BGM 链路：submit 拿渠道任务号入库 → executor 轮询到终态 → 转存注册资产。 */
 class MusicCaseImplTest {
@@ -42,6 +48,11 @@ class MusicCaseImplTest {
         service = new MusicCaseImpl(tasks, music, storage,
                 new GeneratedAssetRegistrar(assets, assetFiles, new io.github.lnyocly.zhiying.cases.library.FakeLibraryObjects()), () -> "user-1");
         service.pollIntervalMs = 20;
+    }
+
+    @AfterEach
+    void tearDown() {
+        service.shutdown();
     }
 
     @Test
@@ -101,6 +112,32 @@ class MusicCaseImplTest {
         assertThrows(ApiProblem.class, () -> other.get(created.taskId()));
     }
 
+    @Test
+    void concurrentMusicTasksPollSimultaneouslyOnVirtualThreads() throws Exception {
+        CountDownLatch bothPolling = new CountDownLatch(2);
+        CountDownLatch release = new CountDownLatch(1);
+        music.onPoll = () -> {
+            assertTrue(Thread.currentThread().isVirtual(), "music polling should run on a JDK 25 virtual thread");
+            bothPolling.countDown();
+            try {
+                release.await(5, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        };
+        music.pollScript.add(new MusicGenerationPort.MusicTaskSnapshot("success", "https://cdn.example/a.mp3", null));
+        music.pollScript.add(new MusicGenerationPort.MusicTaskSnapshot("success", "https://cdn.example/b.mp3", null));
+
+        MusicTaskResponseDTO first = service.submit(request("片头主题曲"));
+        MusicTaskResponseDTO second = service.submit(request("悬疑转场配乐"));
+
+        assertTrue(bothPolling.await(5, TimeUnit.SECONDS), "second BGM poll must not be blocked by first task");
+        release.countDown();
+
+        assertEquals(MusicTaskStatus.SUCCEEDED, awaitTerminal(first.taskId()).status());
+        assertEquals(MusicTaskStatus.SUCCEEDED, awaitTerminal(second.taskId()).status());
+    }
+
     private static SunoMusicRequestDTO request(String prompt) {
         return new SunoMusicRequestDTO("p1", prompt, "pop", null, null, null, null, null);
     }
@@ -125,7 +162,8 @@ class MusicCaseImplTest {
     private static final class FakeMusicPort implements MusicGenerationPort {
         private MusicSubmission lastSubmission;
         private boolean failSubmit;
-        private final List<MusicTaskSnapshot> pollScript = new ArrayList<>();
+        private volatile Runnable onPoll;
+        private final Queue<MusicTaskSnapshot> pollScript = new ConcurrentLinkedQueue<>();
 
         public boolean isConfigured() { return true; }
 
@@ -136,8 +174,9 @@ class MusicCaseImplTest {
         }
 
         public MusicTaskSnapshot poll(String providerTaskId, String userId) {
-            if (pollScript.isEmpty()) return new MusicTaskSnapshot("running", null, null);
-            return pollScript.remove(0);
+            if (onPoll != null) onPoll.run();
+            MusicTaskSnapshot next = pollScript.poll();
+            return next == null ? new MusicTaskSnapshot("running", null, null) : next;
         }
     }
 
@@ -176,7 +215,7 @@ class MusicCaseImplTest {
     }
 
     private static final class FakeAssets implements AssetRepository {
-        private final List<AssetEntity> rows = new ArrayList<>();
+        private final List<AssetEntity> rows = new CopyOnWriteArrayList<>();
         public List<AssetEntity> listByProject(String projectId, String ownerUserId) { return rows; }
         public AssetEntity findOwned(String projectId, String assetId, String ownerUserId) { return null; }
         public AssetEntity findByProject(String projectId, String assetId) { return null; }
@@ -187,7 +226,7 @@ class MusicCaseImplTest {
     }
 
     private static final class FakeAssetFiles implements AssetFileRepository {
-        private final List<AssetFileEntity> rows = new ArrayList<>();
+        private final List<AssetFileEntity> rows = new CopyOnWriteArrayList<>();
         public List<AssetFileEntity> listByAsset(String assetId) { return rows; }
         public int insert(AssetFileEntity file) { rows.add(file); return 1; }
     }

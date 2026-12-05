@@ -45,11 +45,9 @@ public class MusicCaseImpl implements IMusicCase {
     // 渠道变慢或多并发时再外提配置/并发化。测试可缩短 interval。
     long pollIntervalMs = POLL_INTERVAL_MS;
 
-    private final ExecutorService executor = Executors.newSingleThreadExecutor(runnable -> {
-        Thread thread = new Thread(runnable, "music-bgm");
-        thread.setDaemon(true);
-        return thread;
-    });
+    // JDK 25 virtual threads: concurrent BGM polling without single-thread head-of-line blocking.
+    private final ExecutorService executor = Executors.newThreadPerTaskExecutor(
+            Thread.ofVirtual().name("music-bgm-", 1).factory());
 
     public MusicCaseImpl(MusicTaskRepository tasks, MusicGenerationPort music, StorageService storage,
                          GeneratedAssetRegistrar assets, CurrentUserPort currentUser) {

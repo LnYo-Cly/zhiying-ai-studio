@@ -109,6 +109,7 @@ class GenerationJobWorkerTest {
         assertEquals(GenerationTaskStatus.SUCCEEDED,
                 tasks.findById(created.taskId()).orElseThrow().status());
         assertEquals(1, videoAdapter.submitCalls);
+        assertTrue(videoAdapter.ranOnVirtualThread, "generation worker should execute jobs on JDK 25 virtual threads");
         assertTrue(videoAdapter.pollCalls >= 1);
         List<String> events = bus.eventsFor(created.taskId());
         assertTrue(events.stream().anyMatch(payload -> statusOf(payload).equals("submitted")),
@@ -317,6 +318,7 @@ class GenerationJobWorkerTest {
     private static final class FakeVideoAdapter implements VideoGenerationAdapter {
         int submitCalls;
         int pollCalls;
+        volatile boolean ranOnVirtualThread;
         volatile GenerationTaskStatus pollStatus = GenerationTaskStatus.SUCCEEDED;
 
         public String model() { return "agnes-video-2.5-flash"; }
@@ -325,6 +327,7 @@ class GenerationJobWorkerTest {
             return new AdapterCapabilities(true, true, true, true, true, 15, 4);
         }
         public SubmittedTask submit(io.github.lnyocly.zhiying.domain.generation.model.GenerationTask task) {
+            ranOnVirtualThread = Thread.currentThread().isVirtual();
             submitCalls++;
             return new SubmittedTask("prov-1");
         }
