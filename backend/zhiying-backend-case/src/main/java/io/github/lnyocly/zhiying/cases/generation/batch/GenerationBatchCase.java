@@ -89,16 +89,28 @@ public class GenerationBatchCase {
         if (!check.errors().isEmpty()) {
             throw preflightProblem(check.errors());
         }
-        List<Map<String, Object>> quoteItems = new ArrayList<>();
+        Map<Integer, Integer> costByIndex = new HashMap<>();
+        Map<String, Integer> costByModel = new HashMap<>();
+        for (GenerationBatchPreflight.QuoteItem quoted : check.items()) {
+            costByIndex.put(quoted.index(), quoted.estimatedCredits());
+            if (quoted.modelId() != null) {
+                costByModel.putIfAbsent(quoted.modelId(), quoted.estimatedCredits());
+            }
+        }
+        List<Map<String, Object>> quoteItems = new ArrayList<>(merged.size());
         for (MergedItem item : merged) {
-            int cost = preflight.check(session.getUserId(), projectId(session),
-                    one(item.effective())).totalCredits();
+            GenerationBatchRequest.Item effective = item.effective();
+            Integer known = costByIndex.get(effective.index());
+            int cost = known != null ? known
+                    : effective.modelId() == null ? 0
+                    : costByModel.computeIfAbsent(effective.modelId(),
+                            modelId -> preflight.estimateItemCost(session.getUserId(), modelId));
             quoteItems.add(Map.of(
-                    "index", item.effective().index(),
+                    "index", effective.index(),
                     "selected", item.selected(),
-                    "modelId", item.effective().modelId(),
-                    "spec", item.effective().spec(),
-                    "count", item.effective().count(),
+                    "modelId", effective.modelId(),
+                    "spec", effective.spec(),
+                    "count", effective.count(),
                     "estimatedCredits", cost));
         }
         Map<String, Object> out = new LinkedHashMap<>();
@@ -407,10 +419,6 @@ public class GenerationBatchCase {
         List<GenerationBatchRequest.Item> items = merged.stream().filter(MergedItem::selected)
                 .map(MergedItem::effective).toList();
         return new GenerationBatchRequest.Parsed(items, false, List.of());
-    }
-
-    private static GenerationBatchRequest.Parsed one(GenerationBatchRequest.Item item) {
-        return new GenerationBatchRequest.Parsed(List.of(item), false, List.of());
     }
 
     private static void requireStructure(GenerationBatchRequest.Parsed parsed) {

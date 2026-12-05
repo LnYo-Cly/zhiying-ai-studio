@@ -15,6 +15,7 @@ import io.github.lnyocly.zhiying.domain.library.model.entity.AssetEntity;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -86,11 +87,16 @@ public class GenerationBatchPreflight implements GenerationIntentPreflightPort {
             errors.add("a generation batch must produce 1..16 outputs in total");
         }
         total = 0;
+        Map<String, Map<String, Object>> modelCache = new HashMap<>();
+        Map<String, String> credentialErrorCache = new HashMap<>();
+        Map<String, Integer> costCache = new HashMap<>();
+        Map<String, AssetEntity> assetCache = new HashMap<>();
         for (GenerationBatchRequest.Item item : batch.items()) {
-            Map<String, Object> model = item.modelId() == null ? null : modelCatalog.findById(item.modelId());
+            String modelId = item.modelId();
+            Map<String, Object> model = lookupModel(modelId, modelCache);
             String prefix = "item " + item.index() + ": ";
             if (model == null || !Boolean.TRUE.equals(model.get("enabled"))) {
-                errors.add(prefix + "model is not enabled: " + item.modelId());
+                errors.add(prefix + "model is not enabled: " + modelId);
             } else {
                 String modality = text(model.get("modality"));
                 if (!item.modality().equals(modality)) {
@@ -98,15 +104,15 @@ public class GenerationBatchPreflight implements GenerationIntentPreflightPort {
                 }
                 validateSpec(item, model, prefix, errors);
             }
-            try {
-                billing.requireServingCredentialReady(userId, item.modelId());
-            } catch (ApiProblem problem) {
-                errors.add(prefix + problem.getMessage());
+            String credError = checkServingCredential(userId, modelId, credentialErrorCache);
+            if (!credError.isEmpty()) {
+                errors.add(prefix + credError);
             }
-            validateReferences(userId, projectId, item, prefix, errors);
-            int cost = item.modelId() == null ? 0 : billing.platformCreditCost(userId, item.modelId());
+            validateReferences(userId, projectId, item, prefix, errors, assetCache);
+            int cost = modelId == null ? 0
+                    : costCache.computeIfAbsent(modelId, id -> billing.platformCreditCost(userId, id));
             total += cost;
-            items.add(new QuoteItem(item.index(), item.modelId(), item.spec(), item.count(), cost));
+            items.add(new QuoteItem(item.index(), modelId, item.spec(), item.count(), cost));
         }
         List<String> warnings = new ArrayList<>();
         int balance = userId == null ? 0 : credits.balance(userId);
@@ -114,6 +120,41 @@ public class GenerationBatchPreflight implements GenerationIntentPreflightPort {
             warnings.add("积分不足：预计需要 " + total + "，当前余额 " + balance);
         }
         return new Check(List.copyOf(errors), List.copyOf(warnings), List.copyOf(items), total, balance);
+    }
+
+    /** 单项平台积分单价估算（供未勾选条目展示参考价，避免重跑整套 preflight 与余额查询）。 */
+    public int estimateItemCost(String userId, String modelId) {
+        return modelId == null ? 0 : billing.platformCreditCost(userId, modelId);
+    }
+
+    private Map<String, Object> lookupModel(String modelId, Map<String, Map<String, Object>> cache) {
+        if (modelId == null) {
+            return null;
+        }
+        if (cache.containsKey(modelId)) {
+            return cache.get(modelId);
+        }
+        Map<String, Object> found = modelCatalog.findById(modelId);
+        cache.put(modelId, found);
+        return found;
+    }
+
+    private String checkServingCredential(String userId, String modelId, Map<String, String> cache) {
+        if (modelId == null) {
+            return "";
+        }
+        String cached = cache.get(modelId);
+        if (cached != null) {
+            return cached;
+        }
+        String error = "";
+        try {
+            billing.requireServingCredentialReady(userId, modelId);
+        } catch (ApiProblem problem) {
+            error = problem.getMessage() == null ? "credential unavailable" : problem.getMessage();
+        }
+        cache.put(modelId, error);
+        return error;
     }
 
     private void validateSpec(GenerationBatchRequest.Item item, Map<String, Object> model,
@@ -179,9 +220,15 @@ public class GenerationBatchPreflight implements GenerationIntentPreflightPort {
     }
 
     private void validateReferences(String userId, String projectId, GenerationBatchRequest.Item item,
-                                    String prefix, List<String> errors) {
+                                    String prefix, List<String> errors, Map<String, AssetEntity> assetCache) {
         for (String assetId : item.referenceAssetIds()) {
-            AssetEntity asset = assets.findOwned(projectId, assetId, userId);
+            AssetEntity asset;
+            if (assetCache.containsKey(assetId)) {
+                asset = assetCache.get(assetId);
+            } else {
+                asset = assets.findOwned(projectId, assetId, userId);
+                assetCache.put(assetId, asset);
+            }
             if (asset == null) {
                 errors.add(prefix + "reference asset does not exist: " + assetId);
             } else if (!referenceTypeMatches(asset.getType(), item.modality())) {
