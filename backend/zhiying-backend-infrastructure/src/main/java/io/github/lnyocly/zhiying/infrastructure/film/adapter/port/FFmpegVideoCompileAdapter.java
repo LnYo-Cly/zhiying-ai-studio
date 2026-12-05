@@ -1,6 +1,8 @@
 package io.github.lnyocly.zhiying.infrastructure.film.adapter.port;
 
 import io.github.lnyocly.zhiying.domain.film.adapter.port.VideoCompilePort;
+import io.github.lnyocly.zhiying.infrastructure.media.FfmpegProcessRunner;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -9,9 +11,9 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.CompletableFuture;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -30,16 +32,23 @@ public class FFmpegVideoCompileAdapter implements VideoCompilePort {
     private static final String AUDIO_FORMAT = "aformat=sample_rates=48000:channel_layouts=stereo";
     private static final double XFADE_SECONDS = 0.5;
     private static final double DEFAULT_DURATION_SECONDS = 5.0;
-    private static final long TIMEOUT_MINUTES = 10;
+    private static final Duration DEFAULT_TIMEOUT = Duration.ofMinutes(10);
     private static final Pattern DURATION_LINE =
             Pattern.compile("Duration:\\s*(\\d+):(\\d+):(\\d+(?:\\.\\d+)?)");
 
     private final String ffmpegPath;
+    private final Duration timeout;
     /** ponytail: 探测结果缓存到进程生命周期；安装 ffmpeg 后需重启服务。 */
     private volatile Boolean available;
 
+    @Autowired
     public FFmpegVideoCompileAdapter(@Value("${zhiying.film.ffmpeg-path:ffmpeg}") String ffmpegPath) {
+        this(ffmpegPath, DEFAULT_TIMEOUT);
+    }
+
+    FFmpegVideoCompileAdapter(String ffmpegPath, Duration timeout) {
         this.ffmpegPath = ffmpegPath;
+        this.timeout = timeout;
     }
 
     @Override
@@ -237,7 +246,7 @@ public class FFmpegVideoCompileAdapter implements VideoCompilePort {
 
     /** {@code ffmpeg -i clip}：无输出时退出码非 0，但 stderr 仍带流信息，只解析不判退出码。 */
     private Probe probe(Path input) throws Exception {
-        RunResult result = run(List.of(ffmpegPath, "-i", input.toString()), null);
+        FfmpegProcessRunner.RunResult result = run(List.of(ffmpegPath, "-i", input.toString()), null);
         boolean hasAudio = result.stderr().contains("Audio:");
         Matcher matcher = DURATION_LINE.matcher(result.stderr());
         double duration = -1;
@@ -249,29 +258,8 @@ public class FFmpegVideoCompileAdapter implements VideoCompilePort {
         return new Probe(hasAudio, duration);
     }
 
-    private RunResult run(List<String> command, Path workDir) throws Exception {
-        ProcessBuilder builder = new ProcessBuilder(command);
-        if (workDir != null) {
-            builder.directory(workDir.toFile());
-        }
-        Process process = builder.start();
-        // stdout 与 stderr 都可能写满管道缓冲，stdout 放到后台线程读，主线程读 stderr 后再 waitFor。
-        CompletableFuture<String> stdout = CompletableFuture.supplyAsync(
-                () -> readFully(process.getInputStream()));
-        String stderr = readFully(process.getErrorStream());
-        if (!process.waitFor(TIMEOUT_MINUTES, java.util.concurrent.TimeUnit.MINUTES)) {
-            process.destroyForcibly();
-            throw new IllegalStateException("ffmpeg timed out after " + TIMEOUT_MINUTES + " minutes");
-        }
-        return new RunResult(process.exitValue(), stdout.get(), stderr);
-    }
-
-    private static String readFully(java.io.InputStream stream) {
-        try (stream) {
-            return new String(stream.readAllBytes(), StandardCharsets.UTF_8);
-        } catch (IOException e) {
-            return "";
-        }
+    private FfmpegProcessRunner.RunResult run(List<String> command, Path workDir) throws Exception {
+        return FfmpegProcessRunner.run(command, workDir, timeout);
     }
 
     /** 4.5 -> "4.5"，9.0 -> "9"；最多保留两位小数。 */
@@ -289,8 +277,5 @@ public class FFmpegVideoCompileAdapter implements VideoCompilePort {
         double durationOr(double fallback) {
             return duration > 0 ? duration : fallback;
         }
-    }
-
-    private record RunResult(int exitCode, String stdout, String stderr) {
     }
 }

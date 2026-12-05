@@ -1,20 +1,18 @@
 package io.github.lnyocly.zhiying.infrastructure.library.adapter.port;
 
 import io.github.lnyocly.zhiying.domain.library.adapter.port.AudioExtractPort;
+import io.github.lnyocly.zhiying.infrastructure.media.FfmpegProcessRunner;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.Comparator;
 import java.util.List;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 
 /**
@@ -30,7 +28,7 @@ public class FFmpegAudioExtractAdapter implements AudioExtractPort {
     private static final String INPUT_NAME = "input";
     private static final String OUTPUT_NAME = "audio.wav";
     /** 契约 transcription-v1：POST 同步执行超时 120s，抽轨是该窗口内的第一段。 */
-    private static final long TIMEOUT_SECONDS = 120;
+    private static final Duration TIMEOUT = Duration.ofSeconds(120);
 
     private final String ffmpegPath;
     /** ponytail: 探测结果缓存到进程生命周期；安装 ffmpeg 后需重启服务。 */
@@ -65,7 +63,7 @@ public class FFmpegAudioExtractAdapter implements AudioExtractPort {
         try {
             Files.write(workDir.resolve(INPUT_NAME), mediaBytes);
             Path output = workDir.resolve(OUTPUT_NAME);
-            RunResult result = run(List.of(
+            FfmpegProcessRunner.RunResult result = run(List.of(
                     ffmpegPath, "-y",
                     "-i", INPUT_NAME,
                     "-vn",
@@ -83,30 +81,8 @@ public class FFmpegAudioExtractAdapter implements AudioExtractPort {
         }
     }
 
-    private RunResult run(List<String> command, Path workDir) throws Exception {
-        ProcessBuilder builder = new ProcessBuilder(command);
-        if (workDir != null) {
-            builder.directory(workDir.toFile());
-        }
-        Process process = builder.start();
-        // stdout 与 stderr 都可能写满管道缓冲，两条流都后台读后再 waitFor。
-        CompletableFuture<String> stdout = CompletableFuture.supplyAsync(
-                () -> readFully(process.getInputStream()));
-        CompletableFuture<String> stderr = CompletableFuture.supplyAsync(
-                () -> readFully(process.getErrorStream()));
-        if (!process.waitFor(TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
-            process.destroyForcibly();
-            throw new IllegalStateException("ffmpeg timed out after " + TIMEOUT_SECONDS + " seconds");
-        }
-        return new RunResult(process.exitValue(), stdout.get(), stderr.get());
-    }
-
-    private static String readFully(InputStream stream) {
-        try (stream) {
-            return new String(stream.readAllBytes(), StandardCharsets.UTF_8);
-        } catch (IOException e) {
-            return "";
-        }
+    private FfmpegProcessRunner.RunResult run(List<String> command, Path workDir) throws Exception {
+        return FfmpegProcessRunner.run(command, workDir, TIMEOUT);
     }
 
     /** stderr 末段截断：失败原因（Invalid data / codec 不支持）通常在最后几行。 */
@@ -132,8 +108,5 @@ public class FFmpegAudioExtractAdapter implements AudioExtractPort {
         } catch (IOException exception) {
             log.warn("audio extract: cannot clean temp dir {}: {}", dir, exception.toString());
         }
-    }
-
-    private record RunResult(int exitCode, String stdout, String stderr) {
     }
 }
