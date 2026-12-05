@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import { AlertCircle, Check, LoaderCircle } from "lucide-react";
+import { AlertCircle, Check, CheckCircle2, LoaderCircle } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -12,6 +12,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import {
   saveProviderCredential,
   testProviderCredential,
@@ -117,25 +118,26 @@ export function CredentialEditDialog({
               placeholder="留空使用渠道默认地址"
             />
           </label>
-          <label className="flex items-center gap-2 text-xs text-ink">
-            <input
-              type="checkbox"
+          <div className="flex items-center justify-between border-y border-line-soft/70 py-2.5 text-xs text-ink">
+            <span>启用此凭据</span>
+            <Switch
               checked={form.enabled}
-              onChange={(e) => setForm({ ...form, enabled: e.target.checked })}
-              className="size-4 accent-foreground"
+              onCheckedChange={(checked) => setForm({ ...form, enabled: checked })}
+              aria-label="启用此凭据"
             />
-            启用此凭据
-          </label>
+          </div>
           {testResult ? (
             <div
               role="status"
               className={
                 testResult.status === "ok"
-                  ? "flex items-start gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-3 text-xs text-emerald-600 dark:text-emerald-400"
+                  ? "flex items-start gap-2 rounded-lg border border-accent-success/30 bg-accent-success/10 px-3.5 py-3 text-xs text-accent-success"
                   : "flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3.5 py-3 text-xs text-destructive"
               }
             >
-              <AlertCircle className="mt-0.5 size-4 shrink-0" />
+              {testResult.status === "ok"
+                ? <CheckCircle2 className="mt-0.5 size-4 shrink-0" />
+                : <AlertCircle className="mt-0.5 size-4 shrink-0" />}
               {testResult.message}
               {testResult.latencyMs > 0 ? `（${testResult.latencyMs}ms）` : ""}
             </div>

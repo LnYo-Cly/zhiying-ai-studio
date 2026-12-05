@@ -135,21 +135,21 @@ export function RechargeDialog({
           ) : phase.plans.length === 0 ? (
             <p className="py-6 text-center text-xs text-muted-foreground">暂无可购买套餐。</p>
           ) : (
-            <ul className="space-y-2">
+            <ul className="divide-y divide-line-soft border-y border-line-soft">
               {phase.plans.map((plan) => (
                 <li key={plan.id}>
                   <button
                     type="button"
                     onClick={() => handlePick(plan)}
-                    className="flex w-full items-center justify-between rounded-lg border border-border px-4 py-3 text-left hover:bg-muted"
+                    className="flex w-full items-center justify-between px-2 py-3 text-left transition-colors hover:bg-surface-hover/50"
                   >
                     <div>
-                      <div className="text-sm font-bold">{plan.name}</div>
-                      <div className="text-xs text-muted-foreground">
+                      <div className="text-sm font-bold text-ink">{plan.name}</div>
+                      <div className="text-xs text-ink-muted">
                         {plan.creditsMonthly} 积分 / 月
                       </div>
                     </div>
-                    <span className="text-sm font-bold tabular-nums">
+                    <span className="text-sm font-bold tabular-nums text-ink">
                       ¥{(plan.priceCents / 100).toFixed(2)}
                     </span>
                   </button>
@@ -194,7 +194,7 @@ export function RechargeDialog({
 
         {phase.kind === "paid" ? (
           <div className="flex items-center gap-2 py-4 text-sm">
-            <CheckCircle2 className="size-4 text-emerald-500" />
+            <CheckCircle2 className="size-4 text-accent-success" />
             充值成功，{phase.credits} 积分已入账。
           </div>
         ) : null}

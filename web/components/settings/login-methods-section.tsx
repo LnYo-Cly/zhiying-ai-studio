@@ -89,14 +89,14 @@ export function LoginMethodsSection({
       </p>
 
       {linked ? (
-        <div role="status" className="mt-4 flex items-start gap-2 border-l-2 border-emerald-500 bg-emerald-500/5 px-3 py-2 text-xs text-emerald-600 dark:text-emerald-400">
+        <div role="status" className="mt-4 flex items-start gap-2 border-y border-accent-success/30 bg-accent-success/8 px-3 py-2 text-xs text-accent-success">
           <CheckCircle2 className="mt-0.5 size-4 shrink-0" />
           企业 SSO 已绑定。下次可以直接用该提供方登录知影。
         </div>
       ) : null}
 
       {actionError ? (
-        <div className="mt-4 flex items-start gap-2 border-l-2 border-destructive bg-destructive/5 px-3 py-2 text-xs text-destructive">
+        <div className="mt-4 flex items-start gap-2 border-y border-destructive/30 bg-destructive/8 px-3 py-2 text-xs text-destructive">
           <AlertCircle className="mt-0.5 size-4 shrink-0" />
           {actionError}
         </div>
