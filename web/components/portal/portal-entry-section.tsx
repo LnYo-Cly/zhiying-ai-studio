@@ -12,17 +12,17 @@ export function PortalEntrySection({ state, banners, onAction, onCreateCanvas }:
     <section aria-label="只需一张画布 连接你的多种创意想法" className="flex w-full flex-col gap-7">
       <div className="flex flex-col gap-5 border-b border-line-soft/75 pb-7 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
-          <h1 className="m-0 text-[26px] font-semibold leading-[1.2] tracking-[-0.03em] text-ink sm:text-[32px]">
+          <h1 className="m-0 text-2xl font-semibold leading-[1.2] tracking-[-0.03em] text-ink sm:text-3xl">
             只需一张画布，连接你的多种创意想法
           </h1>
-          <p className="mt-2 max-w-[62ch] text-[13px] leading-6 text-ink-muted sm:text-[14px]">
+          <p className="mt-2 max-w-[62ch] text-sm leading-6 text-ink-muted">
             角色一致性、3D 导演台、分镜试拍与多轨成片，在同一张无限画布无缝展开。
           </p>
         </div>
         <button
           type="button"
           onClick={onCreateCanvas}
-          className="inline-flex h-11 w-full shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-[var(--brand)] px-6 text-[14px] font-semibold leading-none text-[var(--brand-foreground)] transition-[filter,transform] duration-150 hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong active:scale-[0.98] sm:w-auto"
+          className="inline-flex h-11 w-full shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-[var(--brand)] px-6 text-sm font-semibold leading-none text-[var(--brand-foreground)] transition-[filter,transform] duration-150 hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong active:scale-[0.98] sm:w-auto"
         >
           <Plus className="size-[18px] shrink-0" />
           新建画布创作

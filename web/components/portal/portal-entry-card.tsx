@@ -43,9 +43,9 @@ export function PortalEntryCard({ banner, onAction, priority = false }: { banner
           <span className="relative flex size-full flex-col justify-between overflow-hidden bg-[radial-gradient(ellipse_at_22%_18%,color-mix(in_srgb,var(--brand)_20%,transparent),transparent_64%),linear-gradient(155deg,var(--sf-card),var(--sf-deep))] p-4 text-left" aria-label={`${banner.title}，封面暂不可用`}>
             <span className="flex items-center justify-between text-ink-floor/80">
               <Clapperboard className="size-4" aria-hidden="true" />
-              <span className="text-[10px] font-medium tracking-[0.14em] uppercase">WORKFLOW</span>
+              <span className="text-[11px] font-medium tracking-[0.14em] uppercase">WORKFLOW</span>
             </span>
-            <span className="truncate text-[13px] font-medium tracking-[-0.01em] text-ink-soft">{banner.title}</span>
+            <span className="truncate text-xs font-medium tracking-[-0.01em] text-ink-soft">{banner.title}</span>
           </span>
         )}
         {videoUrl ? (
@@ -66,8 +66,8 @@ export function PortalEntryCard({ banner, onAction, priority = false }: { banner
       </span>
       <span className="flex min-w-0 items-start justify-between gap-3 px-0.5">
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="truncate text-[14px] font-semibold leading-5 tracking-[-0.015em] text-ink transition-colors duration-150 group-hover:text-[var(--brand)]">{banner.title}</span>
-          {banner.description ? <span className="line-clamp-1 text-[12px] leading-5 text-ink-muted">{banner.description}</span> : null}
+          <span className="truncate text-sm font-semibold leading-5 tracking-[-0.015em] text-ink transition-colors duration-150 group-hover:text-[var(--brand)]">{banner.title}</span>
+          {banner.description ? <span className="line-clamp-1 text-xs leading-5 text-ink-muted">{banner.description}</span> : null}
         </span>
         <ArrowUpRight className="mt-0.5 size-4 shrink-0 text-ink-floor transition-[color,transform] duration-200 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-ink" aria-hidden="true" />
       </span>

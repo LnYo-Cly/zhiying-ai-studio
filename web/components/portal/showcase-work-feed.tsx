@@ -229,12 +229,12 @@ const WorkCard = memo(function WorkCard({
         ) : null}
       </div>
       <div className="flex flex-1 flex-col gap-1 px-0.5">
-        <h3 className="truncate text-[14px] font-semibold tracking-[-0.015em] text-ink" title={work.title}>
+        <h3 className="truncate text-sm font-semibold tracking-[-0.015em] text-ink" title={work.title}>
           {work.title}
         </h3>
         <div className="flex items-center justify-between gap-2 text-[11px] text-ink-muted">
           <span className="inline-flex min-w-0 items-center gap-1.5">
-            <span className="grid size-4 shrink-0 place-items-center rounded-full bg-ink/[0.08] text-[10px] font-semibold text-ink-soft" aria-hidden="true">
+            <span className="grid size-4 shrink-0 place-items-center rounded-full bg-ink/[0.08] text-[11px] font-semibold text-ink-soft" aria-hidden="true">
               {authorInitial}
             </span>
             <span className="truncate">{work.authorDisplayName}</span>

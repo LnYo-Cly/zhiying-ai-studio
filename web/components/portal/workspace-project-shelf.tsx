@@ -65,7 +65,7 @@ export function WorkspaceProjectShelf({
     <section id="projects" className="cv-auto scroll-mt-24 border-t border-line-soft/75 pt-10">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex min-w-0 flex-wrap items-center gap-2.5">
-          <h2 className="text-[20px] font-semibold tracking-[-0.02em] text-ink">最近项目</h2>
+          <h2 className="text-xl font-semibold tracking-[-0.02em] text-ink">最近项目</h2>
           {state === "ready" && source.length > 0 ? (
             <span className="text-xs font-medium tabular-nums text-ink-floor">
               {trimmedQuery ? `${visible.length} / ${source.length}` : source.length}
@@ -134,7 +134,7 @@ export function WorkspaceProjectShelf({
           <EmptyProject onCreateCanvas={onCreateCanvas} />
         </div>
       ) : visible.length === 0 ? (
-        <div className="mt-4 flex flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-line bg-surface-panel/60 px-5 py-8 text-center">
+        <div className="mt-4 flex flex-col items-center justify-center gap-2 border-y border-line-soft/80 px-5 py-8 text-center">
           <p className="text-sm font-medium text-ink-soft">没有匹配「{query.trim()}」的画布项目</p>
           <Button type="button" variant="ghost" size="sm" onClick={() => setQuery("")} className="text-xs text-ink-muted hover:text-ink">
             清空搜索条件
@@ -220,7 +220,7 @@ function ProjectCard({ project, onOpen }: { project: RecentProject; onOpen: (pro
         </span>
       ) : null}
       <div className="flex min-w-0 items-center justify-between gap-2 px-0.5">
-        <span className="truncate text-[14px] font-semibold tracking-[-0.015em] text-ink transition-colors duration-150 group-hover:text-[var(--brand)]" title={project.name}>{project.name}</span>
+        <span className="truncate text-sm font-semibold tracking-[-0.015em] text-ink transition-colors duration-150 group-hover:text-[var(--brand)]" title={project.name}>{project.name}</span>
         <span className="inline-flex shrink-0 items-center gap-1.5 text-[11px] font-medium text-ink-muted">
           <span className={`size-1.5 rounded-full ${statusDotClass(project.status)}`} aria-hidden="true" />
           {statusLabel(project.status)}
@@ -235,7 +235,7 @@ function ProjectCard({ project, onOpen }: { project: RecentProject; onOpen: (pro
           <Clock3 className="size-3 shrink-0" aria-hidden="true" />
           <span className="truncate">{formatRelativeTime(project.updatedAt)}</span>
         </time>
-        <span className="inline-flex shrink-0 items-center gap-0.5 text-[12px] font-medium text-ink-muted transition-colors duration-150 group-hover:text-[var(--brand)] group-focus-visible:text-[var(--brand)]">
+        <span className="inline-flex shrink-0 items-center gap-0.5 text-xs font-medium text-ink-muted transition-colors duration-150 group-hover:text-[var(--brand)] group-focus-visible:text-[var(--brand)]">
           继续创作
           <ArrowUpRight className="size-3.5 transition-transform duration-150 group-hover:-translate-y-0.5 group-hover:translate-x-0.5" aria-hidden="true" />
         </span>
