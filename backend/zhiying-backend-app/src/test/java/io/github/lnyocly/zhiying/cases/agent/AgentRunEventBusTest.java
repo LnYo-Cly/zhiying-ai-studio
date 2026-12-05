@@ -49,4 +49,38 @@ class AgentRunEventBusTest {
         bus.publish("run_missing", "run.started", Map.of());
         assertTrue(bus.isKnown("run_missing"));
     }
+
+    @Test
+    void evictsWaitingApprovalAndWaitingAsyncChannelsOnceOverCapacity() {
+        AgentRunEventBus bus = new AgentRunEventBus();
+        int total = AgentRunEventBus.MAX_CHANNELS + 4;
+        for (int i = 0; i < total; i++) {
+            String runId = "run_wait_" + i;
+            String terminal = (i % 2 == 0) ? "run.waiting_approval" : "run.waiting_async";
+            bus.publish(runId, "run.started", Map.of());
+            bus.publish(runId, terminal, Map.of());
+        }
+
+        // 最早关闭的 4 个 approval/async 等待通道必须已被逐出，不再常驻内存泄漏
+        for (int i = 0; i < 4; i++) {
+            assertFalse(bus.isKnown("run_wait_" + i), "oldest closed channel run_wait_" + i + " should be evicted");
+        }
+        assertTrue(bus.isKnown("run_wait_" + (total - 1)), "most recent channel should still be retained");
+    }
+
+    @Test
+    void ringBufferRetainsLatestEntriesInOrder() {
+        AgentRunEventBus bus = new AgentRunEventBus();
+        int total = AgentRunEventBus.MAX_ENTRIES_PER_RUN + 5;
+        for (int i = 1; i <= total; i++) {
+            bus.publish("run_ring", "assistant.delta", Map.of("seq", i));
+        }
+
+        List<AgentRunEventBus.Entry> received = new CopyOnWriteArrayList<>();
+        bus.subscribe("run_ring", 0, received::add);
+
+        assertEquals(AgentRunEventBus.MAX_ENTRIES_PER_RUN, received.size());
+        assertEquals(6, received.get(0).id());
+        assertEquals(total, received.get(received.size() - 1).id());
+    }
 }
