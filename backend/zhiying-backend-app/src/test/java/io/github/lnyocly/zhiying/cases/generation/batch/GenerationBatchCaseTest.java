@@ -137,6 +137,20 @@ class GenerationBatchCaseTest {
         assertNotNull(quote.get("expiresAt"));
     }
 
+    @Test
+    void quoteAvoidsNPlusOnePreflightAndBalanceLookupsForMultiItemBatch() {
+        ApprovalQuoteRequestDTO request = new ApprovalQuoteRequestDTO(List.of(
+                new ApprovalItemRequestDTO(3, false, null, null)));
+        Map<String, Object> quote = batchCase.quote(session(), "w_nplus1",
+                Map.of("items", List.of(item(0, 1), item(1, 1), item(2, 1), item(3, 1))), request);
+
+        assertEquals(4, ((List<?>) quote.get("items")).size());
+        assertEquals(3, quote.get("totalCredits"), "only 3 selected items count toward total");
+        assertEquals(1, accounts.findByIdCalls, "balance must be queried once per quote, not N+1 times");
+        assertEquals(2, catalog.findByIdCalls,
+                "same model across 4 items must query catalog once in preflight + once in billing");
+    }
+
     private GenerationBatchCase batchCase() {
         GenerationBilling billing = new GenerationBilling(
                 new CreditCaseImpl(accounts, ledger), ledger, catalog, new NoCredentials());
@@ -221,7 +235,10 @@ class GenerationBatchCaseTest {
             return "video".equals(modality) ? List.of(row("video-a"), row("video-b")) : List.of();
         }
 
+        int findByIdCalls;
+
         public Map<String, Object> findById(String id) {
+            findByIdCalls++;
             return "video-a".equals(id) || "video-b".equals(id) ? row(id) : null;
         }
 
@@ -374,8 +391,10 @@ class GenerationBatchCaseTest {
             implements io.github.lnyocly.zhiying.domain.billing.adapter.repository.CreditAccountRepository {
         int balance;
         int frozen;
+        int findByIdCalls;
         RecordingAccounts(int balance) { this.balance = balance; }
         public io.github.lnyocly.zhiying.domain.billing.model.entity.CreditAccountEntity findById(String userId) {
+            findByIdCalls++;
             var account = new io.github.lnyocly.zhiying.domain.billing.model.entity.CreditAccountEntity();
             account.setUserId(userId);
             account.setBalance(balance);

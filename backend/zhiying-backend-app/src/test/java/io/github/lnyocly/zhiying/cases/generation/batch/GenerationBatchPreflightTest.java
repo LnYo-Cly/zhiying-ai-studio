@@ -15,9 +15,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class GenerationBatchPreflightTest {
@@ -122,6 +125,33 @@ class GenerationBatchPreflightTest {
         List<String> errors = f.preflight.validate(USER, PROJECT, parse(item));
 
         assertTrue(errors.isEmpty(), errors.toString());
+    }
+
+    @Test
+    void checkDeduplicatesModelAndAssetLookupsAcrossItemsSharingResources() {
+        Fixture f = fixture();
+        when(f.catalog.findById("video-a")).thenReturn(model("video-a", "video"));
+        when(f.assets.findOwned(PROJECT, "asset_1", USER)).thenReturn(asset("asset_1", "image"));
+        List<Map<String, Object>> rawItems = List.of(
+                itemWithRef("video-a", "video", 1, "asset_1"),
+                itemWithRef("video-a", "video", 1, "asset_1"),
+                itemWithRef("video-a", "video", 1, "asset_1"),
+                itemWithRef("video-a", "video", 1, "asset_1"));
+
+        GenerationBatchPreflight.Check check = f.preflight.check(USER, PROJECT,
+                GenerationBatchRequest.parse(Map.of("items", rawItems)));
+
+        assertTrue(check.errors().isEmpty(), check.errors().toString());
+        assertEquals(12, check.totalCredits());
+        verify(f.assets, times(1)).findOwned(PROJECT, "asset_1", USER);
+        verify(f.catalog, times(2)).findById("video-a");
+        verify(f.credits, times(1)).balance(USER);
+    }
+
+    private static Map<String, Object> itemWithRef(String modelId, String modality, int count, String assetId) {
+        Map<String, Object> map = item(modelId, modality, count);
+        map.put("referenceAssetIds", List.of(assetId));
+        return map;
     }
 
     private static Fixture fixture() {
