@@ -4,6 +4,7 @@ import io.github.lnyocly.zhiying.cases.agent.AgentRunEventBus;
 import io.github.lnyocly.zhiying.cases.agent.IStudioAgentCase;
 import io.github.lnyocly.zhiying.cases.composer.IComposerGenerationCase;
 import io.github.lnyocly.zhiying.api.agent.dto.*;
+import jakarta.annotation.PreDestroy;
 import jakarta.validation.Valid;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -28,15 +29,12 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 @RestController
 @RequestMapping("/api/v1/studio")
 public class StudioAgentController {
 
-    /** Terminal SSE types close the stream after delivery. */
-    private static final Set<String> TERMINAL_TYPES =
-            Set.of("run.succeeded", "run.failed", "run.cancelled", "run.waiting_user",
-                    "run.waiting_approval", "run.waiting_async");
     private static final long EMITTER_TIMEOUT_MILLIS = 300_000L;
     private static final long PING_INTERVAL_SECONDS = 15;
 
@@ -53,6 +51,11 @@ public class StudioAgentController {
         this.studioAgentService = studioAgentService;
         this.composerService = composerService;
         this.runEventBus = runEventBus;
+    }
+
+    @PreDestroy
+    void shutdownStreamWorkers() {
+        streamWorkers.shutdownNow();
     }
 
     @GetMapping("/models")
@@ -193,30 +196,55 @@ public class StudioAgentController {
             // bundle has nothing to say; subscribe and wait for whatever comes.
         }
 
-        AtomicBoolean unsubscribed = new AtomicBoolean(false);
+        AtomicBoolean closed = new AtomicBoolean(false);
+        AtomicReference<Thread> workerThread = new AtomicReference<>();
         LinkedBlockingQueue<AgentRunEventBus.Entry> queue = new LinkedBlockingQueue<>();
         Runnable unsubscribe = runEventBus.subscribe(runId, afterId, queue::offer);
-        emitter.onCompletion(() -> { if (unsubscribed.compareAndSet(false, true)) unsubscribe.run(); });
-        emitter.onTimeout(() -> { if (unsubscribed.compareAndSet(false, true)) unsubscribe.run(); emitter.complete(); });
+        Runnable closeStream = () -> {
+            if (closed.compareAndSet(false, true)) {
+                unsubscribe.run();
+                Thread worker = workerThread.get();
+                if (worker != null) {
+                    worker.interrupt();
+                }
+            }
+        };
+        emitter.onCompletion(closeStream);
+        emitter.onError(ex -> closeStream.run());
+        emitter.onTimeout(() -> {
+            closeStream.run();
+            emitter.complete();
+        });
 
         streamWorkers.execute(() -> {
+            workerThread.set(Thread.currentThread());
+            if (closed.get()) {
+                return;
+            }
             try {
-                while (true) {
+                while (!closed.get()) {
                     AgentRunEventBus.Entry entry = queue.poll(PING_INTERVAL_SECONDS, TimeUnit.SECONDS);
+                    if (closed.get()) {
+                        return;
+                    }
                     if (entry == null) {
                         send(emitter, run, "ping", Map.of(), null);
                         continue;
                     }
                     send(emitter, run, entry.type(), entry.payload() == null ? Map.of() : entry.payload(), entry.id());
-                    if (TERMINAL_TYPES.contains(entry.type())) {
+                    if (AgentRunEventBus.TERMINAL_TYPES.contains(entry.type())) {
                         emitter.complete();
                         return;
                     }
                 }
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
             } catch (Exception ex) {
-                emitter.completeWithError(ex);
+                if (!closed.get()) {
+                    emitter.completeWithError(ex);
+                }
             } finally {
-                if (unsubscribed.compareAndSet(false, true)) unsubscribe.run();
+                closeStream.run();
             }
         });
         return emitter;
