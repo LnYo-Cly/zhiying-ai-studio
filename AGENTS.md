@@ -117,6 +117,12 @@ docs/project-context/ 已退役，只保留迁移指针；不要再往 docs/proj
 6. owner 分诊：`ha task adjudicate <id> --forward` 转独立评审（`--return --note` 退回重做）→ 独立评审 `ha task review-execution <id> --review-id <rid> --from-file <review.json>`（JSON：verdict、reason、evidenceChecked）→ owner `ha task review-consent <id> --review-id <rid>` 采纳（冲突评审 `--dispose <id> --rationale`）。
 7. `ha fact record` 0..N → 填 `closeout.md` → `ha doc sync --submit` → `ha task complete <id>`。声明了 gate 的任务先留见证：`ci` gate 由 GitHub Actions 观测或 `ha task attest --gate ci --result pass` 人工见证，code-doc gate 用 `ha task code-doc reconcile --path <p>`；无派发记录的已提交执行先 `ha task declare-executor` 修复归属。
 
+### 端到端验收（do-anything / `da` CLI）
+
+- 改动页面、API 或数据库表结构、单元测试无法完整证明端到端链路时，配合 [LnYo-Cly/do-anything](https://github.com/LnYo-Cly/do-anything)（本机已安装 `da` CLI，Windows 默认路径 `%LOCALAPPDATA%\Programs\da\da.exe`）完成浏览器 UI + HTTP + PostgreSQL 一体化真实链路验收，执行细节先读 `do-anything` skill。
+- **使用前先检查更新**：每次用 `da` 做验收前，先执行 `da update --check` 检查是否有新 Release；若存在新版本，确认后执行 `da update` 完成校验升级再运行验收（当前 Shell 未继承用户 PATH 时直接调用 `"$env:LOCALAPPDATA\Programs\da\da.exe"`）。
+- 验收纪律：已有 YAML 用例先 `da lint` 再 `da run`；新链路先通过 `da session` 探索后 `da session export` 导出可重放 YAML；密码/Token/连接串一律使用 `${env:NAME}` 注入；失败包与 `--record` 证据目录（`.da/`）仅作本地取证，禁止提交入库。
+
 ## 本地命令
 
 | 用途 | 命令 |
@@ -124,6 +130,8 @@ docs/project-context/ 已退役，只保留迁移指针；不要再往 docs/proj
 | 前端开发 | npm run dev --prefix web |
 | 前端构建 / 当前最小回归 | npm run build --prefix web |
 | 后端测试 | mvn test -f backend/pom.xml |
+| 端到端验收工具检查更新 | da update --check（有更新时执行 da update） |
+| 端到端用例校验 / 回放 | da lint <path>；da run <path> --record <dir> |
 | Harness 环境检查 | ha doctor --json |
 | Harness daemon 状态 | ha daemon status --json |
 | Harness 文档状态 | ha doc status --json |

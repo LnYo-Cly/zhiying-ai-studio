@@ -53,6 +53,7 @@ backend/storage/
 backend/zhiying-backend-app/storage/
 
 # === Agent scratch ===
+.da/
 .playwright-cli/
 /.harness/
 web/public/_design-refs/
