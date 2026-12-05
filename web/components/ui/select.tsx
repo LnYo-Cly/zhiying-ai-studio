@@ -6,7 +6,47 @@ import { Select as SelectPrimitive } from "@base-ui/react/select"
 import { cn } from "@/lib/utils"
 import { ChevronDownIcon, CheckIcon, ChevronUpIcon } from "lucide-react"
 
-const Select = SelectPrimitive.Root
+type InferredSelectItem = {
+  value: unknown
+  label: React.ReactNode
+}
+
+function collectSelectItems(
+  node: React.ReactNode,
+  out: InferredSelectItem[] = []
+): InferredSelectItem[] {
+  React.Children.forEach(node, (child) => {
+    if (!React.isValidElement(child)) return
+    if (child.type === SelectItem) {
+      const itemProps = child.props as SelectPrimitive.Item.Props
+      out.push({ value: itemProps.value, label: itemProps.children })
+      return
+    }
+    const containerProps = child.props as { children?: React.ReactNode }
+    if (containerProps?.children !== undefined) {
+      collectSelectItems(containerProps.children, out)
+    }
+  })
+  return out
+}
+
+function Select<Value, Multiple extends boolean | undefined = false>({
+  items,
+  children,
+  ...props
+}: SelectPrimitive.Root.Props<Value, Multiple>) {
+  const inferredItems = React.useMemo(() => {
+    if (items !== undefined) return items
+    const collected = collectSelectItems(children)
+    return collected.length > 0 ? collected : undefined
+  }, [items, children])
+
+  return (
+    <SelectPrimitive.Root items={inferredItems} {...props}>
+      {children}
+    </SelectPrimitive.Root>
+  )
+}
 
 function SelectGroup({ className, ...props }: SelectPrimitive.Group.Props) {
   return (
