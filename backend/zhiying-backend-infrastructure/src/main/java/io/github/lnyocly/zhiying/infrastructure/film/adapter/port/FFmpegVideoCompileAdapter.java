@@ -13,7 +13,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -76,8 +78,13 @@ public class FFmpegVideoCompileAdapter implements VideoCompilePort {
         int[] size = sizeFor(opts.aspectRatio());
 
         List<ClipMeta> metas = new ArrayList<>();
+        Map<Path, Probe> probes = new HashMap<>();
         for (CompileClip clip : clips) {
-            Probe probe = probe(clip.input());
+            Probe probe = probes.get(clip.input());
+            if (probe == null) {
+                probe = probe(clip.input());
+                probes.put(clip.input(), probe);
+            }
             metas.add(new ClipMeta(
                     clip.input(),
                     clip.transition(),

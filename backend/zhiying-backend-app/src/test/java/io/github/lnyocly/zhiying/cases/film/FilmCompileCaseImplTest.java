@@ -28,6 +28,10 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -182,6 +186,74 @@ class FilmCompileCaseImplTest {
         assertThrows(ApiProblem.class, () -> filmCompile.get("film_other"));
     }
 
+    @Test
+    void downloadsDistinctAssetsConcurrentlyOnVirtualThreadsAndDeduplicatesSharedAssets() {
+        assets.add("ast_1", "video", "rustfs://p/ast_1.mp4");
+        assets.add("ast_2", "video", "rustfs://p/ast_2.mp4");
+        assets.add("ast_3", "video", "rustfs://p/ast_3.mp4");
+        assets.add("ast_dub", "audio", "rustfs://p/ast_dub.mp3");
+        assets.add("ast_bgm", "audio", "rustfs://p/ast_bgm.mp3");
+        storage.files.put("rustfs://p/ast_1.mp4", "one".getBytes());
+        storage.files.put("rustfs://p/ast_2.mp4", "two".getBytes());
+        storage.files.put("rustfs://p/ast_3.mp4", "three".getBytes());
+        storage.files.put("rustfs://p/ast_dub.mp3", "dub".getBytes());
+        storage.files.put("rustfs://p/ast_bgm.mp3", "bgm".getBytes());
+
+        CountDownLatch overlap = new CountDownLatch(2);
+        AtomicInteger inFlight = new AtomicInteger();
+        AtomicInteger maxInFlight = new AtomicInteger();
+        AtomicBoolean sawVirtualThread = new AtomicBoolean();
+        storage.onRead = () -> {
+            if (Thread.currentThread().isVirtual()) {
+                sawVirtualThread.set(true);
+            }
+            int active = inFlight.incrementAndGet();
+            maxInFlight.accumulateAndGet(active, Math::max);
+            overlap.countDown();
+            try {
+                overlap.await(2, TimeUnit.SECONDS);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            } finally {
+                inFlight.decrementAndGet();
+            }
+        };
+
+        FilmCompileStatusResponseDTO response = filmCompile.create(new FilmCompileRequestDTO(
+                "p1",
+                List.of(
+                        new FilmCompileRequestDTO.Shot("ast_1", "cut", null, "ast_dub"),
+                        new FilmCompileRequestDTO.Shot("ast_2", "dissolve", 4.0, null),
+                        new FilmCompileRequestDTO.Shot("ast_3", "cut", null, "ast_dub"),
+                        new FilmCompileRequestDTO.Shot("ast_1", "cut", null, null)),
+                "16:9",
+                "ast_bgm"));
+        FilmCompileTask done = awaitTerminal(response.taskId());
+
+        assertEquals(FilmCompileStatus.SUCCEEDED, done.status());
+        assertTrue(sawVirtualThread.get(), "multi-asset downloads should run on JDK 25 virtual threads");
+        assertTrue(maxInFlight.get() >= 2, "distinct assets should download concurrently, maxInFlight=" + maxInFlight.get());
+        assertEquals(5, assets.findOwnedCalls.get(), "reused assetIds should only hit AssetRepository once each");
+        assertEquals(5, storage.readCalls.get(), "reused storage URIs should only download once each");
+        assertEquals(List.of("one", "two", "three", "one"), compiler.lastClipContents);
+        assertEquals(List.of("dub", "", "dub", ""), compiler.lastClipAudios.stream().map(a -> a == null ? "" : a).toList());
+        assertEquals("bgm", compiler.lastBgmContent);
+    }
+
+    @Test
+    void downloadFailureFailsTaskWithoutHanging() {
+        assets.add("ast_1", "video", "rustfs://p/ast_1.mp4");
+        assets.add("ast_missing_blob", "video", "rustfs://p/missing.mp4");
+        storage.files.put("rustfs://p/ast_1.mp4", "one".getBytes());
+
+        FilmCompileStatusResponseDTO response = filmCompile.create(request("ast_1", "ast_missing_blob"));
+        FilmCompileTask done = awaitTerminal(response.taskId());
+
+        assertEquals(FilmCompileStatus.FAILED, done.status());
+        assertEquals("film_compile_failed", done.errorCode());
+        assertTrue(done.errorMessage().contains("not stored"), done.errorMessage());
+    }
+
     private static FilmCompileRequestDTO request(String... assetIds) {
         List<FilmCompileRequestDTO.Shot> shots = new ArrayList<>();
         for (String assetId : assetIds) {
@@ -238,6 +310,8 @@ class FilmCompileCaseImplTest {
         }
 
         final Map<String, byte[]> files = new ConcurrentHashMap<>();
+        final AtomicInteger readCalls = new AtomicInteger();
+        volatile Runnable onRead;
 
         @Override
         public StoredFile store(String projectId, String assetId, String kind, UploadFile file) {
@@ -259,6 +333,11 @@ class FilmCompileCaseImplTest {
 
         @Override
         public StoredContent read(String storageUri) {
+            readCalls.incrementAndGet();
+            Runnable hook = onRead;
+            if (hook != null) {
+                hook.run();
+            }
             byte[] content = files.get(storageUri);
             if (content == null) {
                 throw new IllegalArgumentException("not stored: " + storageUri);
@@ -275,6 +354,7 @@ class FilmCompileCaseImplTest {
     private static class FakeAssets implements AssetRepository {
         final Map<String, AssetEntity> owned = new ConcurrentHashMap<>();
         final List<AssetEntity> inserted = new CopyOnWriteArrayList<>();
+        final AtomicInteger findOwnedCalls = new AtomicInteger();
 
         void add(String assetId, String type, String storageUri) {
             owned.put(assetId, new AssetEntity(assetId, "p1", "u1", type, "n", "active",
@@ -288,6 +368,7 @@ class FilmCompileCaseImplTest {
 
         @Override
         public AssetEntity findOwned(String projectId, String assetId, String ownerUserId) {
+            findOwnedCalls.incrementAndGet();
             return owned.get(assetId);
         }
 
@@ -331,6 +412,7 @@ class FilmCompileCaseImplTest {
         volatile List<CompileClip> lastClips = List.of();
         volatile CompileOptions lastOptions = CompileOptions.defaults();
         volatile String lastBgmContent;
+        volatile List<String> lastClipContents = List.of();
         volatile List<String> lastClipAudios = List.of();
 
         @Override
@@ -344,10 +426,13 @@ class FilmCompileCaseImplTest {
             lastClips = List.copyOf(clips);
             lastOptions = options;
             lastBgmContent = options.bgm() == null ? null : Files.readString(options.bgm());
+            List<String> contents = new ArrayList<>();
             List<String> audios = new ArrayList<>();
             for (CompileClip clip : clips) {
+                contents.add(Files.readString(clip.input()));
                 audios.add(clip.audio() == null ? null : Files.readString(clip.audio()));
             }
+            lastClipContents = contents;
             lastClipAudios = audios;
             Path output = workDir.resolve("compile_out.mp4");
             Files.write(output, "fake-film".getBytes());
