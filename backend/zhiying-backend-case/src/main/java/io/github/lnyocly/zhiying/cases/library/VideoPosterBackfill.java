@@ -51,9 +51,7 @@ public class VideoPosterBackfill implements CommandLineRunner {
 
     @Override
     public void run(String... args) {
-        Thread worker = new Thread(this::backfill, "video-poster-backfill");
-        worker.setDaemon(true);
-        worker.start();
+        Thread.ofVirtual().name("video-poster-backfill").start(this::backfill);
     }
 
     /**

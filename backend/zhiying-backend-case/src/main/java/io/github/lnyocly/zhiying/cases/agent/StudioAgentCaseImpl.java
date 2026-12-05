@@ -51,7 +51,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.atomic.AtomicInteger;
 @Service
 public class StudioAgentCaseImpl implements IStudioAgentCase {
 
@@ -74,14 +73,10 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
     private final StudioAgentAsyncSupport asyncOps;
     private final AgentRunEventBus bus;
     private final StudioAgentSendAdmission sendAdmission;
-    // ponytail: fixed 4 worker threads; size per deployment when chat concurrency demands it
-    private final ExecutorService turnExecutor =
-            Executors.newFixedThreadPool(4, runnable -> {
-                Thread thread = new Thread(runnable, "agent-turn-" + THREAD_SEQ.incrementAndGet());
-                thread.setDaemon(true);
-                return thread;
-            });
-    private static final AtomicInteger THREAD_SEQ = new AtomicInteger();
+    // JDK 25 virtual threads: agent turns spend most time awaiting LLM/tool HTTP I/O,
+    // removing the fixed 4-thread concurrency ceiling without OS thread overhead.
+    private final ExecutorService turnExecutor = Executors.newThreadPerTaskExecutor(
+            Thread.ofVirtual().name("agent-turn-", 1).factory());
 
     @Autowired
     public StudioAgentCaseImpl(

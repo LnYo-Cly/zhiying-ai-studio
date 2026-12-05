@@ -17,7 +17,7 @@ import org.springframework.stereotype.Component;
 import java.time.Duration;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -45,6 +45,7 @@ public class GenerationJobWorker implements SmartLifecycle {
     private final AtomicBoolean running = new AtomicBoolean(false);
     private Thread consumerThread;
     private ExecutorService pool;
+    private Semaphore permits;
     /** P2 season crash-window repair; setter + lazy (the serial case reads generation rows). */
     private ISerialTaskCase serialTasks;
     /** Y7-PR2 batch stale rollup; setter + lazy (same read-direction cycle as the serial case). */
@@ -90,12 +91,10 @@ public class GenerationJobWorker implements SmartLifecycle {
     @Override
     public void start() {
         if (!running.compareAndSet(false, true)) return;
-        ThreadFactory factory = runnable -> {
-            Thread thread = new Thread(runnable, "generation-job-exec");
-            thread.setDaemon(true);
-            return thread;
-        };
-        pool = Executors.newFixedThreadPool(Math.max(1, concurrency), factory);
+        // JDK 25 虚拟线程执行器 + 有界信号量：兼顾 I/O 轮询轻量并发与按 concurrency 的背压控制，
+        // 满载时在出队前阻塞，避免单副本把待执行任务提前拉入本地内存队列。
+        permits = new Semaphore(Math.max(1, concurrency));
+        pool = Executors.newThreadPerTaskExecutor(Thread.ofVirtual().name("generation-job-exec-", 1).factory());
         // 消费线程非 daemon：worker-only 进程（spring.main.web-application-type=none）没有
         // Web 线程，靠它保活；stop() 会置 running=false 并 interrupt，正常关停不会挂住 JVM。
         consumerThread = new Thread(this::consumeLoop, "generation-job-consumer");
@@ -171,19 +170,41 @@ public class GenerationJobWorker implements SmartLifecycle {
 
     private void consumeLoop() {
         while (running.get()) {
+            try {
+                permits.acquire();
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                return;
+            }
             String taskId;
             try {
                 taskId = jobQueue.take(Duration.ofSeconds(takeTimeoutSeconds));
             } catch (InterruptedException interrupted) {
+                permits.release();
                 Thread.currentThread().interrupt();
                 return;
             } catch (Exception exception) {
+                permits.release();
                 log.warn("generation worker: queue take failed: {}", exception.toString());
                 sleepQuietly(pollIntervalMs);
                 continue;
             }
-            if (taskId == null) continue;
-            pool.execute(() -> runJob(taskId));
+            if (taskId == null) {
+                permits.release();
+                continue;
+            }
+            try {
+                pool.execute(() -> {
+                    try {
+                        runJob(taskId);
+                    } finally {
+                        permits.release();
+                    }
+                });
+            } catch (RuntimeException exception) {
+                permits.release();
+                throw exception;
+            }
         }
     }
 
