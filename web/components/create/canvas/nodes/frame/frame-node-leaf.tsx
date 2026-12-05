@@ -66,7 +66,7 @@ export function FrameNodeLeaf({ node }: { node: WorkflowNode }) {
               }}
               className={`size-4 rounded-full border transition ${colorId === color.id ? "ring-2 ring-ink-muted ring-offset-1" : ""}`}
               style={color.id === "none"
-                ? { background: "transparent", borderColor: "var(--color-line-strong, #888)" }
+                ? { background: "transparent", borderColor: "var(--ln-strong)" }
                 : { backgroundColor: color.fill, borderColor: color.border }}
             />
           ))}

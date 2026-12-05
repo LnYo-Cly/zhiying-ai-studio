@@ -166,27 +166,27 @@ export function AssetsPrepareView({
           <Wand2 className="size-3" />一键补全缺失
         </Button>
       </div>
-      <p className="shrink-0 border-b border-line-soft px-3 py-1 text-[10px] text-ink-floor">AI 已备好底稿——缺项先生成，不满意的稍后重新生成替换。</p>
+      <p className="shrink-0 border-b border-line-soft px-3 py-1.5 text-[11px] text-ink-floor">AI 已备好底稿——缺项先生成，不满意的稍后重新生成替换。</p>
 
-      <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto p-3">
+      <div className="min-h-0 flex-1 divide-y divide-line-soft/70 overflow-y-auto px-3 py-1">
         {assets.length === 0 ? (
           <p className="px-1 py-6 text-center text-[11px] leading-5 text-ink-floor">还没有引用任何角色/场景/风格。<br />在剧本场块或镜头卡片上选择引用后，这里会自动收集。</p>
         ) : assets.map((asset) => {
           const url = urlOf(asset.nodeId);
           const badge = KIND_BADGES[asset.kind];
           return (
-            <div key={asset.nodeId} className="flex items-center gap-2.5 rounded-lg border border-line-soft bg-surface-node/60 p-2" data-asset-row={asset.nodeId}>
+            <div key={asset.nodeId} className="flex items-center gap-2.5 py-2.5 transition-colors hover:bg-surface-hover/25" data-asset-row={asset.nodeId}>
               {asset.hasImage && url ? (
-                <DeliveryImage src={url} alt="" className="size-10 shrink-0 rounded object-cover ring-1 ring-line-strong" />
+                <DeliveryImage src={url} alt="" className="size-10 shrink-0 rounded-lg object-cover ring-1 ring-line-strong" />
               ) : (
-                <span className="grid size-10 shrink-0 place-items-center rounded border border-dashed border-line-strong text-[10px] text-ink-floor">缺</span>
+                <span className="grid size-10 shrink-0 place-items-center rounded-lg border border-dashed border-line-strong text-[11px] text-ink-floor">缺</span>
               )}
               <div className="min-w-0 flex-1">
-                <p className="truncate text-[12px] font-bold text-ink">{asset.label}</p>
+                <p className="truncate text-xs font-bold text-ink">{asset.label}</p>
                 <div className="mt-0.5 flex flex-wrap items-center gap-1">
-                  <span className={`inline-block rounded px-1 py-px text-[9px] ${badge.cls}`}>{badge.label}</span>
+                  <span className={`inline-block rounded px-1.5 py-px text-[11px] ${badge.cls}`}>{badge.label}</span>
                   {asset.kind === "character" && voiceByNodeId.get(asset.nodeId) ? (
-                    <span className="inline-block rounded bg-accent-success/10 px-1 py-px text-[9px] text-accent-success" data-asset-voice-badge={asset.nodeId}>
+                    <span className="inline-block rounded bg-accent-success/10 px-1.5 py-px text-[11px] text-accent-success" data-asset-voice-badge={asset.nodeId}>
                       声线 · {voiceBindingLabel(voiceByNodeId.get(asset.nodeId))}
                     </span>
                   ) : null}
@@ -213,7 +213,7 @@ export function AssetsPrepareView({
           <Button type="button" size="sm" className="w-full gap-1 text-xs" data-assets-next onClick={onNext}>
             下一步：合成提示词 <ArrowRight className="size-3.5" />
           </Button>
-          <p className="mt-1 text-center text-[10px] text-ink-floor">到分镜 Tab 选中镜头后用「AI 合成提示词」</p>
+          <p className="mt-1 text-center text-[11px] text-ink-floor">到分镜 Tab 选中镜头后用「AI 合成提示词」</p>
         </div>
       ) : null}
 
@@ -240,22 +240,22 @@ function QuickAssetButton({ asset, onGenerate }: { asset: GuideAsset; onGenerate
       }>
         <Wand2 className="size-3" />生成
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-60 p-2" data-quick-asset-form={asset.nodeId}>
-        <label className="block text-[10px] text-ink-floor">名称</label>
+      <PopoverContent align="end" className="w-60 p-2.5" data-quick-asset-form={asset.nodeId}>
+        <label className="block text-[11px] text-ink-floor">名称</label>
         <input
           value={name}
           onChange={(e) => setName(e.target.value)}
           data-quick-asset-name={asset.nodeId}
-          className="mt-0.5 w-full rounded border border-line-soft bg-surface-deep px-1.5 py-1 text-[12px] text-ink outline-none focus:border-accent-success/50"
+          className="mt-0.5 w-full rounded-lg border border-line-soft bg-surface-deep px-2 py-1 text-xs text-ink outline-none focus:border-accent-success/50"
         />
-        <label className="mt-1.5 block text-[10px] text-ink-floor">{KIND_BADGES[asset.kind].label}描述</label>
+        <label className="mt-1.5 block text-[11px] text-ink-floor">{KIND_BADGES[asset.kind].label}描述</label>
         <textarea
           value={description}
           onChange={(e) => setDescription(e.target.value)}
           placeholder={KIND_HINTS[asset.kind]}
           rows={2}
           data-quick-asset-desc={asset.nodeId}
-          className="mt-0.5 w-full resize-none rounded border border-line-soft bg-surface-deep px-1.5 py-1 text-[12px] text-ink outline-none placeholder:text-ink-floor focus:border-accent-success/50"
+          className="mt-0.5 w-full resize-none rounded-lg border border-line-soft bg-surface-deep px-2 py-1 text-xs text-ink outline-none placeholder:text-ink-floor focus:border-accent-success/50"
         />
         <Button
           type="button"

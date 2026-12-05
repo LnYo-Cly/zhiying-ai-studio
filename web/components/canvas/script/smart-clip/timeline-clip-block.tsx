@@ -57,22 +57,22 @@ function ClipBlockImpl({ clip, trackKind, pxPerSec, selected, readOnly, onGestur
           <Music className="size-3 shrink-0 text-accent-info" aria-hidden />
           <span
             className="h-3.5 min-w-0 flex-1 rounded-sm"
-            style={{ background: "repeating-linear-gradient(90deg, rgba(125,211,252,0.45) 0 2px, transparent 2px 5px)" }}
+            style={{ background: "repeating-linear-gradient(90deg, color-mix(in srgb, var(--ac-info) 45%, transparent) 0 2px, transparent 2px 5px)" }}
             aria-hidden
           />
         </div>
       ) : (
-        <p className="flex min-h-0 flex-1 items-center truncate px-2 text-[10px] leading-4 text-ink-soft">{clip.text || clip.title}</p>
+        <p className="flex min-h-0 flex-1 items-center truncate px-2 text-[11px] leading-4 text-ink-soft">{clip.text || clip.title}</p>
       )}
       {mediaType !== "caption" ? (
         <div className="flex items-center gap-1 bg-surface-deep/60 px-1.5 py-1">
-          <span className="min-w-0 flex-1 truncate text-[10px] font-bold text-ink">{clip.title}</span>
-          <span className="shrink-0 text-[9px] tabular-nums text-ink-muted" data-timeline-clip-duration>{clipDurationLabel(clip)}</span>
+          <span className="min-w-0 flex-1 truncate text-[11px] font-bold text-ink">{clip.title}</span>
+          <span className="shrink-0 text-[11px] tabular-nums text-ink-muted" data-timeline-clip-duration>{clipDurationLabel(clip)}</span>
           {clip.transitionOut === "dissolve" ? (
-            <span className="shrink-0 rounded-sm bg-accent-info/20 px-1 text-[9px] text-accent-info" title={`叠化出 ${clip.transitionMs}ms`}>叠化</span>
+            <span className="shrink-0 rounded-sm bg-accent-info/20 px-1 text-[11px] text-accent-info" title={`叠化出 ${clip.transitionMs}ms`}>叠化</span>
           ) : null}
           {mediaType === "audio" && clip.volume !== undefined ? (
-            <span className="shrink-0 text-[9px] tabular-nums text-ink-floor">{Math.round(clip.volume * 100)}%</span>
+            <span className="shrink-0 text-[11px] tabular-nums text-ink-floor">{Math.round(clip.volume * 100)}%</span>
           ) : null}
         </div>
       ) : null}
