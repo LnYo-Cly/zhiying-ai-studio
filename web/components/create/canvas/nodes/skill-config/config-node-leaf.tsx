@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { AlertCircle, Check, Loader2, Play } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import type { WorkflowNodeLeafProps } from "@/components/create/canvas/workflow-node-preview";
 import { nodeKindMeta } from "@/components/create/canvas/canvas-types";
 import { useComposerGeneration } from "@/components/canvas/use-composer-generation";
@@ -80,7 +81,7 @@ export function ConfigNodeLeaf({ node, projectId }: WorkflowNodeLeafProps) {
         data-config-node-leaf="empty"
       >
         <ConfigIcon className="size-10 shrink-0 text-ink/10" aria-hidden="true" />
-        <p className="text-center text-[13px] leading-5 text-ink-muted">
+        <p className="text-center text-xs leading-5 text-ink-muted">
           配置生成模式、模型与参数后运行；连线素材作为生成输入
         </p>
       </div>
@@ -93,14 +94,14 @@ export function ConfigNodeLeaf({ node, projectId }: WorkflowNodeLeafProps) {
     statusRow = <ConfigRunStatus status={submission.status} submission={submission.data} error={submission.error} onRetry={() => void submit()} />;
   } else if (node.status === "generating") {
     statusRow = (
-      <div className="flex items-center gap-1.5 rounded-lg border border-line-soft bg-surface-deep px-2 py-1 text-[10px] text-ink-muted" data-config-node-status="generating">
+      <div className="flex items-center gap-1.5 border-t border-line-soft/60 pt-1.5 text-[11px] text-ink-muted" data-config-node-status="generating">
         <Loader2 className="size-3 shrink-0 animate-spin text-accent-info" aria-hidden="true" />
         <span className="truncate">生成中…</span>
       </div>
     );
   } else if (params.lastSubmission?.status === "failed" || params.lastSubmission?.error) {
     statusRow = (
-      <div className="flex items-center gap-1.5 rounded-lg border border-accent-danger/40 bg-accent-danger/10 px-2 py-1 text-[10px] text-accent-danger" data-config-node-status="failed">
+      <div className="flex items-center gap-1.5 border-t border-accent-danger/35 pt-1.5 text-[11px] text-accent-danger" data-config-node-status="failed">
         <AlertCircle className="size-3 shrink-0" aria-hidden="true" />
         <span className="truncate">{params.lastSubmission.error ?? "上次运行失败"}</span>
       </div>
@@ -109,7 +110,7 @@ export function ConfigNodeLeaf({ node, projectId }: WorkflowNodeLeafProps) {
     // 刷新后恢复：会话内 submission 已丢，用持久化 lastSubmission 展示上次结果。
     const assets = params.lastSubmission.assetIds?.length ?? 0;
     statusRow = (
-      <div className="flex items-center gap-1.5 rounded-lg border border-accent-success/40 bg-accent-success/10 px-2 py-1 text-[10px] text-accent-success" data-config-node-status="succeeded">
+      <div className="flex items-center gap-1.5 border-t border-accent-success/35 pt-1.5 text-[11px] text-accent-success" data-config-node-status="succeeded">
         <Check className="size-3 shrink-0" aria-hidden="true" />
         <span className="truncate">
           {params.lastSubmission.outputNodeId ? "已产出结果节点" : assets ? `已产出 ${assets} 个资产` : "生成完成"}
@@ -121,11 +122,11 @@ export function ConfigNodeLeaf({ node, projectId }: WorkflowNodeLeafProps) {
   return (
     <div className="flex size-full flex-col gap-1.5 overflow-hidden bg-surface-app p-3" data-config-node-leaf="ready">
       <div className="flex items-center gap-1.5">
-        <span className="grid size-6 shrink-0 place-items-center rounded-md bg-surface-hover">
+        <span className="grid size-6 shrink-0 place-items-center rounded-lg bg-surface-hover">
           <ConfigIcon className="size-3.5 text-ink-muted" aria-hidden="true" />
         </span>
-        <span className="shrink-0 text-[12px] font-semibold text-ink">{configModalityLabel(params.modality)}</span>
-        <span className="min-w-0 truncate text-[10px] text-ink-floor" data-config-node-model>
+        <span className="shrink-0 text-xs font-semibold text-ink">{configModalityLabel(params.modality)}</span>
+        <span className="min-w-0 truncate text-[11px] text-ink-floor" data-config-node-model>
           {params.modelId ?? (params.modality ? "默认模型" : "未选模型")}
         </span>
       </div>
@@ -135,7 +136,7 @@ export function ConfigNodeLeaf({ node, projectId }: WorkflowNodeLeafProps) {
       </p>
 
       {params.prompt.trim() ? (
-        <p className="line-clamp-2 rounded-md bg-surface-deep px-2 py-1 text-[10px] leading-4 text-ink-floor">
+        <p className="line-clamp-2 border-l-2 border-line-strong/60 pl-2 text-[11px] leading-4 text-ink-floor">
           {params.prompt}
         </p>
       ) : null}
@@ -143,27 +144,19 @@ export function ConfigNodeLeaf({ node, projectId }: WorkflowNodeLeafProps) {
       {statusRow}
 
       {pendingConfirm ? (
-        <div className="mt-auto flex items-center gap-1.5 rounded-lg border border-accent-warning/40 bg-accent-warning/10 px-2 py-1" data-config-node-confirm>
-          <span className="min-w-0 flex-1 truncate text-[10px] text-accent-warning">
+        <div className="mt-auto flex items-center gap-1.5 border-t border-accent-warning/35 pt-1.5" data-config-node-confirm>
+          <span className="min-w-0 flex-1 truncate text-[11px] text-accent-warning">
             预计 {pendingConfirm.quote.estimatedCredits} 积分
           </span>
-          <button
-            type="button"
-            className="shrink-0 rounded-md bg-primary px-2 py-0.5 text-[10px] font-semibold text-primary-foreground"
-            onClick={() => void confirmPendingGeneration()}
-          >
+          <Button type="button" size="sm" className="h-6 shrink-0 px-2 text-[11px] font-semibold" onClick={() => void confirmPendingGeneration()}>
             确认
-          </button>
-          <button
-            type="button"
-            className="shrink-0 rounded-md px-1.5 py-0.5 text-[10px] text-ink-muted transition hover:bg-surface-hover hover:text-ink"
-            onClick={cancelPendingGeneration}
-          >
+          </Button>
+          <Button type="button" size="sm" variant="ghost" className="h-6 shrink-0 px-1.5 text-[11px] text-ink-muted" onClick={cancelPendingGeneration}>
             取消
-          </button>
+          </Button>
         </div>
       ) : (
-        <div className="mt-auto flex items-center gap-1.5">
+        <div className="mt-auto flex items-center gap-1.5 border-t border-line-soft/60 pt-1.5">
           <button
             type="button"
             data-config-node-run
@@ -176,7 +169,7 @@ export function ConfigNodeLeaf({ node, projectId }: WorkflowNodeLeafProps) {
             {running ? "生成中" : "运行"}
           </button>
           {blockReason ? (
-            <span className="min-w-0 flex-1 truncate text-[10px] text-ink-floor" data-config-node-blocked>
+            <span className="min-w-0 flex-1 truncate text-[11px] text-ink-floor" data-config-node-blocked>
               {blockReason}
             </span>
           ) : null}
@@ -200,7 +193,7 @@ function ConfigRunStatus({
 }) {
   if (status === "queued" || status === "running") {
     return (
-      <div className="flex items-center gap-1.5 rounded-lg border border-line-soft bg-surface-deep px-2 py-1 text-[10px] text-ink-muted" data-config-node-status={status}>
+      <div className="flex items-center gap-1.5 border-t border-line-soft/60 pt-1.5 text-[11px] text-ink-muted" data-config-node-status={status}>
         <Loader2 className="size-3 shrink-0 animate-spin text-accent-info" aria-hidden="true" />
         <span className="truncate">{status === "queued" ? "排队中…" : "生成中…"}</span>
       </div>
@@ -210,7 +203,7 @@ function ConfigRunStatus({
     const assets = submission?.result?.assetIds?.length ?? 0;
     const landed = submission?.result?.outputNodeId;
     return (
-      <div className="flex items-center gap-1.5 rounded-lg border border-accent-success/40 bg-accent-success/10 px-2 py-1 text-[10px] text-accent-success" data-config-node-status="succeeded">
+      <div className="flex items-center gap-1.5 border-t border-accent-success/35 pt-1.5 text-[11px] text-accent-success" data-config-node-status="succeeded">
         <Check className="size-3 shrink-0" aria-hidden="true" />
         <span className="truncate">
           {landed ? "已产出结果节点" : assets ? `已产出 ${assets} 个资产` : "生成完成"}
@@ -220,7 +213,7 @@ function ConfigRunStatus({
   }
   if (status === "failed") {
     return (
-      <div className="flex items-center gap-1.5 rounded-lg border border-accent-danger/40 bg-accent-danger/10 px-2 py-1 text-[10px] text-accent-danger" data-config-node-status="failed">
+      <div className="flex items-center gap-1.5 border-t border-accent-danger/35 pt-1.5 text-[11px] text-accent-danger" data-config-node-status="failed">
         <AlertCircle className="size-3 shrink-0" aria-hidden="true" />
         <span className="min-w-0 flex-1 truncate">{submission?.error?.message ?? error ?? "生成失败"}</span>
         <button type="button" className="shrink-0 rounded px-1 py-0.5 transition hover:bg-surface-hover hover:text-ink" onClick={onRetry}>
@@ -230,7 +223,7 @@ function ConfigRunStatus({
     );
   }
   return (
-    <div className="flex items-center gap-1.5 rounded-lg border border-line-soft bg-surface-deep px-2 py-1 text-[10px] text-ink-muted" data-config-node-status="cancelled">
+    <div className="flex items-center gap-1.5 border-t border-line-soft/60 pt-1.5 text-[11px] text-ink-muted" data-config-node-status="cancelled">
       <span>已取消</span>
     </div>
   );

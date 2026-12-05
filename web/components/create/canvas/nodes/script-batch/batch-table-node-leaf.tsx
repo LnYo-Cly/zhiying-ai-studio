@@ -45,7 +45,7 @@ function ToolButton({ title, disabled, onClick, children }: {
       type="button"
       title={title}
       disabled={disabled}
-      className="grid size-6 place-items-center rounded-md text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink disabled:pointer-events-none disabled:opacity-40"
+      className="grid size-6 place-items-center rounded-lg text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink disabled:pointer-events-none disabled:opacity-40"
       onClick={(event) => { event.stopPropagation(); onClick(); }}
     >
       {children}
@@ -54,7 +54,7 @@ function ToolButton({ title, disabled, onClick, children }: {
 }
 
 function CellValue({ column, row, projectId }: { column: BatchTableColumn; row: BatchTableRow; projectId?: string }) {
-  if (column.sourceNodeId) return <span className="text-[10px] text-ink-floor" title={column.sourceNodeId}>已连输入</span>;
+  if (column.sourceNodeId) return <span className="text-[11px] text-ink-floor" title={column.sourceNodeId}>已连输入</span>;
   const value = row.cells[column.id];
   if (column.kind === "reference") {
     const refs = Array.isArray(value) ? value : [];
@@ -71,7 +71,7 @@ function CellValue({ column, row, projectId }: { column: BatchTableColumn; row: 
             fallback={<ImageIcon className="size-4 text-ink-floor" />}
           />
         ))}
-        {refs.length > 2 ? <span className="text-[10px] tabular-nums text-ink-floor">+{refs.length - 2}</span> : null}
+        {refs.length > 2 ? <span className="text-[11px] tabular-nums text-ink-floor">+{refs.length - 2}</span> : null}
       </span>
     );
   }
@@ -138,16 +138,16 @@ function BatchRow({ row, table, projectId, onEmit, onEmitData }: {
       ))}
       <td className="px-1.5 py-1.5"><RowOutput output={row.output} projectId={projectId} /></td>
       <td className="px-1.5 py-1.5">
-        <span className={`inline-flex items-center gap-1 rounded px-1 py-0.5 text-[10px] font-semibold ${meta.className}`}>
+        <span className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-semibold ${meta.className}`}>
           {row.status === "running" ? <Loader2Icon className="size-3 animate-spin" aria-hidden="true" /> : null}
           {meta.label}
         </span>
         {row.status === "failed" ? (
           <span className="mt-0.5 flex flex-col items-start gap-0.5">
-            <span className="line-clamp-2 text-[10px] leading-4 text-destructive" title={row.error}>{row.error ?? "未知错误"}</span>
+            <span className="line-clamp-2 text-[11px] leading-4 text-destructive" title={row.error}>{row.error ?? "未知错误"}</span>
             <button
               type="button"
-              className="inline-flex items-center gap-0.5 rounded px-1 text-[10px] font-semibold text-accent-info hover:bg-surface-hover"
+              className="inline-flex items-center gap-0.5 rounded px-1 text-[11px] font-semibold text-accent-info hover:bg-surface-hover"
               onClick={(event) => { event.stopPropagation(); onEmit({ type: "run", rowIds: [row.id] }); }}
             >
               <RotateCcw className="size-3" aria-hidden="true" />重试
@@ -170,14 +170,14 @@ export function BatchTableNodeLeaf({ node, projectId }: WorkflowNodeLeafProps) {
     return (
       <div className="flex size-full flex-col items-center justify-center gap-3 bg-surface-app px-5 py-4" data-batch-table-empty>
         <Table className="size-10 shrink-0 text-ink/10" aria-hidden="true" />
-        <p className="text-center text-[13px] leading-5 text-ink-muted">连接参考图或文本输入作为列来源，添加行后逐行填写提示词批量生成</p>
+        <p className="text-center text-xs leading-5 text-ink-muted">连接参考图或文本输入作为列来源，添加行后逐行填写提示词批量生成</p>
         <button
           type="button"
           className="flex min-h-8 items-center gap-2 rounded-lg px-2.5 text-left transition-colors hover:bg-surface-hover"
           onClick={(event) => { event.stopPropagation(); emitData(addBatchTableRow(table)); }}
         >
           <Plus className="size-4 shrink-0 text-ink-muted" aria-hidden="true" />
-          <span className="text-[13px] text-ink">添加首行</span>
+          <span className="text-xs text-ink">添加首行</span>
         </button>
       </div>
     );
@@ -193,7 +193,7 @@ export function BatchTableNodeLeaf({ node, projectId }: WorkflowNodeLeafProps) {
         data-batch-table-toolbar
       >
         <span className="text-[11px] font-semibold tabular-nums text-ink-muted">{summary.done}/{summary.enabled}</span>
-        <span className="text-[10px] text-ink-floor">并发 {table.concurrency}</span>
+        <span className="text-[11px] text-ink-floor">并发 {table.concurrency}</span>
         <div className="ml-auto flex items-center gap-0.5">
           <ToolButton title="运行全部启用行" disabled={summary.runnable === 0} onClick={() => emit({ type: "run" })}>
             <Play className="size-3.5" />
@@ -216,7 +216,7 @@ export function BatchTableNodeLeaf({ node, projectId }: WorkflowNodeLeafProps) {
       <div className="min-h-0 flex-1 overflow-auto">
         <table className="w-full border-collapse text-[11px]">
           <thead>
-            <tr className="sticky top-0 bg-surface-app text-left text-[10px] font-semibold text-ink-floor">
+            <tr className="sticky top-0 bg-surface-app text-left text-[11px] font-semibold text-ink-floor">
               <th className="w-8 px-2 py-1">启用</th>
               <th className="min-w-24 px-1.5 py-1">提示词</th>
               {table.columns.map((column) => (
