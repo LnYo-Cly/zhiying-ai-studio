@@ -23,7 +23,7 @@ export function SkillNodeLeaf({ node }: WorkflowNodeLeafProps) {
         data-skill-node-leaf="empty"
       >
         <SkillIcon className="size-10 shrink-0 text-ink/10" aria-hidden="true" />
-        <p className="text-center text-[13px] leading-5 text-ink-muted">
+        <p className="text-center text-xs leading-5 text-ink-muted">
           连接到文本/图片节点后作为提示词上下文生效
         </p>
       </div>
@@ -34,25 +34,23 @@ export function SkillNodeLeaf({ node }: WorkflowNodeLeafProps) {
   return (
     <div className="flex size-full flex-col gap-1.5 overflow-hidden bg-surface-app p-3" data-skill-node-leaf="ready">
       <div className="flex items-center gap-1.5">
-        <span className="grid size-6 shrink-0 place-items-center overflow-hidden rounded-md bg-surface-hover">
+        <span className="grid size-6 shrink-0 place-items-center overflow-hidden rounded-lg bg-surface-hover">
           {icon
             ? <img src={icon} alt="" className="size-full object-contain" />
             : <SkillIcon className="size-3.5 text-ink-muted" aria-hidden="true" />}
         </span>
-        <span className="min-w-0 truncate text-[12px] font-semibold text-ink">{snapshot.name}</span>
+        <span className="min-w-0 truncate text-xs font-semibold text-ink">{snapshot.name}</span>
         {snapshot.outputVersion ? (
-          <span className="shrink-0 rounded bg-surface-hover px-1 py-0.5 text-[10px] tabular-nums text-ink-muted">
+          <span className="shrink-0 text-[11px] tabular-nums text-ink-floor">
             v{snapshot.outputVersion}
           </span>
         ) : null}
       </div>
 
-      <div className="flex items-center gap-1">
-        <span className="truncate rounded bg-surface-hover px-1.5 py-0.5 text-[10px] text-ink-muted">
-          {snapshot.category ?? "未分类"}
-        </span>
+      <div className="flex items-center gap-1.5 text-[11px] text-ink-muted">
+        <span className="truncate">{snapshot.category ?? "未分类"}</span>
         {typeof snapshot.priceCredits === "number" && snapshot.priceCredits > 0 ? (
-          <span className="shrink-0 text-[10px] text-ink-floor">≈{snapshot.priceCredits} 积分/次</span>
+          <span className="shrink-0 text-ink-floor">· ≈{snapshot.priceCredits} 积分/次</span>
         ) : null}
       </div>
 
@@ -61,7 +59,7 @@ export function SkillNodeLeaf({ node }: WorkflowNodeLeafProps) {
       ) : null}
 
       {snapshot.template ? (
-        <p className="line-clamp-2 rounded-md bg-surface-deep px-2 py-1 text-[10px] leading-4 text-ink-floor">
+        <p className="line-clamp-2 border-l-2 border-line-strong/60 pl-2 text-[11px] leading-4 text-ink-floor">
           {snapshot.template}
         </p>
       ) : null}
@@ -69,12 +67,12 @@ export function SkillNodeLeaf({ node }: WorkflowNodeLeafProps) {
       {snapshot.tags.length ? (
         <div className="flex flex-wrap gap-1">
           {snapshot.tags.map((tag) => (
-            <span key={tag} className="rounded bg-surface-hover px-1 py-0.5 text-[10px] text-ink-floor">{tag}</span>
+            <span key={tag} className="rounded-lg border border-line-soft/70 px-1.5 py-px text-[11px] text-ink-floor">{tag}</span>
           ))}
         </div>
       ) : null}
 
-      <p className="mt-auto text-[10px] text-ink-floor">连线后作为提示词上下文，不独立生成</p>
+      <p className="mt-auto border-t border-line-soft/60 pt-1.5 text-[11px] text-ink-floor">连线后作为提示词上下文，不独立生成</p>
     </div>
   );
 }

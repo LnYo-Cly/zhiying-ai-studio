@@ -2,6 +2,7 @@
 
 import { AlertCircle, Check, Loader2, X } from "lucide-react";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { Button } from "@/components/ui/button";
 import type { WorkflowNode, WorkflowNodeId } from "@/lib/zhiying/workflow-model";
 import type { AssetLibrary } from "@/lib/zhiying/asset-model";
 import type { ComposerReferenceCard } from "@/components/canvas/composer-reference-cards";
@@ -99,7 +100,7 @@ export function NodeTaskComposer({
       <div className="flex min-h-10 items-center gap-2 border-b border-line-soft px-3">
         {KindIcon ? <KindIcon className="size-3.5 text-ink-muted" aria-hidden="true" /> : null}
         <span className="text-[11px] font-semibold text-ink-muted">{meta.taskLabel}</span>
-        <span className="truncate text-[10px] text-ink-floor">{node.title}</span>
+        <span className="truncate text-[11px] text-ink-floor">{node.title}</span>
         <div className="ml-auto flex items-center gap-0.5">
           {meta.workspaceLabel ? (
             <ComposerIconButton label={meta.workspaceLabel} className="size-8" onClick={openWorkspace}>
@@ -161,14 +162,14 @@ function NodeTaskStatusBar({
   const [rejectNote, setRejectNote] = useState("");
   if (!status && !view.submitting) return null;
 
-  const row = "flex items-center gap-2 text-[11px]";
+  const row = "flex items-center gap-2 border-t border-line-soft px-3 py-2 text-[11px]";
 
   if (view.submitting || status === "queued" || status === "running") {
     return (
-      <div className={`${row} mx-2 mb-1 rounded-lg border border-line-soft bg-surface-deep px-2.5 py-2 text-ink-muted`} data-node-task-status="active">
+      <div className={`${row} text-ink-muted`} data-node-task-status="active">
         <Loader2 className="size-3.5 shrink-0 animate-spin text-accent-info" aria-hidden="true" />
         <span className="truncate">{view.submitting ? "提交中…" : status === "queued" ? "排队中…" : `${meta.taskLabel}执行中…`}</span>
-        <button type="button" className="ml-auto shrink-0 rounded-md px-2 py-0.5 text-ink-floor transition hover:bg-surface-hover hover:text-ink" onClick={onCancel}>取消</button>
+        <button type="button" className="ml-auto shrink-0 rounded-lg px-2 py-0.5 text-ink-floor transition hover:bg-surface-hover hover:text-ink" onClick={onCancel}>取消</button>
       </div>
     );
   }
@@ -176,9 +177,9 @@ function NodeTaskStatusBar({
   if (status === "waiting_user") {
     const question = view.askUser?.request?.question ?? view.askUser?.request?.questions?.[0]?.question;
     return (
-      <div className="mx-2 mb-1 flex flex-col gap-1.5 rounded-lg border border-accent-info/40 bg-accent-info/10 px-2.5 py-2" data-node-task-status="waiting_user">
+      <div className="flex flex-col gap-1.5 border-t border-accent-info/35 bg-accent-info/5 px-3 py-2" data-node-task-status="waiting_user">
         <span className="text-[11px] font-semibold text-accent-info">等待你的补充</span>
-        {question ? <p className="text-[12px] leading-4 text-ink-soft">{question}</p> : null}
+        {question ? <p className="text-xs leading-4 text-ink-soft">{question}</p> : null}
         <div className="flex items-center gap-1.5">
           <input
             value={answer}
@@ -186,9 +187,9 @@ function NodeTaskStatusBar({
             onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing) { event.preventDefault(); onAnswerSubmit(); } }}
             placeholder="补充说明后回复"
             aria-label="回复任务提问"
-            className="min-w-0 flex-1 rounded-lg border border-line-soft bg-surface-node px-2 py-1 text-[12px] text-ink outline-none placeholder:text-ink-floor focus-visible:ring-2 focus-visible:ring-line-strong"
+            className="min-w-0 flex-1 rounded-lg border border-line-soft bg-surface-node px-2 py-1 text-xs text-ink outline-none placeholder:text-ink-floor focus-visible:ring-2 focus-visible:ring-line-strong"
           />
-          <button type="button" disabled={!answer.trim()} className="shrink-0 rounded-lg bg-primary px-2.5 py-1 text-[11px] font-semibold text-primary-foreground disabled:opacity-50" onClick={onAnswerSubmit}>回复</button>
+          <Button type="button" size="sm" disabled={!answer.trim()} className="h-7 shrink-0 px-2.5 text-[11px] font-semibold" onClick={onAnswerSubmit}>回复</Button>
         </div>
       </div>
     );
@@ -197,7 +198,7 @@ function NodeTaskStatusBar({
   if (status === "waiting_approval") {
     const toolName = view.approval?.toolName;
     return (
-      <div className="mx-2 mb-1 flex flex-col gap-1.5 rounded-lg border border-accent-warning/40 bg-accent-warning/10 px-2.5 py-2" data-node-task-status="waiting_approval">
+      <div className="flex flex-col gap-1.5 border-t border-accent-warning/35 bg-accent-warning/5 px-3 py-2" data-node-task-status="waiting_approval">
         <span className="text-[11px] font-semibold text-accent-warning">等待审批{toolName ? ` · ${toolName}` : ""}</span>
         {rejecting ? (
           <div className="flex flex-col gap-1.5" data-node-task-reject-note>
@@ -209,18 +210,18 @@ function NodeTaskStatusBar({
               onChange={(event) => setRejectNote(event.target.value)}
               placeholder="拒绝原因（可选）：告诉 Agent 哪里要改，续跑时它会读到…"
               aria-label="拒绝原因"
-              className="w-full resize-none rounded-lg border border-line-soft bg-surface-node px-2 py-1 text-[12px] text-ink outline-none placeholder:text-ink-floor focus-visible:ring-2 focus-visible:ring-line-strong"
+              className="w-full resize-none rounded-lg border border-line-soft bg-surface-node px-2 py-1 text-xs text-ink outline-none placeholder:text-ink-floor focus-visible:ring-2 focus-visible:ring-line-strong"
             />
             <div className="flex items-center gap-1.5">
-              <button type="button" className="rounded-lg bg-primary px-2.5 py-1 text-[11px] font-semibold text-primary-foreground" onClick={() => { onApproval("reject", rejectNote.trim() || undefined); setRejecting(false); setRejectNote(""); }}>确认拒绝</button>
-              <button type="button" className="rounded-lg border border-line-soft px-2.5 py-1 text-[11px] text-ink-muted transition hover:bg-surface-hover hover:text-ink" onClick={() => { setRejecting(false); setRejectNote(""); }}>取消</button>
+              <Button type="button" size="sm" className="h-7 px-2.5 text-[11px] font-semibold" onClick={() => { onApproval("reject", rejectNote.trim() || undefined); setRejecting(false); setRejectNote(""); }}>确认拒绝</Button>
+              <Button type="button" size="sm" variant="outline" className="h-7 px-2.5 text-[11px] text-ink-muted" onClick={() => { setRejecting(false); setRejectNote(""); }}>取消</Button>
             </div>
           </div>
         ) : (
           <div className="flex items-center gap-1.5">
-            <button type="button" className="rounded-lg bg-primary px-2.5 py-1 text-[11px] font-semibold text-primary-foreground" onClick={() => onApproval("approve")}>批准</button>
-            <button type="button" className="rounded-lg border border-line-soft px-2.5 py-1 text-[11px] text-ink-muted transition hover:bg-surface-hover hover:text-ink" onClick={() => setRejecting(true)}>拒绝</button>
-            <button type="button" className="ml-auto px-2 py-0.5 text-ink-floor transition hover:text-ink" onClick={onCancel}>取消任务</button>
+            <Button type="button" size="sm" className="h-7 px-2.5 text-[11px] font-semibold" onClick={() => onApproval("approve")}>批准</Button>
+            <Button type="button" size="sm" variant="outline" className="h-7 px-2.5 text-[11px] text-ink-muted" onClick={() => setRejecting(true)}>拒绝</Button>
+            <button type="button" className="ml-auto px-2 py-0.5 text-[11px] text-ink-floor transition hover:text-ink" onClick={onCancel}>取消任务</button>
           </div>
         )}
       </div>
@@ -229,7 +230,7 @@ function NodeTaskStatusBar({
 
   if (status === "waiting_async") {
     return (
-      <div className={`${row} mx-2 mb-1 rounded-lg border border-line-soft bg-surface-deep px-2.5 py-2 text-ink-muted`} data-node-task-status="waiting_async">
+      <div className={`${row} text-ink-muted`} data-node-task-status="waiting_async">
         <Loader2 className="size-3.5 shrink-0 animate-spin text-accent-info" aria-hidden="true" />
         <span className="truncate">外部生成进行中，完成后自动继续</span>
       </div>
@@ -238,7 +239,7 @@ function NodeTaskStatusBar({
 
   if (status === "succeeded") {
     return (
-      <div className={`${row} mx-2 mb-1 rounded-lg border border-accent-success/40 bg-accent-success/10 px-2.5 py-2 text-accent-success`} data-node-task-status="succeeded">
+      <div className={`${row} border-accent-success/35 text-accent-success`} data-node-task-status="succeeded">
         <Check className="size-3.5 shrink-0" aria-hidden="true" />
         <span>任务已完成</span>
       </div>
@@ -247,18 +248,18 @@ function NodeTaskStatusBar({
 
   if (status === "failed") {
     return (
-      <div className={`${row} mx-2 mb-1 rounded-lg border border-accent-danger/40 bg-accent-danger/10 px-2.5 py-2 text-accent-danger`} data-node-task-status="failed">
+      <div className={`${row} border-accent-danger/35 bg-accent-danger/5 text-accent-danger`} data-node-task-status="failed">
         <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />
         <span className="truncate">{view.error ?? "任务失败"}</span>
-        <button type="button" className="ml-auto shrink-0 rounded-md px-2 py-0.5 transition hover:bg-surface-hover hover:text-ink" onClick={onRetry}>重试</button>
-        <button type="button" className="shrink-0 rounded-md px-2 py-0.5 transition hover:bg-surface-hover hover:text-ink" onClick={onCancel}>关闭</button>
+        <button type="button" className="ml-auto shrink-0 rounded-lg px-2 py-0.5 transition hover:bg-surface-hover hover:text-ink" onClick={onRetry}>重试</button>
+        <button type="button" className="shrink-0 rounded-lg px-2 py-0.5 transition hover:bg-surface-hover hover:text-ink" onClick={onCancel}>关闭</button>
       </div>
     );
   }
 
   if (status === "cancelled") {
     return (
-      <div className={`${row} mx-2 mb-1 rounded-lg border border-line-soft bg-surface-deep px-2.5 py-2 text-ink-muted`} data-node-task-status="cancelled">
+      <div className={`${row} text-ink-muted`} data-node-task-status="cancelled">
         <span>已取消</span>
       </div>
     );

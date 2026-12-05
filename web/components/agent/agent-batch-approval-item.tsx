@@ -34,7 +34,7 @@ export function BatchApprovalItemRow({
   return (
     <TaskItem
       data-batch-item={edit.index}
-      className={cn("rounded-md border border-line-soft bg-surface-panel p-2.5", !edit.selected && "opacity-60")}
+      className={cn("py-2.5", !edit.selected && "opacity-60")}
     >
       <div className="flex items-start gap-2">
         <input
@@ -51,7 +51,7 @@ export function BatchApprovalItemRow({
             <span className="truncate text-xs font-bold text-ink-soft">
               #{edit.index + 1} {item.modality === "image" ? "图片" : "视频"}
             </span>
-            {quote ? <span className="shrink-0 text-[10px] text-ink-muted">≈ {quote.estimatedCredits} 积分</span> : null}
+            {quote ? <span className="shrink-0 text-[11px] tabular-nums text-ink-muted">≈ {quote.estimatedCredits} 积分</span> : null}
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
             <ModelPicker models={models} currentModel={edit.modelId} onSelect={onChangeModel} disabled={disabled} />
@@ -67,7 +67,7 @@ export function BatchApprovalItemRow({
           </div>
           <p className="line-clamp-2 text-[11px] leading-4 text-ink-muted">{item.prompt}</p>
           {item.referenceAssetIds.length ? (
-            <p className="text-[10px] leading-4 text-ink-floor">引用 {item.referenceAssetIds.length} 项（由 Agent 提案持有，审批中不可修改）</p>
+            <p className="text-[11px] leading-4 text-ink-floor">引用 {item.referenceAssetIds.length} 项（由 Agent 提案持有，审批中不可修改）</p>
           ) : null}
           {error ? <p data-batch-item-error={edit.index} className="text-[11px] leading-4 text-destructive">{error}</p> : null}
         </div>
@@ -85,7 +85,7 @@ function SpecField({ field, counts, disabled, onChange }: {
 }) {
   if (field.key === "count") {
     return (
-      <span role="group" aria-label="数量" className="inline-flex items-center gap-0.5 rounded-md border border-line-soft px-1 py-0.5">
+      <span role="group" aria-label="数量" className="inline-flex items-center gap-0.5 rounded-lg border border-line-soft px-1 py-0.5">
         {counts.map((count) => (
           <button
             key={count}
@@ -93,7 +93,7 @@ function SpecField({ field, counts, disabled, onChange }: {
             data-batch-count={count}
             aria-pressed={Number(field.value) === count}
             disabled={disabled}
-            className={cn("size-5 rounded text-[10px] font-bold transition", Number(field.value) === count ? "bg-ink/10 text-ink" : "text-ink-muted hover:text-ink")}
+            className={cn("size-5 rounded text-[11px] font-bold transition", Number(field.value) === count ? "bg-ink/10 text-ink" : "text-ink-muted hover:text-ink")}
             onClick={() => onChange(count)}
           >{count}</button>
         ))}
@@ -102,7 +102,7 @@ function SpecField({ field, counts, disabled, onChange }: {
   }
   if (!field.supported) {
     return (
-      <span className="rounded-full border border-destructive/40 px-2 py-0.5 text-[10px] text-destructive" title="当前模型未声明该规格，批准会被服务端拒绝">
+      <span className="rounded-full border border-destructive/40 px-2 py-0.5 text-[11px] text-destructive" title="当前模型未声明该规格，批准会被服务端拒绝">
         {field.label} {field.value}（模型不支持）
       </span>
     );
@@ -110,7 +110,7 @@ function SpecField({ field, counts, disabled, onChange }: {
   if (field.kind === "enum" && field.options?.length) {
     return (
       <Select value={String(field.value)} onValueChange={(next) => { if (next) onChange(next); }} disabled={disabled}>
-        <SelectTrigger size="sm" aria-label={field.label} className="h-6 w-auto gap-1 rounded-md px-1.5 py-0 text-[10px]">
+        <SelectTrigger size="sm" aria-label={field.label} className="h-6 w-auto gap-1 rounded-lg px-1.5 py-0 text-[11px]">
           <span className="text-ink-muted">{field.label}</span>
           <SelectValue />
         </SelectTrigger>
@@ -122,12 +122,12 @@ function SpecField({ field, counts, disabled, onChange }: {
   }
   if (field.kind === "integer") {
     return (
-      <label className="inline-flex items-center gap-1 text-[10px] text-ink-muted">
+      <label className="inline-flex items-center gap-1 text-[11px] text-ink-muted">
         {field.label}
         <Input
           type="number"
           aria-label={field.label}
-          className="h-6 w-14 px-1 py-0 text-[10px]"
+          className="h-6 w-14 px-1 py-0 text-[11px]"
           min={field.min}
           max={field.max}
           value={field.value}
@@ -140,5 +140,5 @@ function SpecField({ field, counts, disabled, onChange }: {
       </label>
     );
   }
-  return <span className="text-[10px] text-ink-muted">{field.label} {field.value}</span>;
+  return <span className="text-[11px] text-ink-muted">{field.label} {field.value}</span>;
 }

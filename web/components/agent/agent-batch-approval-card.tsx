@@ -92,12 +92,12 @@ export function AgentBatchApprovalCard({ preview, sessionId, onSubmit }: AgentBa
   if (!items) return null;
 
   return (
-    <Task className="rounded-2xl border border-line bg-surface-popover p-2.5" data-batch-approval>
+    <Task className="rounded-2xl border border-line bg-surface-popover p-3" data-batch-approval>
       <div className="flex items-start justify-between gap-3">
         <TaskTrigger title="批量生成审批" />
         <Badge variant="secondary">待批准</Badge>
       </div>
-      <div className="mt-1 flex items-center justify-between gap-2 text-[11px] text-ink-muted">
+      <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-ink-muted">
         <label className="flex cursor-pointer items-center gap-1.5 select-none">
           <input
             type="checkbox"
@@ -111,27 +111,29 @@ export function AgentBatchApprovalCard({ preview, sessionId, onSubmit }: AgentBa
         <span>已选 {selected}/{edits.length}</span>
       </div>
       <TaskContent className="mt-2">
-        {items.map((item) => {
-          const edit = edits.find((candidate) => candidate.index === item.index)
-            ?? { index: item.index, selected: true, modelId: item.modelId, spec: item.spec };
-          return (
-            <BatchApprovalItemRow
-              key={item.index}
-              item={item}
-              edit={edit}
-              models={catalog[item.modality] ?? []}
-              quote={quotedByIndex.get(item.index)}
-              error={quote.errorsByIndex[item.index]}
-              disabled={submitting}
-              onToggle={(next) => update(item.index, { selected: next })}
-              onChangeModel={(modelId) => update(item.index, { modelId })}
-              onChangeSpec={(key, value) => update(item.index, { spec: { ...edit.spec, [key]: value } })}
-            />
-          );
-        })}
+        <div className="divide-y divide-line-soft/70 border-y border-line-soft/70">
+          {items.map((item) => {
+            const edit = edits.find((candidate) => candidate.index === item.index)
+              ?? { index: item.index, selected: true, modelId: item.modelId, spec: item.spec };
+            return (
+              <BatchApprovalItemRow
+                key={item.index}
+                item={item}
+                edit={edit}
+                models={catalog[item.modality] ?? []}
+                quote={quotedByIndex.get(item.index)}
+                error={quote.errorsByIndex[item.index]}
+                disabled={submitting}
+                onToggle={(next) => update(item.index, { selected: next })}
+                onChangeModel={(modelId) => update(item.index, { modelId })}
+                onChangeSpec={(key, value) => update(item.index, { spec: { ...edit.spec, [key]: value } })}
+              />
+            );
+          })}
+        </div>
 
         {selected === 0 ? (
-          <div className="mt-2 space-y-1.5 rounded-md border border-line-soft bg-surface-panel px-2.5 py-2" data-batch-empty-selection>
+          <div className="space-y-1.5 pt-2.5" data-batch-empty-selection>
             <p className="text-[11px] leading-5 text-ink-muted">
               没有选中任何生成项，提交将按拒绝处理；Agent 会收到「用户没有选择任何生成项」，可重新规划。
             </p>
@@ -146,7 +148,7 @@ export function AgentBatchApprovalCard({ preview, sessionId, onSubmit }: AgentBa
             />
           </div>
         ) : (
-          <div className="mt-2 space-y-1.5 rounded-md border border-line-soft bg-surface-panel px-2.5 py-2 text-[11px] leading-5">
+          <div className="space-y-1.5 pt-2.5 text-[11px] leading-5">
             <div className="flex items-baseline justify-between gap-2">
               <span className="font-semibold text-ink" data-batch-total>
                 {quote.quote ? `≈ ${quote.quote.totalCredits} 积分` : quote.loading ? "正在报价…" : "尚未报价"}
@@ -159,7 +161,7 @@ export function AgentBatchApprovalCard({ preview, sessionId, onSubmit }: AgentBa
             {quote.expired ? (
               <p data-batch-quote-expired className="flex items-center gap-1.5 text-accent-warning">
                 报价已过期（5 分钟有效），请重新报价后再批准。
-                <Button size="sm" variant="outline" className="h-6 px-1.5 text-[10px]" data-batch-requote onClick={quote.requote}>
+                <Button size="sm" variant="outline" className="h-6 px-1.5 text-[11px]" data-batch-requote onClick={quote.requote}>
                   <RefreshCwIcon data-icon="inline-start" />重新报价
                 </Button>
               </p>
