@@ -348,21 +348,7 @@ public class CanvasCollabCase implements WorkspaceDocumentPort {
             return true; // 干净房间不写：空 flush 抬 revision 会让并发 REST PUT 误判冲突
         }
         try {
-            if (room.flushGuarded(workspaces)) {
-                return true;
-            }
-            // 行 revision 已被并发写者（REST PUT / 其他实例 flush）推进：按 load 同一语义重载
-            // （最新行 + 未落库 op 重放）后重试一次；仍冲突则保持脏，等下次 flush。
-            room.rebuild(workspaces.findSnapshot(projectId));
-            if (!room.isDirty()) {
-                return true; // 并发写者已把同一批 op 落库：重载后无未落库 op
-            }
-            if (room.flushGuarded(workspaces)) {
-                return true;
-            }
-            log.warn("collab flush for {} still conflicting; room stays dirty at revision {}",
-                    projectId, room.revision());
-            return false;
+            return room.flush(workspaces);
         } catch (Exception exception) {
             // 保留脏标记与内存文档：op 已落 op_log，下次 flush 或房间重建时重放补齐
             log.warn("collab flush failed for {}", projectId, exception);

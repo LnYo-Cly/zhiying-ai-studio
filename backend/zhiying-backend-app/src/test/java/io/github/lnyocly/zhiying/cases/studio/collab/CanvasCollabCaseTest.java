@@ -9,7 +9,12 @@ import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -333,6 +338,132 @@ class CanvasCollabCaseTest {
         }
     }
 
+    /** 慢 DB flush 执行期间，同房间的 handleOps / join / readDocument 不得被房间锁阻塞，且并发新 op 保持脏态不丢失。 */
+    @Test
+    void liveOpsJoinAndReadDoNotBlockDuringSlowFlush() throws Exception {
+        CountDownLatch flushEntered = new CountDownLatch(1);
+        CountDownLatch releaseFlush = new CountDownLatch(1);
+        AtomicLong flushedSeq = new AtomicLong();
+        FakeWorkspaces workspaces = new FakeWorkspaces() {
+            @Override
+            public int flushDocument(String projectId, long expectedRevision, String documentJson,
+                                     long lastAppliedSeq, Instant updatedAt, String updatedBy) {
+                if (flushCalls == 0) {
+                    flushEntered.countDown();
+                    try {
+                        assertTrue(releaseFlush.await(5, TimeUnit.SECONDS), "flush release timed out");
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        throw new IllegalStateException(interrupted);
+                    }
+                }
+                flushedSeq.set(lastAppliedSeq);
+                return super.flushDocument(projectId, expectedRevision, documentJson, lastAppliedSeq, updatedAt, updatedBy);
+            }
+        };
+        CanvasCollabCase collab = new CanvasCollabCase(
+                workspaces, new NoopOpLog(), new FakeProjects(), () -> "usr_a", new ObjectMapper(), 200, 60_000);
+        try {
+            List<String> s1Received = Collections.synchronizedList(new ArrayList<>());
+            List<String> s2Received = Collections.synchronizedList(new ArrayList<>());
+            RecordingSession s1 = new RecordingSession("s1", "usr_a", s1Received);
+            collab.join(PROJECT, s1);
+            collab.handleOps(PROJECT, s1, 1, List.of(
+                    new ObjectMapper().readTree("{\"op\":\"doc-patch\",\"field\":\"title\",\"value\":\"first\"}")));
+
+            assertTrue(flushEntered.await(3, TimeUnit.SECONDS), "scheduled flush should enter DB write");
+
+            // DB flush 阻塞在锁外：此时 op / join / readDocument 必须立即返回
+            collab.handleOps(PROJECT, s1, 2, List.of(
+                    new ObjectMapper().readTree("{\"op\":\"doc-patch\",\"field\":\"title\",\"value\":\"during-flush\"}")));
+            collab.join(PROJECT, new RecordingSession("s2", "usr_b", s2Received));
+            String liveDoc = collab.readDocument(PROJECT, "usr_a").orElseThrow().json();
+
+            assertTrue(liveDoc.contains("during-flush"), liveDoc);
+            assertTrue(s2Received.get(0).contains("during-flush"), s2Received.get(0));
+            assertTrue(s1Received.stream().anyMatch(m -> m.contains("\"seq\":2")), s1Received.toString());
+
+            releaseFlush.countDown();
+            // 等首轮落库完成（seq=1），再令全部会话离开触发末轮落库（seq=2）
+            collab.leave(PROJECT, "s1");
+            collab.leave(PROJECT, "s2");
+
+            assertEquals(2L, flushedSeq.get(), "flush 期间并发写入的新 op 必须留在脏态并由后续 flush 补落");
+            assertTrue(workspaces.flushed.contains("during-flush"), workspaces.flushed);
+        } finally {
+            releaseFlush.countDown();
+            collab.shutdown();
+        }
+    }
+
+    /** 定时防抖 flush 与 leave 同步 flush 并发触发时，每房间 flushLock 应串行化执行，不得撞出虚假 revision 冲突。 */
+    @Test
+    void concurrentFlushesAreSerializedWithoutSpuriousConflict() throws Exception {
+        CountDownLatch flushEntered = new CountDownLatch(1);
+        CountDownLatch releaseFlush = new CountDownLatch(1);
+        AtomicInteger inFlight = new AtomicInteger();
+        AtomicInteger maxConcurrent = new AtomicInteger();
+        AtomicInteger conflicts = new AtomicInteger();
+        AtomicLong dbRevision = new AtomicLong(0);
+        FakeWorkspaces workspaces = new FakeWorkspaces() {
+            @Override
+            public int flushDocument(String projectId, long expectedRevision, String documentJson,
+                                     long lastAppliedSeq, Instant updatedAt, String updatedBy) {
+                int current = inFlight.incrementAndGet();
+                maxConcurrent.accumulateAndGet(current, Math::max);
+                try {
+                    if (flushCalls == 0) {
+                        flushEntered.countDown();
+                        assertTrue(releaseFlush.await(5, TimeUnit.SECONDS), "flush release timed out");
+                    }
+                    if (!dbRevision.compareAndSet(expectedRevision, expectedRevision + 1)) {
+                        conflicts.incrementAndGet();
+                        return 0;
+                    }
+                    return super.flushDocument(projectId, expectedRevision, documentJson, lastAppliedSeq, updatedAt, updatedBy);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException(interrupted);
+                } finally {
+                    inFlight.decrementAndGet();
+                }
+            }
+        };
+        CanvasCollabCase collab = new CanvasCollabCase(
+                workspaces, new NoopOpLog(), new FakeProjects(), () -> "usr_a", new ObjectMapper(), 200, 60_000);
+        try {
+            RecordingSession s1 = new RecordingSession("s1", "usr_a", Collections.synchronizedList(new ArrayList<>()));
+            collab.join(PROJECT, s1);
+            collab.handleOps(PROJECT, s1, 1, List.of(
+                    new ObjectMapper().readTree("{\"op\":\"doc-patch\",\"field\":\"title\",\"value\":\"v1\"}")));
+
+            assertTrue(flushEntered.await(3, TimeUnit.SECONDS), "first flush should start");
+
+            collab.handleOps(PROJECT, s1, 2, List.of(
+                    new ObjectMapper().readTree("{\"op\":\"doc-patch\",\"field\":\"title\",\"value\":\"v2\"}")));
+            CountDownLatch leaveDone = new CountDownLatch(1);
+            Thread leaver = Thread.ofVirtual().start(() -> {
+                try {
+                    collab.leave(PROJECT, "s1");
+                } finally {
+                    leaveDone.countDown();
+                }
+            });
+            Thread.sleep(40);
+            releaseFlush.countDown();
+            assertTrue(leaveDone.await(5, TimeUnit.SECONDS), "leave flush should complete");
+            leaver.join(1_000);
+
+            assertEquals(1, maxConcurrent.get(), "同房间同一时刻只允许一个 flush 进入存储层");
+            assertEquals(0, conflicts.get(), "串行化后不应产生同进程虚假 CAS 冲突");
+            assertEquals(2L, dbRevision.get());
+            assertTrue(workspaces.flushed.contains("v2"), workspaces.flushed);
+        } finally {
+            releaseFlush.countDown();
+            collab.shutdown();
+        }
+    }
+
     private record RecordingSession(String sessionId, String actorId, List<String> received) implements CollabSession {
         @Override
         public void send(String json) {
@@ -350,7 +481,7 @@ class CanvasCollabCaseTest {
         public String findRole(String projectId, String userId) { return role; }
     }
 
-    private static final class FakeWorkspaces implements ProjectWorkspaceRepository {
+    private static class FakeWorkspaces implements ProjectWorkspaceRepository {
         WorkspaceSnapshot snapshot;
         String flushed;
         int flushCalls;

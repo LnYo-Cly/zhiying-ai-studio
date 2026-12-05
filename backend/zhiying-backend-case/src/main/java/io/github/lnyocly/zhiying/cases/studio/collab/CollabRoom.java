@@ -14,11 +14,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.locks.ReentrantLock;
 
 /**
  * 单个项目的协作房间（P1）：服务器权威的内存态 + seq 定序。
  * 写顺序硬约束：op 先 append op_log 落库、再广播——重连补发才不会出现黑洞。
  * flush 由 {@link CanvasCollabCase} 的调度器触发（防抖 2s），房间只标记脏。
+ * 锁层级固定为 {@code flushLock -> stateLock}（绝不反向），避免死锁且让 DB 落库不阻塞实时协作。
  */
 final class CollabRoom {
 
@@ -28,13 +30,15 @@ final class CollabRoom {
     private final ObjectMapper mapper;
     private final CollabOpLogRepository opLog;
     private final Map<String, CollabSession> sessions = new ConcurrentHashMap<>();
+    private final ReentrantLock stateLock = new ReentrantLock();
+    private final ReentrantLock flushLock = new ReentrantLock();
 
     /** 服务器单调递增权威序号；与 op_log 已落库的最大 seq 一致。 */
     private long seq;
     private ObjectNode document;
     private long lastFlushedSeq;
     /** 内存文档基线对应的行 revision；flush 的 CAS 守卫依据。 */
-    private long revision;
+    private volatile long revision;
     private String lastActorId;
     private volatile boolean dirty;
 
@@ -61,18 +65,33 @@ final class CollabRoom {
         return revision;
     }
 
-    synchronized String documentJson() {
-        return document.toString();
+    String documentJson() {
+        stateLock.lock();
+        try {
+            return document.toString();
+        } finally {
+            stateLock.unlock();
+        }
     }
 
     /** 注册会话并返回首包快照 JSON（纯内存、无 I/O，可安全在房间注册表 compute 内原子调用）。 */
-    synchronized String registerSession(CollabSession session) {
-        sessions.put(session.sessionId(), session);
-        return snapshotMessage();
+    String registerSession(CollabSession session) {
+        stateLock.lock();
+        try {
+            sessions.put(session.sessionId(), session);
+            return snapshotMessage();
+        } finally {
+            stateLock.unlock();
+        }
     }
 
-    synchronized void leave(String sessionId) {
-        sessions.remove(sessionId);
+    void leave(String sessionId) {
+        stateLock.lock();
+        try {
+            sessions.remove(sessionId);
+        } finally {
+            stateLock.unlock();
+        }
     }
 
     /** 入房/重连首包：全量快照（拆 workflow/worldbook 两字段，与 PUT 通道 shape 一致）。 */
@@ -91,32 +110,37 @@ final class CollabRoom {
      * 落库（分配 seq）→应用→广播→ack。落库先于广播：崩溃一致性硬约束。
      * 全批校验通过后 apply 是确定性的，不会中途失败污染权威态。
      */
-    synchronized void handleOps(CollabSession from, long clientSeq, List<JsonNode> ops) {
+    void handleOps(CollabSession from, long clientSeq, List<JsonNode> ops) {
         if (ops == null || ops.isEmpty()) {
             return;
         }
-        for (int i = 0; i < ops.size(); i++) {
-            CollabOpApplier.validate(document, ops.get(i), i);
+        stateLock.lock();
+        try {
+            for (int i = 0; i < ops.size(); i++) {
+                CollabOpApplier.validate(document, ops.get(i), i);
+            }
+            List<String> opJsons = new ArrayList<>(ops.size());
+            for (JsonNode op : ops) {
+                opJsons.add(op.toString());
+            }
+            opLog.appendBatch(projectId, seq, from.actorId(), opJsons);
+            for (int i = 0; i < ops.size(); i++) {
+                CollabOpApplier.apply(document, ops.get(i), i);
+            }
+            seq += ops.size();
+            lastActorId = from.actorId();
+            dirty = true;
+            // 按连接排除发送者（与 presence 同规则）：发送者已本地乐观应用，靠下方 ack 拿 seq。
+            // 不能用 actorId 排除——同一用户的另一个标签页/设备必须收到，否则多标签页不同步。
+            broadcastExcept(opsEnvelope(from.actorId(), ops), from.sessionId());
+            ObjectNode ack = mapper.createObjectNode();
+            ack.put("type", "ack");
+            ack.put("clientSeq", clientSeq);
+            ack.put("seq", seq);
+            from.send(ack.toString());
+        } finally {
+            stateLock.unlock();
         }
-        List<String> opJsons = new ArrayList<>(ops.size());
-        for (JsonNode op : ops) {
-            opJsons.add(op.toString());
-        }
-        opLog.appendBatch(projectId, seq, from.actorId(), opJsons);
-        for (int i = 0; i < ops.size(); i++) {
-            CollabOpApplier.apply(document, ops.get(i), i);
-        }
-        seq += ops.size();
-        lastActorId = from.actorId();
-        dirty = true;
-        // 按连接排除发送者（与 presence 同规则）：发送者已本地乐观应用，靠下方 ack 拿 seq。
-        // 不能用 actorId 排除——同一用户的另一个标签页/设备必须收到，否则多标签页不同步。
-        broadcastExcept(opsEnvelope(from.actorId(), ops), from.sessionId());
-        ObjectNode ack = mapper.createObjectNode();
-        ack.put("type", "ack");
-        ack.put("clientSeq", clientSeq);
-        ack.put("seq", seq);
-        from.send(ack.toString());
     }
 
     /**
@@ -124,26 +148,31 @@ final class CollabRoom {
      * validate → op_log 落库 → apply → seq 推进 → 广播 管道，只是没有 from 会话与 ack。
      * 返回应用后的权威 seq。校验失败抛 {@link CollabOpRejectedException}，不落库不广播。
      */
-    synchronized long applyServerOps(String actorId, List<JsonNode> ops) {
-        if (ops == null || ops.isEmpty()) {
+    long applyServerOps(String actorId, List<JsonNode> ops) {
+        stateLock.lock();
+        try {
+            if (ops == null || ops.isEmpty()) {
+                return seq;
+            }
+            for (int i = 0; i < ops.size(); i++) {
+                CollabOpApplier.validate(document, ops.get(i), i);
+            }
+            List<String> opJsons = new ArrayList<>(ops.size());
+            for (JsonNode op : ops) {
+                opJsons.add(op.toString());
+            }
+            opLog.appendBatch(projectId, seq, actorId, opJsons);
+            for (int i = 0; i < ops.size(); i++) {
+                CollabOpApplier.apply(document, ops.get(i), i);
+            }
+            seq += ops.size();
+            lastActorId = actorId;
+            dirty = true;
+            broadcast(opsEnvelope(actorId, ops));
             return seq;
+        } finally {
+            stateLock.unlock();
         }
-        for (int i = 0; i < ops.size(); i++) {
-            CollabOpApplier.validate(document, ops.get(i), i);
-        }
-        List<String> opJsons = new ArrayList<>(ops.size());
-        for (JsonNode op : ops) {
-            opJsons.add(op.toString());
-        }
-        opLog.appendBatch(projectId, seq, actorId, opJsons);
-        for (int i = 0; i < ops.size(); i++) {
-            CollabOpApplier.apply(document, ops.get(i), i);
-        }
-        seq += ops.size();
-        lastActorId = actorId;
-        dirty = true;
-        broadcast(opsEnvelope(actorId, ops));
-        return seq;
     }
 
     private String opsEnvelope(String actorId, List<JsonNode> ops) {
@@ -157,18 +186,23 @@ final class CollabRoom {
     }
 
     /** 断线重连补发：按 seq 区间回放 op_log；房间尚无该区间（过期截断）返回 false 让调用方回快照。 */
-    synchronized boolean replaySince(CollabSession session, long lastSeq) {
-        if (lastSeq >= seq) {
+    boolean replaySince(CollabSession session, long lastSeq) {
+        stateLock.lock();
+        try {
+            if (lastSeq >= seq) {
+                return true;
+            }
+            if (lastSeq < lastFlushedSeq - 1) {
+                return false; // 超过日志保留基线，回快照
+            }
+            List<CollabOpLogRepository.OpLogEntry> entries = opLog.listSince(projectId, lastSeq, Integer.MAX_VALUE);
+            for (CollabOpLogRepository.OpLogEntry entry : entries) {
+                session.send(opsMessage(entry.actorId(), entry.seq(), singletonList(entry.opJson())));
+            }
             return true;
+        } finally {
+            stateLock.unlock();
         }
-        if (lastSeq < lastFlushedSeq - 1) {
-            return false; // 超过日志保留基线，回快照
-        }
-        List<CollabOpLogRepository.OpLogEntry> entries = opLog.listSince(projectId, lastSeq, Integer.MAX_VALUE);
-        for (CollabOpLogRepository.OpLogEntry entry : entries) {
-            session.send(opsMessage(entry.actorId(), entry.seq(), singletonList(entry.opJson())));
-        }
-        return true;
     }
 
     /** 房间重建：document 基线 + log 尾部重放（崩溃/驱逐后拉起）。 */
@@ -184,59 +218,114 @@ final class CollabRoom {
      * 并发冲突后由 flush 路径调用：内存里已 apply 的 op 都已落 op_log（append 先于 apply），
      * 重放即可无损恢复；重放出的尾部仍是脏的，需要再次 flush。
      */
-    synchronized void rebuild(ProjectWorkspaceRepository.WorkspaceSnapshot snapshot) {
-        ObjectNode rebuilt;
-        long baseSeq;
-        long flushedSeq;
-        long rowRevision;
-        if (snapshot == null) {
-            rebuilt = mapper.createObjectNode();
-            baseSeq = 0;
-            flushedSeq = 0;
-            rowRevision = 0;
-        } else {
-            try {
-                rebuilt = (ObjectNode) mapper.readTree(snapshot.documentJson());
-            } catch (IOException exception) {
-                throw new IllegalStateException("workspace document corrupt: " + projectId, exception);
+    void rebuild(ProjectWorkspaceRepository.WorkspaceSnapshot snapshot) {
+        stateLock.lock();
+        try {
+            ObjectNode rebuilt;
+            long baseSeq;
+            long flushedSeq;
+            long rowRevision;
+            if (snapshot == null) {
+                rebuilt = mapper.createObjectNode();
+                baseSeq = 0;
+                flushedSeq = 0;
+                rowRevision = 0;
+            } else {
+                try {
+                    rebuilt = (ObjectNode) mapper.readTree(snapshot.documentJson());
+                } catch (IOException exception) {
+                    throw new IllegalStateException("workspace document corrupt: " + projectId, exception);
+                }
+                baseSeq = snapshot.lastAppliedSeq();
+                flushedSeq = snapshot.lastAppliedSeq();
+                rowRevision = snapshot.revision();
             }
-            baseSeq = snapshot.lastAppliedSeq();
-            flushedSeq = snapshot.lastAppliedSeq();
-            rowRevision = snapshot.revision();
-        }
-        ensureEnvelope(rebuilt, projectId);
-        List<CollabOpLogRepository.OpLogEntry> tail = opLog.listSince(projectId, flushedSeq, Integer.MAX_VALUE);
-        for (CollabOpLogRepository.OpLogEntry entry : tail) {
-            try {
-                CollabOpApplier.apply(rebuilt, mapper.readTree(entry.opJson()), 0);
-            } catch (Exception exception) {
-                log.warn("collab room {} skip unapplicable log entry seq={}", projectId, entry.seq());
+            ensureEnvelope(rebuilt, projectId);
+            List<CollabOpLogRepository.OpLogEntry> tail = opLog.listSince(projectId, flushedSeq, Integer.MAX_VALUE);
+            for (CollabOpLogRepository.OpLogEntry entry : tail) {
+                try {
+                    CollabOpApplier.apply(rebuilt, mapper.readTree(entry.opJson()), 0);
+                } catch (Exception exception) {
+                    log.warn("collab room {} skip unapplicable log entry seq={}", projectId, entry.seq());
+                }
+                baseSeq = Math.max(baseSeq, entry.seq());
             }
-            baseSeq = Math.max(baseSeq, entry.seq());
+            this.document = rebuilt;
+            this.seq = baseSeq;
+            this.lastFlushedSeq = flushedSeq;
+            this.revision = rowRevision;
+            this.dirty = baseSeq > flushedSeq;
+        } finally {
+            stateLock.unlock();
         }
-        this.document = rebuilt;
-        this.seq = baseSeq;
-        this.lastFlushedSeq = flushedSeq;
-        this.revision = rowRevision;
-        this.dirty = baseSeq > flushedSeq;
     }
 
     /**
-     * 受 revision 守卫的 flush（CAS）：仅当行仍停在本房间加载/上次 flush 后的 revision 才落文档
-     * 并推进 last_applied_seq。返回 false 表示行已被并发写者（REST PUT / 其他实例 flush）推进，
-     * 调用方须 {@link #rebuild} 后重试；抛异常时脏标记与内存文档保持不变（op 已落 op_log）。
+     * 每房间串行化的受 revision 守卫 flush（含一次并发冲突重载重试）：
+     * - {@code flushLock} 保证定时防抖、leave、驱逐、MCP 写不会并发撞 revision 或交错 rebuild；
+     * - PostgreSQL {@code flushDocument} / {@code findSnapshot} 均在 {@code stateLock} 外执行，
+     *   落库期间不阻塞实时 {@link #handleOps} / {@link #registerSession} / {@link #documentJson}；
+     * - 落库期间若新 op 推进了 {@code seq}，脏标记保持 true 并返回 false，确保新 op 不会被误判为已落库。
      */
-    synchronized boolean flushGuarded(ProjectWorkspaceRepository workspaces) throws Exception {
-        long flushSeq = this.seq;
-        int rows = workspaces.flushDocument(projectId, revision, mapper.writeValueAsString(document),
-                flushSeq, Instant.now(), lastActorId);
+    boolean flush(ProjectWorkspaceRepository workspaces) throws Exception {
+        flushLock.lock();
+        try {
+            if (!dirty) {
+                return true;
+            }
+            if (flushSnapshotOnce(workspaces)) {
+                return !dirty;
+            }
+            // 行 revision 已被并发写者（REST PUT / 其他实例 flush）推进：按 load 同一语义重载
+            // （最新行 + 未落库 op 重放）后重试一次；仍冲突则保持脏，等下次 flush。
+            rebuild(workspaces.findSnapshot(projectId));
+            if (!dirty) {
+                return true; // 并发写者已把同一批 op 落库：重载后无未落库 op
+            }
+            if (flushSnapshotOnce(workspaces)) {
+                return !dirty;
+            }
+            log.warn("collab flush for {} still conflicting; room stays dirty at revision {}",
+                    projectId, revision);
+            return false;
+        } finally {
+            flushLock.unlock();
+        }
+    }
+
+    private boolean flushSnapshotOnce(ProjectWorkspaceRepository workspaces) throws Exception {
+        long flushSeq;
+        long expectedRevision;
+        String serialized;
+        String actor;
+        stateLock.lock();
+        try {
+            if (!dirty) {
+                return true;
+            }
+            flushSeq = this.seq;
+            expectedRevision = this.revision;
+            serialized = mapper.writeValueAsString(this.document);
+            actor = this.lastActorId;
+        } finally {
+            stateLock.unlock();
+        }
+
+        int rows = workspaces.flushDocument(projectId, expectedRevision, serialized,
+                flushSeq, Instant.now(), actor);
         if (rows != 1) {
             return false;
         }
-        this.lastFlushedSeq = Math.max(this.lastFlushedSeq, flushSeq);
-        this.revision = revision + 1;
-        this.dirty = false;
-        return true;
+
+        stateLock.lock();
+        try {
+            this.lastFlushedSeq = Math.max(this.lastFlushedSeq, flushSeq);
+            this.revision = expectedRevision + 1;
+            this.dirty = this.seq > this.lastFlushedSeq;
+            return true;
+        } finally {
+            stateLock.unlock();
+        }
     }
 
     /**
