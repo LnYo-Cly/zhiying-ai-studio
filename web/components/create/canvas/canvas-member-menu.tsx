@@ -118,28 +118,28 @@ export function CanvasMemberMenu({ projectId, onRoleResolved }: {
         {members === null ? (
           <p className="px-1 py-1.5 text-[11px] text-ink-floor">成员列表加载失败或无权查看</p>
         ) : (
-          <ul className="max-h-56 overflow-y-auto" data-member-list>
+          <ul className="max-h-56 divide-y divide-line-soft/60 overflow-y-auto" data-member-list>
             {members.map((member) => (
-              <li key={member.userId} className="flex items-center gap-2 rounded px-1 py-1.5 hover:bg-surface-hover/50">
-                <span className="grid size-6 shrink-0 place-items-center rounded-full bg-ink/10 text-[10px] font-black text-ink">
+              <li key={member.userId} className="flex items-center gap-2 px-1 py-2 transition-colors hover:bg-surface-hover/50">
+                <span className="grid size-6 shrink-0 place-items-center rounded-full bg-ink/10 text-[11px] font-black text-ink">
                   {(member.displayName || member.email || "U").slice(0, 1).toUpperCase()}
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-xs font-semibold text-ink">{member.displayName || member.email}</span>
-                  <span className="block truncate text-[10px] text-ink-floor">{member.email}</span>
+                  <span className="block truncate text-[11px] text-ink-floor">{member.email}</span>
                 </span>
                 {member.role === "owner" ? (
-                  <span className="shrink-0 text-[10px] font-bold text-accent-warning/80">所有者</span>
+                  <span className="shrink-0 text-[11px] font-bold text-accent-warning/80">所有者</span>
                 ) : isOwner ? (
                   <span className="flex shrink-0 items-center gap-0.5">
                     <Button
                       type="button" size="sm" variant={member.role === "editor" ? "secondary" : "ghost"}
-                      className="h-6 px-1.5 text-[10px]"
+                      className="h-6 px-1.5 text-[11px]"
                       onClick={() => void changeRole(member, "editor")}
                     >编辑</Button>
                     <Button
                       type="button" size="sm" variant={member.role === "viewer" ? "secondary" : "ghost"}
-                      className="h-6 px-1.5 text-[10px]"
+                      className="h-6 px-1.5 text-[11px]"
                       onClick={() => void changeRole(member, "viewer")}
                     >只读</Button>
                     <Button type="button" size="sm" variant="ghost" className="size-6 p-0 text-ink-floor" aria-label={`移除 ${member.email}`} onClick={() => void kick(member)}>
@@ -147,7 +147,7 @@ export function CanvasMemberMenu({ projectId, onRoleResolved }: {
                     </Button>
                   </span>
                 ) : (
-                  <span className="shrink-0 text-[10px] text-ink-floor">{member.role === "editor" ? "可编辑" : "只读"}</span>
+                  <span className="shrink-0 text-[11px] text-ink-floor">{member.role === "editor" ? "可编辑" : "只读"}</span>
                 )}
               </li>
             ))}
@@ -167,7 +167,7 @@ export function CanvasMemberMenu({ projectId, onRoleResolved }: {
                 aria-checked={policy[key]}
                 aria-label={label}
                 data-policy={key}
-                className="flex w-full items-center justify-between rounded px-1 py-1 text-[11px] text-ink hover:bg-surface-hover"
+                className="flex w-full items-center justify-between rounded-lg px-1 py-1 text-[11px] text-ink hover:bg-surface-hover"
                 onClick={() => void togglePolicy(key)}
               >
                 <span>{label}</span>
@@ -178,7 +178,7 @@ export function CanvasMemberMenu({ projectId, onRoleResolved }: {
             ))}
           </div>
         ) : restrictedEditor ? (
-          <p className="border-t border-line-soft px-1 pt-1 text-[10px] leading-relaxed text-ink-floor" data-policy-hint>
+          <p className="border-t border-line-soft px-1 pt-1 text-[11px] leading-relaxed text-ink-floor" data-policy-hint>
             {videoGenerationRestricted(myRole, policy) ? "视频生成仅项目所有者可发起；" : ""}
             {agentApprovalRestricted(myRole, policy) ? "Agent 操作需项目所有者批准；" : ""}
             这是项目所有者设置的协作策略。
@@ -186,11 +186,11 @@ export function CanvasMemberMenu({ projectId, onRoleResolved }: {
         ) : null}
         {isOwner ? (
           <div className="flex items-center gap-1 border-t border-line-soft pt-1">
-            <button type="button" className="w-full rounded px-1 py-1 text-[10px] text-canvas-emphasis hover:bg-surface-hover" data-share-enable
+            <button type="button" className="w-full rounded-lg px-1 py-1 text-[11px] text-canvas-emphasis hover:bg-surface-hover" data-share-enable
               onClick={() => { void enableProjectShare(projectId).then((token) => { void navigator.clipboard.writeText(`${window.location.origin}/canvas?projectId=${projectId}&share=${token}`).catch(() => undefined); setNotice("分享链接已复制（持链者登录后自动成为只读成员）"); }).catch((e) => setNotice(e instanceof Error ? e.message : "分享开启失败")); }}>
               生成分享链接（只读）
             </button>
-            <button type="button" className="w-full rounded px-1 py-1 text-[10px] text-ink-floor hover:text-accent-danger" data-share-disable
+            <button type="button" className="w-full rounded-lg px-1 py-1 text-[11px] text-ink-floor hover:text-accent-danger" data-share-disable
               onClick={() => { void disableProjectShare(projectId).then(() => setNotice("已关闭分享（链接作废，已加入的成员保留）")).catch(() => setNotice("关闭失败")); }}>
               关闭分享
             </button>
@@ -204,20 +204,20 @@ export function CanvasMemberMenu({ projectId, onRoleResolved }: {
               onKeyDown={(event) => { if (event.key === "Enter") void invite(); }}
               placeholder="队友邮箱（需已注册）"
               aria-label="邀请成员邮箱"
-              className="h-8 min-w-0 flex-1 rounded-md bg-surface-input px-2 text-xs text-ink outline-none placeholder:text-ink-floor focus-visible:ring-2 focus-visible:ring-line-strong"
+              className="h-8 min-w-0 flex-1 rounded-lg bg-surface-input px-2 text-xs text-ink outline-none placeholder:text-ink-floor focus-visible:ring-2 focus-visible:ring-line-strong"
               data-member-invite-email
             />
             <Button
               type="button" size="sm" variant={inviteRole === "viewer" ? "ghost" : "secondary"}
-              className="h-8 px-2 text-[10px]" aria-label="邀请角色"
+              className="h-8 px-2 text-[11px]" aria-label="邀请角色"
               onClick={() => setInviteRole(inviteRole === "editor" ? "viewer" : "editor")}
             >{inviteRole === "editor" ? "可编辑" : "只读"}</Button>
-            <Button type="button" size="sm" className="h-8 gap-1 px-2 text-[10px]" disabled={!email.trim()} onClick={() => void invite()} data-member-invite-submit>
+            <Button type="button" size="sm" className="h-8 gap-1 px-2 text-[11px]" disabled={!email.trim()} onClick={() => void invite()} data-member-invite-submit>
               <UserPlus className="size-3" /> 邀请
             </Button>
           </div>
         ) : null}
-        {notice ? <p className="px-1 text-[10px] text-accent-info" data-member-notice>{notice}</p> : null}
+        {notice ? <p className="px-1 text-[11px] text-accent-info" data-member-notice>{notice}</p> : null}
       </PopoverContent>
     </Popover>
   );
