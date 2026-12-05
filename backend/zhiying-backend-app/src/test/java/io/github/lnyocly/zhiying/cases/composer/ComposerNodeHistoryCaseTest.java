@@ -17,15 +17,21 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -55,10 +61,12 @@ class ComposerNodeHistoryCaseTest {
         when(submissions.listSucceededByShot("p1", "node-1", 30)).thenReturn(List.of(
                 succeeded("sub_old", "owner-1", "2026-10-17T06:00:00Z", "ast_old", "旧提示词", "model-a"),
                 succeeded("sub_new", "teammate-2", "2026-10-17T09:00:00Z", "ast_new", "新提示词", "model-b")));
-        when(assets.findByProject("p1", "ast_old")).thenReturn(asset("ast_old"));
-        when(assets.findByProject("p1", "ast_new")).thenReturn(asset("ast_new"));
-        when(files.listByAsset("ast_old")).thenReturn(List.of(file("file_old", "ast_old")));
-        when(files.listByAsset("ast_new")).thenReturn(List.of(file("file_new", "ast_new")));
+        when(assets.findByProjectAndIds(eq("p1"), anyCollection())).thenReturn(Map.of(
+                "ast_old", asset("ast_old"),
+                "ast_new", asset("ast_new")));
+        when(files.listByAssets(anyCollection())).thenReturn(Map.of(
+                "ast_old", List.of(file("file_old", "ast_old")),
+                "ast_new", List.of(file("file_new", "ast_new"))));
 
         ComposerNodeHistoryResponseDTO page = service.list("p1", "node-1");
 
@@ -69,6 +77,10 @@ class ComposerNodeHistoryCaseTest {
         assertEquals("新提示词", page.items().get(0).promptSummary());
         assertEquals(List.of("ast_new"), page.items().get(0).assetIds());
         verify(submissions).listSucceededByShot("p1", "node-1", 30);
+        verify(assets, times(1)).findByProjectAndIds(eq("p1"), anyCollection());
+        verify(files, times(1)).listByAssets(anyCollection());
+        verify(assets, never()).findByProject(anyString(), anyString());
+        verify(files, never()).listByAsset(anyString());
     }
 
     @Test
@@ -80,7 +92,7 @@ class ComposerNodeHistoryCaseTest {
         // 仓内统一约定（ProjectAccessGuard）：不可见项目按「不存在或无权访问」404，不泄露项目是否存在。
         assertEquals(HttpStatus.NOT_FOUND, problem.status());
         assertEquals("project_not_found", problem.code());
-        verify(submissions, org.mockito.Mockito.never()).listSucceededByShot(anyString(), anyString(), anyInt());
+        verify(submissions, never()).listSucceededByShot(anyString(), anyString(), anyInt());
     }
 
     @Test
@@ -89,8 +101,10 @@ class ComposerNodeHistoryCaseTest {
         when(submissions.listSucceededByShot("p1", "node-1", 30)).thenReturn(List.of(
                 succeeded("sub_ok", "owner-1", "2026-10-17T09:00:00Z", "ast_ok", "成功", "model-a"),
                 failed("sub_failed", "owner-1")));
-        when(assets.findByProject("p1", "ast_ok")).thenReturn(asset("ast_ok"));
-        when(files.listByAsset("ast_ok")).thenReturn(List.of(file("file_ok", "ast_ok")));
+        when(assets.findByProjectAndIds(eq("p1"), anyCollection())).thenReturn(Map.of(
+                "ast_ok", asset("ast_ok")));
+        when(files.listByAssets(anyCollection())).thenReturn(Map.of(
+                "ast_ok", List.of(file("file_ok", "ast_ok"))));
 
         ComposerNodeHistoryResponseDTO page = service.list("p1", "node-1");
 
@@ -103,8 +117,10 @@ class ComposerNodeHistoryCaseTest {
         when(projects.findRole("p1", "viewer-1")).thenReturn(ProjectRepository.ROLE_OWNER);
         when(submissions.listSucceededByShot("p1", "node-1", 30)).thenReturn(List.of(
                 succeeded("sub_1", "owner-1", "2026-10-17T09:00:00Z", "ast_1", "雨夜", "model-a")));
-        when(assets.findByProject("p1", "ast_1")).thenReturn(asset("ast_1"));
-        when(files.listByAsset("ast_1")).thenReturn(List.of(file("file_1", "ast_1")));
+        when(assets.findByProjectAndIds(eq("p1"), anyCollection())).thenReturn(Map.of(
+                "ast_1", asset("ast_1")));
+        when(files.listByAssets(anyCollection())).thenReturn(Map.of(
+                "ast_1", List.of(file("file_1", "ast_1"))));
 
         String url = service.list("p1", "node-1").items().get(0).urls().get(0);
 
@@ -114,11 +130,44 @@ class ComposerNodeHistoryCaseTest {
     }
 
     @Test
+    void listBatchesAssetAndFileLookupsAcrossMultipleSubmissionsAndPrefersPreview() {
+        when(projects.findRole("p1", "viewer-1")).thenReturn(ProjectRepository.ROLE_OWNER);
+        when(submissions.listSucceededByShot("p1", "node-1", 30)).thenReturn(List.of(
+                succeededMulti("sub_1", "2026-10-17T08:00:00Z", List.of("ast_a", "ast_shared")),
+                succeededMulti("sub_2", "2026-10-17T09:00:00Z", List.of("ast_shared", "ast_b"))));
+        when(assets.findByProjectAndIds(eq("p1"), anyCollection())).thenAnswer(inv -> {
+            Collection<String> ids = inv.getArgument(1);
+            assertEquals(List.of("ast_a", "ast_shared", "ast_b"), List.copyOf(ids), "应按首次出现顺序去重批量查询");
+            return Map.of(
+                    "ast_a", asset("ast_a"),
+                    "ast_shared", asset("ast_shared"),
+                    "ast_b", asset("ast_b"));
+        });
+        when(files.listByAssets(anyCollection())).thenReturn(Map.of(
+                "ast_a", List.of(file("file_a_orig", "ast_a", "original"), file("file_a_prev", "ast_a", "preview")),
+                "ast_shared", List.of(file("file_shared", "ast_shared", "original")),
+                "ast_b", List.of(file("file_b", "ast_b", "original"))));
+
+        ComposerNodeHistoryResponseDTO page = service.list("p1", "node-1");
+
+        assertEquals(2, page.items().size());
+        assertEquals(2, page.items().get(0).urls().size());
+        assertTrue(page.items().get(1).urls().get(0).contains("/files/file_a_prev/content?"),
+                "同一资产有 preview 时优先选 preview");
+        verify(assets, times(1)).findByProjectAndIds(eq("p1"), anyCollection());
+        verify(files, times(1)).listByAssets(anyCollection());
+        verify(assets, never()).findByProject(anyString(), anyString());
+        verify(files, never()).listByAsset(anyString());
+    }
+
+    @Test
     void emptyHistoryReturnsEmptyItems() {
         when(projects.findRole("p1", "viewer-1")).thenReturn(ProjectRepository.ROLE_EDITOR);
         when(submissions.listSucceededByShot("p1", "node-1", 30)).thenReturn(List.of());
 
         assertTrue(service.list("p1", "node-1").items().isEmpty());
+        verify(assets, never()).findByProjectAndIds(anyString(), anyCollection());
+        verify(files, never()).listByAssets(anyCollection());
     }
 
     private static ComposerSubmission succeeded(String id, String userId, String createdAt,
@@ -144,8 +193,21 @@ class ComposerNodeHistoryCaseTest {
                 null, null, null, now, now);
     }
 
+    private static ComposerSubmission succeededMulti(String id, String createdAt, List<String> assetIds) {
+        String draft = "{\"projectId\":\"p1\",\"nodeId\":\"node-1\",\"prompt\":\"batch\",\"modelId\":\"model-a\"}";
+        String quoted = assetIds.stream().map(a -> "\"" + a + "\"").reduce((a, b) -> a + "," + b).orElse("");
+        String result = "{\"assetIds\":[" + quoted + "]}";
+        Instant time = Instant.parse(createdAt);
+        return new ComposerSubmission(id, "owner-1", "req_" + id, "quote_1", "fp", draft,
+                "succeeded", "image", null, 1, 100, 1, result, null, null, time, time);
+    }
+
     private static AssetFileEntity file(String id, String assetId) {
-        AssetFileEntity value = new AssetFileEntity(id, assetId, "original",
+        return file(id, assetId, "original");
+    }
+
+    private static AssetFileEntity file(String id, String assetId, String kind) {
+        AssetFileEntity value = new AssetFileEntity(id, assetId, kind,
                 "storage://bucket/" + id, "hash_" + id, 1024, id + ".png", "image/png",
                 Instant.parse("2026-10-17T09:00:00Z"));
         value.setObjectHash("hash_" + id);

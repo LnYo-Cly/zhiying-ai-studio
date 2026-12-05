@@ -6,7 +6,11 @@ import io.github.lnyocly.zhiying.infrastructure.library.dao.IAssetFileDao;
 import io.github.lnyocly.zhiying.infrastructure.library.dao.po.AssetFilePO;
 import org.springframework.stereotype.Repository;
 
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 @Repository
 public class AssetFileRepositoryAdapter implements AssetFileRepository {
@@ -20,6 +24,25 @@ public class AssetFileRepositoryAdapter implements AssetFileRepository {
     @Override
     public List<AssetFileEntity> listByAsset(String assetId) {
         return dao.listByAsset(assetId).stream().map(this::toEntity).toList();
+    }
+
+    @Override
+    public Map<String, List<AssetFileEntity>> listByAssets(Collection<String> assetIds) {
+        if (assetIds == null || assetIds.isEmpty()) {
+            return Map.of();
+        }
+        List<String> distinctIds = assetIds.stream()
+                .filter(id -> id != null && !id.isBlank())
+                .distinct()
+                .toList();
+        if (distinctIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, List<AssetFileEntity>> grouped = new LinkedHashMap<>();
+        for (AssetFilePO po : dao.listByAssets(distinctIds)) {
+            grouped.computeIfAbsent(po.getAssetId(), ignored -> new ArrayList<>()).add(toEntity(po));
+        }
+        return grouped;
     }
 
     @Override

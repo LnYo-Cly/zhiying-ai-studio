@@ -93,6 +93,23 @@ public interface IAssetDao {
             @Param("assetId") String assetId
     );
 
+    /** 批量按项目 + id 查未删除资产；空集合由调用方短路，绝不生成 in ()。 */
+    @Select("""
+            <script>
+            select id, project_id, owner_user_id, type, name, status, tags, metadata,
+                   storage_uri, preview_uri, deleted_at, created_at, updated_at
+            from library_asset
+            where project_id = #{projectId}
+              and deleted_at is null
+              and id in
+              <foreach collection="assetIds" item="assetId" open="(" separator="," close=")">#{assetId}</foreach>
+            </script>
+            """)
+    List<AssetPO> listByProjectAndIds(
+            @Param("projectId") String projectId,
+            @Param("assetIds") List<String> assetIds
+    );
+
     @Select("""
             select id, project_id, owner_user_id, type, name, status, tags, metadata,
                    storage_uri, preview_uri, deleted_at, created_at, updated_at

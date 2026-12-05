@@ -7,6 +7,8 @@ import io.github.lnyocly.zhiying.infrastructure.library.dao.po.AssetPO;
 import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
+import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -40,6 +42,25 @@ public class AssetRepositoryAdapter implements AssetRepository {
     public AssetEntity findByProject(String projectId, String assetId) {
         AssetPO asset = dao.findByProject(projectId, assetId);
         return asset == null ? null : toEntity(asset);
+    }
+
+    @Override
+    public Map<String, AssetEntity> findByProjectAndIds(String projectId, Collection<String> assetIds) {
+        if (projectId == null || assetIds == null || assetIds.isEmpty()) {
+            return Map.of();
+        }
+        List<String> distinctIds = assetIds.stream()
+                .filter(id -> id != null && !id.isBlank())
+                .distinct()
+                .toList();
+        if (distinctIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, AssetEntity> byId = new LinkedHashMap<>();
+        for (AssetPO po : dao.listByProjectAndIds(projectId, distinctIds)) {
+            byId.put(po.getId(), toEntity(po));
+        }
+        return byId;
     }
 
     @Override
