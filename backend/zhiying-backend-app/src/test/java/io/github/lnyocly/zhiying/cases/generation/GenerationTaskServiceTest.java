@@ -424,6 +424,36 @@ class GenerationTaskServiceTest {
                 objectMapper.readTree(received.get(0)).path("status").asText());
     }
 
+    /** 并发竞态回归：首次读出非终态、订阅窗口内任务转为终态时，必须复读出终态并立即关闭订阅句柄。 */
+    @Test
+    void streamEventsClosesSubscriptionWhenTaskTurnsTerminalDuringSubscribe() {
+        java.util.concurrent.atomic.AtomicInteger closeCalls = new java.util.concurrent.atomic.AtomicInteger();
+        io.github.lnyocly.zhiying.domain.generation.adapter.port.GenerationEventBus racingBus =
+                new io.github.lnyocly.zhiying.domain.generation.adapter.port.GenerationEventBus() {
+                    @Override
+                    public void publish(String taskId, String snapshotJson) { }
+
+                    @Override
+                    public AutoCloseable subscribe(String taskId, java.util.function.Consumer<String> listener) {
+                        // 模拟 worker/cancel 在首次读与订阅之间将任务推进至终态
+                        repository.cancel(taskId);
+                        return closeCalls::incrementAndGet;
+                    }
+                };
+        GenerationTaskCaseImpl racingService = new GenerationTaskCaseImpl(
+                repository, objectMapper, featureFlags(), audit(), catalog(),
+                () -> "user-1", fakeQueue(), racingBus, noAssetContent(), permissiveBilling(),
+                new GenerationTerminalEffects(null, null, objectMapper));
+        GenerationTaskResponseDTO created = racingService.create(request("shot_race", "推镜"), null);
+
+        GenerationEventStream stream = racingService.streamEvents(created.taskId(), payload -> { });
+
+        assertEquals(true, stream.terminal(), "复读终态必须收敛为 terminal=true，避免客户端悬挂等待");
+        assertEquals("cancelled", stream.snapshot().status());
+        assertEquals(null, stream.liveUpdates());
+        assertEquals(1, closeCalls.get(), "竞态提前退出的订阅句柄必须立即关闭");
+    }
+
     private FeatureFlagCaseImpl featureFlags() {
         FeatureFlagRepository repo = new FeatureFlagRepository() {
             @Override

@@ -16,11 +16,13 @@ import java.util.concurrent.Delayed;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -82,6 +84,42 @@ class GenerationTaskControllerSseTest {
         scheduler.task.run();
         assertTrue(result.getResponse().getContentAsString().contains(":hb"),
                 result.getResponse().getContentAsString());
+    }
+
+    /** 快照序列化异常时必须立即释放已挂的 liveUpdates 订阅句柄，且不得排心跳。 */
+    @Test
+    void cleanupClosesSubscriptionWhenSnapshotSerializationFails() {
+        AtomicInteger closeCalls = new AtomicInteger();
+        StubCase service = new StubCase(snapshot("gen_err", "queued"), false, closeCalls::incrementAndGet);
+        ObjectMapper failingMapper = new ObjectMapper() {
+            @Override
+            public String writeValueAsString(Object value) throws com.fasterxml.jackson.core.JsonProcessingException {
+                throw new com.fasterxml.jackson.core.JsonGenerationException("boom", (com.fasterxml.jackson.core.JsonGenerator) null);
+            }
+        };
+        GenerationTaskController controller = new GenerationTaskController(service, scheduler, failingMapper);
+
+        assertThrows(IllegalStateException.class, () -> controller.events("gen_err"));
+        assertEquals(1, closeCalls.get(), "序列化失败后必须关闭 liveUpdates 防止总线泄漏");
+        assertNull(scheduler.task, "失败路径不得排心跳");
+    }
+
+    /** 连接断开导致发送失败时，心跳与订阅句柄必须幂等清理（各自仅释放一次）。 */
+    @Test
+    void sendFailureIdempotentlyCancelsHeartbeatAndClosesSubscription() {
+        AtomicInteger closeCalls = new AtomicInteger();
+        StubCase service = new StubCase(snapshot("gen_dc", "running"), false, closeCalls::incrementAndGet);
+        GenerationTaskController controller = controller(service);
+
+        var response = controller.events("gen_dc");
+        assertNotNull(response.getBody());
+        // 模拟客户端断连后 emitter 关闭，后续心跳写入抛出 IllegalStateException
+        response.getBody().complete();
+        scheduler.task.run();
+        service.listener.accept("{\"status\":\"running\"}");
+
+        assertEquals(1, closeCalls.get(), "订阅句柄应且仅应关闭一次");
+        assertEquals(1, scheduler.cancelCalls.get(), "心跳任务应且仅应取消一次");
     }
 
     private GenerationTaskController controller(StubCase service) {
@@ -168,6 +206,7 @@ class GenerationTaskControllerSseTest {
         Runnable task;
         long initialDelaySeconds;
         long periodSeconds;
+        final AtomicInteger cancelCalls = new AtomicInteger();
 
         RecordingScheduler() {
             super(0);
@@ -179,14 +218,20 @@ class GenerationTaskControllerSseTest {
             this.task = command;
             this.initialDelaySeconds = unit.toSeconds(initialDelay);
             this.periodSeconds = unit.toSeconds(period);
-            return new DoneFuture();
+            return new DoneFuture(cancelCalls);
         }
 
         private static final class DoneFuture implements ScheduledFuture<Object> {
+            private final AtomicInteger cancelCalls;
+
+            DoneFuture(AtomicInteger cancelCalls) {
+                this.cancelCalls = cancelCalls;
+            }
+
             public long getDelay(TimeUnit unit) { return 0; }
             public int compareTo(Delayed other) { return 0; }
-            public boolean cancel(boolean mayInterrupt) { return true; }
-            public boolean isCancelled() { return false; }
+            public boolean cancel(boolean mayInterrupt) { cancelCalls.incrementAndGet(); return true; }
+            public boolean isCancelled() { return cancelCalls.get() > 0; }
             public boolean isDone() { return true; }
             public Object get() { return null; }
             public Object get(long timeout, TimeUnit unit) { return null; }
