@@ -97,7 +97,7 @@ export function ShotsPromptTable({ content, scriptNodeId, shotMedia }: {
         <span className="text-[11px] font-bold text-ink" data-shot-batch-summary>
           {rows.length}个分镜已接 {modelLabel} + {ratio}
         </span>
-        <span className="text-[10px] text-ink-floor">
+        <span className="text-[11px] text-ink-floor">
           {unreferenced ? `${unreferenced} 镜未接参考` : "素材齐备"} · 未启动生成
         </span>
         <div className="min-w-0 flex-1" />
@@ -108,7 +108,7 @@ export function ShotsPromptTable({ content, scriptNodeId, shotMedia }: {
             </PopoverTrigger>
             <PopoverContent align="end" className="w-52 p-1.5">
               {models.map((model) => (
-                <button key={model.id} type="button" className={`flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-[12px] transition hover:bg-surface-hover ${model.id === modelId ? "font-bold text-ink" : "text-ink-soft"}`} onClick={() => setModelId(model.id)}>
+                <button key={model.id} type="button" className={`flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-xs transition hover:bg-surface-hover ${model.id === modelId ? "font-bold text-ink" : "text-ink-soft"}`} onClick={() => setModelId(model.id)}>
                   <span className="truncate">{model.displayName}</span>
                   {model.id === modelId ? <Check className="size-3 shrink-0" /> : null}
                 </button>
@@ -124,7 +124,7 @@ export function ShotsPromptTable({ content, scriptNodeId, shotMedia }: {
       <div className="overflow-x-auto rounded-xl border border-line-soft">
         <table className="w-full min-w-[560px] border-collapse text-left text-[11px]">
           <thead>
-            <tr className="border-b border-line-soft bg-surface-node/60 text-[10px] font-bold text-ink-floor">
+            <tr className="border-b border-line-soft bg-surface-node/60 text-[11px] font-bold text-ink-floor">
               <th className="px-2 py-1.5 font-bold">EP</th>
               <th className="px-2 py-1.5 font-bold">镜头</th>
               <th className="px-2 py-1.5 font-bold">镜头名</th>
@@ -141,7 +141,7 @@ export function ShotsPromptTable({ content, scriptNodeId, shotMedia }: {
                 <td className="max-w-48 truncate px-2 py-1.5 text-ink-soft" title={shot.promptOverride ?? shotToVideoPrompt(shot, scene)}>
                   {shotRowTitle(shot)}
                 </td>
-                <td className="px-2 py-1.5 font-mono text-[10px] text-ink-floor" title={videoNodeId}>
+                <td className="px-2 py-1.5 font-mono text-[11px] text-ink-floor" title={videoNodeId}>
                   {videoNodeId ? `…${videoNodeId.slice(-6)}` : "—"}
                 </td>
                 <td className="px-2 py-1.5 tabular-nums text-ink-muted">{shot.durationSeconds}s</td>

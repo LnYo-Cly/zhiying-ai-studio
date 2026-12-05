@@ -172,7 +172,7 @@ export function FilmTab({
       {/* 工具条：画幅/计数 + BGM/字幕/全屏/合成 */}
       <div className="flex items-center justify-between gap-2 border-b border-line-soft px-3 py-2">
         <p className="flex items-center gap-1.5 text-xs text-ink-muted">
-          <Badge variant="outline" className="tabular-nums text-[10px] text-ink-muted" data-film-ratio={ratio}>{ratio}</Badge>
+          <Badge variant="outline" className="tabular-nums text-[11px] text-ink-muted" data-film-ratio={ratio}>{ratio}</Badge>
           {sorted.length} 镜 · 约 <span className="tabular-nums">{formatTimecode(totalSeconds)}</span>
           {missing > 0 ? ` · ${missing} 镜缺视频` : ""}
         </p>

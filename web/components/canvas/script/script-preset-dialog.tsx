@@ -85,7 +85,7 @@ export function ScriptPresetDialog({ open, onOpenChange, onSubmit }: ScriptPrese
                 )}
               >
                 <div className="text-xs font-medium">{item.title}</div>
-                <div className="mt-0.5 line-clamp-1 text-[10px] text-ink-floor">{item.tagline}</div>
+                <div className="mt-0.5 line-clamp-1 text-[11px] text-ink-floor">{item.tagline}</div>
               </button>
             ))}
           </aside>

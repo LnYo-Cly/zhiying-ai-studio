@@ -57,11 +57,11 @@ export function ScriptExpand({ onAppend, onNotice, primary }: {
         <textarea
           value={synopsis}
           onChange={(e) => setSynopsis(e.target.value)}
-          className="h-20 w-full resize-none rounded bg-surface-input px-2 py-1.5 text-[12px] leading-5 text-ink outline-none ring-line-strong placeholder:text-ink-floor focus:ring-1"
+          className="h-20 w-full resize-none rounded bg-surface-input px-2 py-1.5 text-xs leading-5 text-ink outline-none ring-line-strong placeholder:text-ink-floor focus:ring-1"
           placeholder="几句话的故事梗概…（扩写结果追加为新场次）"
           aria-label="故事梗概"
         />
-        {error ? <p role="alert" className="mt-1 text-[11px] text-red-300">{error}</p> : null}
+        {error ? <p role="alert" className="mt-1 text-[11px] text-accent-danger">{error}</p> : null}
         <div className="mt-1.5 flex justify-end">
           <Button type="button" size="sm" className="h-6 px-2 text-[11px]" disabled={busy || !synopsis.trim()} onClick={() => void run()}>
             {busy ? "扩写中…" : "开始扩写"}

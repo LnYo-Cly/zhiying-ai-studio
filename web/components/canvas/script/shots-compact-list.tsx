@@ -43,9 +43,9 @@ export function ShotsCompactList({ scenes, pending, shotMedia, queueStatus, curr
     <div ref={rootRef} onKeyDown={onKeyDown} className="space-y-3" data-shots-compact>
       {scenes.map((scene) => (
         <section key={scene.id} data-scene-compact={scene.id}>
-          <p className="mb-1 text-[12px] font-black text-ink">
+          <p className="mb-1 text-xs font-black text-ink">
             {scene.heading}
-            <span className="ml-1.5 text-[10px] font-normal text-ink-floor">{scene.shots.length} 镜</span>
+            <span className="ml-1.5 text-[11px] font-normal text-ink-floor">{scene.shots.length} 镜</span>
           </p>
           <div className="divide-y divide-line-soft overflow-hidden rounded-xl border border-line-soft bg-surface-node/60">
             {scene.shots.map((shot) => (
@@ -126,8 +126,8 @@ function CompactRow({ scene, shot, pending, queueStatus, media, currentAssetIds,
         {shot.visual ? <span className="ml-1.5 align-baseline">{shot.visual}</span> : null}
       </span>
       <span className="shrink-0 text-[11px] tabular-nums text-ink-floor">{shot.durationSeconds}s</span>
-      <span className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-bold ${main.cls}`} data-compact-status={main.text}>{main.text}</span>
-      {needVoice ? <span className="shrink-0 rounded-full bg-violet-400/10 px-1.5 py-0.5 text-[10px] font-bold text-violet-300">缺配音</span> : null}
+      <span className={`shrink-0 rounded-full px-1.5 py-0.5 text-[11px] font-bold ${main.cls}`} data-compact-status={main.text}>{main.text}</span>
+      {needVoice ? <span className="shrink-0 rounded-full bg-violet-400/10 px-1.5 py-0.5 text-[11px] font-bold text-violet-300">缺配音</span> : null}
       <span className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
         <button type="button" className="grid size-6 place-items-center rounded text-ink-floor hover:bg-surface-hover hover:text-ink disabled:opacity-40" disabled={busy} onClick={(e) => { stop(e); onGenerateFirstFrame(scene, shot); }} title={shot.firstFrameNodeId ? "重新生成画面" : "生成画面"} aria-label="生成画面">
           <ImagePlus className="size-3" />

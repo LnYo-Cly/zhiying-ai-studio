@@ -247,8 +247,8 @@ export function ShotsTab({
           <section key={scene.id} className="mb-4" data-scene-group={scene.id}>
             {/* 场级工具条 */}
             <div className="mb-2 flex items-center gap-2">
-              <span className="text-[13px] font-black text-ink">{scene.heading}</span>
-              <span className="text-[10px] text-ink-floor">{scene.shots.length} 镜</span>
+              <span className="text-xs font-black text-ink">{scene.heading}</span>
+              <span className="text-[11px] text-ink-floor">{scene.shots.length} 镜</span>
               <div className="min-w-0 flex-1" />
               <Button type="button" variant="outline" size="sm" className="h-6 gap-1 border-line px-2 text-[11px] text-ink-muted hover:bg-surface-hover hover:text-ink" disabled={!shotQueue || quoting} onClick={() => void quoteBatch(scene.shots.filter((sh) => !frameAlive(sh)).map((sh) => ({ scene, shot: sh, kind: "image" as const })))}>
                 <ImagePlus className="size-3" />整场生成画面
@@ -272,7 +272,7 @@ export function ShotsTab({
               </Popover>
             </div>
             {scene.stale ? (
-              <div className="mb-2 flex items-center gap-1.5 rounded-lg border border-amber-400/25 bg-accent-warning/10 px-2.5 py-1.5 text-[11px] text-accent-warning">
+              <div className="mb-2 flex items-center gap-1.5 rounded-lg border border-accent-warning/25 bg-accent-warning/10 px-2.5 py-1.5 text-[11px] text-accent-warning">
                 <TriangleAlert className="size-3" />本场正文已修改，镜头可能过期——回「剧本」Tab 重拆此场。
               </div>
             ) : null}

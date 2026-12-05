@@ -175,9 +175,9 @@ export function BatchCharacterVoiceDialog({
 
         <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line-soft bg-surface-node/60 px-3 py-2">
           <div className="flex items-center gap-1.5">
-            <Badge variant="secondary" className="text-[10px] tabular-nums">共 {characters.length} 位角色</Badge>
-            <Badge className="bg-accent-success/15 text-[10px] tabular-nums text-accent-success">已绑定 {boundCount}</Badge>
-            <Badge variant="outline" className="border-accent-warning/40 text-[10px] tabular-nums text-accent-warning">
+            <Badge variant="secondary" className="text-[11px] tabular-nums">共 {characters.length} 位角色</Badge>
+            <Badge className="bg-accent-success/15 text-[11px] tabular-nums text-accent-success">已绑定 {boundCount}</Badge>
+            <Badge variant="outline" className="border-accent-warning/40 text-[11px] tabular-nums text-accent-warning">
               未绑定 {unboundChars.length}
             </Badge>
           </div>

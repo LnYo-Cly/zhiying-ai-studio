@@ -123,7 +123,7 @@ export function ShotUndoBanner({
         data-shot-undo-action
       >
         撤销
-        <kbd className="hidden rounded border border-line-soft bg-surface-deep/70 px-1 text-[9px] font-normal text-ink-floor sm:inline">
+        <kbd className="hidden rounded border border-line-soft bg-surface-deep/70 px-1 text-[11px] font-normal text-ink-floor sm:inline">
           Ctrl+Z
         </kbd>
       </Button>

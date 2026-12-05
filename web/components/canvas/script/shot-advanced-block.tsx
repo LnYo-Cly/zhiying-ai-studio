@@ -94,7 +94,7 @@ export function ShotAdvancedBlock({ shot, previewPrompt, onPatch, projectId, sce
           />
         </label>
       </div>
-      <p className="text-[10px] leading-4 text-ink-floor">首尾帧串联（用上一镜视频尾帧收尾）在视频「首尾帧」模式按「承接上镜」自动生效。</p>
+      <p className="text-[11px] leading-4 text-ink-floor">首尾帧串联（用上一镜视频尾帧收尾）在视频「首尾帧」模式按「承接上镜」自动生效。</p>
     </div>
   );
 }

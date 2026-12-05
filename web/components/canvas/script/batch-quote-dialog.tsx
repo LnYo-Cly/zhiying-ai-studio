@@ -48,9 +48,9 @@ export function BatchQuoteDialog({ open, quoting, rows, draftVideoMode = false, 
         ) : null}
         <div className="max-h-64 overflow-y-auto rounded-lg border border-line-soft" data-quote-rows>
           {rows.map((row) => (
-            <div key={`${row.number}:${row.kind}`} className="flex items-center gap-2 border-b border-line-soft px-3 py-1.5 text-[12px] last:border-b-0">
+            <div key={`${row.number}:${row.kind}`} className="flex items-center gap-2 border-b border-line-soft px-3 py-1.5 text-xs last:border-b-0">
               <span className="w-10 shrink-0 font-bold tabular-nums text-ink">#{row.number}</span>
-              <Badge variant="secondary" className="h-4 px-1.5 text-[9px]">
+              <Badge variant="secondary" className="h-4 px-1.5 text-[11px]">
                 {row.kind === "image" ? "画面" : draftVideoMode ? "视频 · 草稿 480P" : "视频 · 正片"}
               </Badge>
               <span className="min-w-0 flex-1" />

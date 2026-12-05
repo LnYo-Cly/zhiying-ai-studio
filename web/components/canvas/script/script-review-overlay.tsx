@@ -1,5 +1,6 @@
 "use client";
 
+import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { SceneSection } from "@/lib/zhiying/workflow-types";
 
@@ -28,10 +29,10 @@ export function ScriptReviewOverlay({ review, onConfirm, onCancel, onRemoveScene
         {review.map((scene, i) => (
           <div key={i} className="rounded-lg border border-line-soft bg-surface-node/50 p-2.5">
             <div className="mb-1.5 flex items-center justify-between gap-2">
-              <span className="text-[13px] font-bold text-ink">{scene.heading}</span>
+              <span className="text-xs font-bold text-ink">{scene.heading}</span>
               <div className="flex items-center gap-1">
-                <span className="text-[10px] text-ink-floor">{scene.shots.length} 镜</span>
-                <button type="button" className="grid size-5 place-items-center rounded text-ink-floor hover:bg-surface-hover hover:text-ink" onClick={() => onRemoveScene(i)} aria-label="移除此场">✕</button>
+                <span className="text-[11px] text-ink-floor">{scene.shots.length} 镜</span>
+                <button type="button" className="grid size-5 place-items-center rounded text-ink-floor hover:bg-surface-hover hover:text-ink" onClick={() => onRemoveScene(i)} aria-label="移除此场"><X className="size-3" /></button>
               </div>
             </div>
             {scene.synopsis ? <p className="mb-1.5 text-[11px] leading-4 text-ink-muted">{scene.synopsis}</p> : null}

@@ -59,11 +59,11 @@ export function BatchCharacterVoiceRow({
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="truncate text-xs font-bold text-ink">{char.name}</span>
             {isBound ? (
-              <Badge className="gap-1 bg-accent-success/15 text-[10px] text-accent-success" data-voice-status="bound">
+              <Badge className="gap-1 bg-accent-success/15 text-[11px] text-accent-success" data-voice-status="bound">
                 <Check className="size-2.5" />已绑定 · {boundLabel}
               </Badge>
             ) : (
-              <Badge variant="outline" className="border-accent-warning/40 text-[10px] text-accent-warning" data-voice-status="unbound">
+              <Badge variant="outline" className="border-accent-warning/40 text-[11px] text-accent-warning" data-voice-status="unbound">
                 未绑定
               </Badge>
             )}

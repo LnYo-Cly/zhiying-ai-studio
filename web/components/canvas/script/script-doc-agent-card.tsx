@@ -112,7 +112,7 @@ export function ScriptDocAgentCard({
               </Button>
             </div>
           ) : null}
-          <p className="text-[10px] leading-4 text-ink-floor">回复到达后可一键写回文档 / 落场次；随时在 Agent 坞继续对话。</p>
+          <p className="text-[11px] leading-4 text-ink-floor">回复到达后可一键写回文档 / 落场次；随时在 Agent 坞继续对话。</p>
         </div>
       )}
     </aside>

@@ -70,7 +70,7 @@ export function AtMentionAutocomplete({ candidates, activeIndex, onPick }: {
       renderItem={(candidate) => (
         <>
           <span className="min-w-0 flex-1 truncate">{candidate.label}</span>
-          <span className={`shrink-0 rounded px-1 text-[9px] font-bold ${KIND_BADGES[candidate.kind].cls}`}>{KIND_BADGES[candidate.kind].label}</span>
+          <span className={`shrink-0 rounded px-1 text-[11px] font-bold ${KIND_BADGES[candidate.kind].cls}`}>{KIND_BADGES[candidate.kind].label}</span>
         </>
       )}
     />

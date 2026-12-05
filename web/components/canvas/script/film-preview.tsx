@@ -66,11 +66,11 @@ export function FilmPreview({ rows, single, fullscreen, onToggleFullscreen, onCl
         />
       ))}
       <div className="pointer-events-none absolute left-3 top-2.5 flex items-center gap-1.5 text-xs text-white/70">
-        {single ? <Badge variant="outline" className="border-white/30 px-1.5 text-[10px] text-white/80">单镜</Badge> : null}
+        {single ? <Badge variant="outline" className="border-white/30 px-1.5 text-[11px] text-white/80">单镜</Badge> : null}
         <span className="truncate">{single ? "单镜" : "整片"} · #{current?.number} {current?.title}</span>
       </div>
       {current?.audioAssetId ? (
-        <span className="pointer-events-none absolute right-3 top-2.5 rounded bg-white/10 px-1.5 py-0.5 text-[10px] text-white/80" data-film-voiced>
+        <span className="pointer-events-none absolute right-3 top-2.5 rounded bg-white/10 px-1.5 py-0.5 text-[11px] text-white/80" data-film-voiced>
           含配音 · 预览为视频原声
         </span>
       ) : null}

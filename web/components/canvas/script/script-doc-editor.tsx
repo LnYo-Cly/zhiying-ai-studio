@@ -64,7 +64,7 @@ export function ScriptDocEditor({ content, title, onChange, bridge, onApplyScene
     content: docMarkdownToRichText(markdown),
     immediatelyRender: false,
     editorProps: {
-      attributes: { class: "markdown min-h-[280px] px-5 py-4 text-[13px] leading-6 text-ink-soft focus:outline-none" },
+      attributes: { class: "markdown min-h-[280px] px-5 py-4 text-sm leading-6 text-ink-soft focus:outline-none" },
     },
     onUpdate: ({ editor: instance }) => {
       const next = instance.getJSON();
@@ -142,7 +142,7 @@ export function ScriptDocEditor({ content, title, onChange, bridge, onApplyScene
     <div className="flex min-h-0 flex-1">
       {/* 分节大纲导航 */}
       <aside className="flex w-36 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-line-soft py-2 pl-2 pr-1.5">
-        <div className="mb-1 px-1.5 text-[10px] uppercase tracking-wider text-ink-floor">大纲</div>
+        <div className="mb-1 px-1.5 text-[11px] uppercase tracking-wider text-ink-floor">大纲</div>
         {headings.map((heading) => (
           <button
             key={`${heading.index}-${heading.text}`}
