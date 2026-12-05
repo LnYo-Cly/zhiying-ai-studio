@@ -33,8 +33,8 @@ export function ChartNodeLeaf({ node }: WorkflowNodeLeafProps) {
   const axes = (
     <>
       <CartesianGrid vertical={false} stroke="var(--color-line-soft)" strokeOpacity={0.6} />
-      <XAxis dataKey="label" tick={{ fontSize: 10, fill: "var(--color-ink-floor)" }} tickLine={false} axisLine={false} minTickGap={16} />
-      <YAxis width={30} tick={{ fontSize: 10, fill: "var(--color-ink-floor)" }} tickLine={false} axisLine={false} />
+      <XAxis dataKey="label" tick={{ fontSize: 11, fill: "var(--color-ink-floor)" }} tickLine={false} axisLine={false} minTickGap={16} />
+      <YAxis width={30} tick={{ fontSize: 11, fill: "var(--color-ink-floor)" }} tickLine={false} axisLine={false} />
       <Tooltip
         contentStyle={{ background: "var(--color-surface-popover, #fff)", border: "1px solid var(--color-line-soft)", borderRadius: 8, fontSize: 12 }}
         labelStyle={{ color: "var(--color-ink)" }}
@@ -78,7 +78,7 @@ export function ChartNodeLeaf({ node }: WorkflowNodeLeafProps) {
             </ResponsiveContainer>
           </div>
           {parsed.invalidLines.length > 0 ? (
-            <p className="shrink-0 px-3 pb-1.5 text-[10px] leading-4 text-accent-warning" data-chart-warning>
+            <p className="shrink-0 px-3 pb-1.5 text-[11px] leading-4 text-accent-warning" data-chart-warning>
               {parsed.invalidLines.length} 行无法解析已跳过（第 {parsed.invalidLines.join("、")} 行）
             </p>
           ) : null}

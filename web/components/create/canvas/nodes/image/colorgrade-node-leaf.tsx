@@ -8,6 +8,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Palette, RotateCcw } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import type { WorkflowNodeLeafProps } from "@/components/create/canvas/workflow-node-preview";
 import { readColorgradeData } from "./image-view-node-data";
 import { COLORGRADE_DEFAULTS, isNeutralColorgrade, normalizeColorgradeParams, type ColorgradeParams } from "./image-transform";
@@ -100,7 +101,7 @@ export function ColorgradeNodeLeaf({ node }: WorkflowNodeLeafProps) {
     return (
       <div className="flex size-full flex-col items-center justify-center gap-2 bg-surface-app px-4 py-3" data-colorgrade-empty>
         <Palette className="size-8 shrink-0 text-ink/15" aria-hidden />
-        <p className="text-center text-[12px] leading-5 text-ink-muted">连接一张图片后调色</p>
+        <p className="text-center text-xs leading-5 text-ink-muted">连接一张图片后调色</p>
       </div>
     );
   }
@@ -114,7 +115,7 @@ export function ColorgradeNodeLeaf({ node }: WorkflowNodeLeafProps) {
           <canvas ref={canvasRef} className="size-full object-contain" data-colorgrade-preview />
         )}
         {outputUrl ? (
-          <span className="absolute left-1.5 top-1.5 rounded bg-black/60 px-1.5 py-0.5 text-[9px] font-bold text-white/85" title="下游引用此调色结果">
+          <span className="absolute left-1.5 top-1.5 rounded bg-black/60 px-1.5 py-0.5 text-[11px] font-semibold text-white/85" title="下游引用此调色结果">
             已输出调色图
           </span>
         ) : null}
@@ -122,7 +123,7 @@ export function ColorgradeNodeLeaf({ node }: WorkflowNodeLeafProps) {
       <div className="shrink-0 space-y-0.5 border-t border-line-soft bg-surface-node px-2 py-1.5" onPointerDown={(event) => event.stopPropagation()}>
         {SLIDERS.map((slider) => (
           <label key={slider.key} className="flex h-5 items-center gap-1.5">
-            <span className="w-7 shrink-0 text-[10px] text-ink-muted">{slider.label}</span>
+            <span className="w-7 shrink-0 text-[11px] text-ink-muted">{slider.label}</span>
             <input
               type="range"
               min={slider.min}
@@ -133,20 +134,22 @@ export function ColorgradeNodeLeaf({ node }: WorkflowNodeLeafProps) {
               className="h-1 min-w-0 flex-1 cursor-pointer accent-canvas-emphasis"
               onChange={(event) => setParam(slider.key, Number(event.target.value))}
             />
-            <span className="w-7 shrink-0 text-right text-[9px] tabular-nums text-ink-floor">{params[slider.key]}</span>
+            <span className="w-8 shrink-0 text-right text-[11px] tabular-nums text-ink-floor">{params[slider.key]}</span>
           </label>
         ))}
         <div className="flex items-center justify-between pt-0.5">
-          <span className="text-[9px] text-ink-floor">{isNeutralColorgrade(params) ? "原图参数" : "已调整"}</span>
-          <button
+          <span className="text-[11px] text-ink-floor">{isNeutralColorgrade(params) ? "原图参数" : "已调整"}</span>
+          <Button
             type="button"
-            className="flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-semibold text-ink-muted transition hover:bg-surface-hover disabled:opacity-40"
+            variant="ghost"
+            size="xs"
+            className="h-5 gap-1 px-1.5 text-[11px] font-semibold text-ink-muted"
             disabled={isNeutralColorgrade(params)}
             onClick={reset}
           >
             <RotateCcw className="size-2.5" />
             复位
-          </button>
+          </Button>
         </div>
       </div>
     </div>

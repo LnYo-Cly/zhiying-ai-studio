@@ -5,7 +5,7 @@
  * 滑动对比（clip 分割条拖动）+ 并排查看；produces:null 纯查看器。
  */
 import { useEffect, useRef, useState } from "react";
-import { Columns2, Images } from "lucide-react";
+import { Columns2, Images, MoveHorizontal } from "lucide-react";
 import type { WorkflowNodeLeafProps } from "@/components/create/canvas/workflow-node-preview";
 import { readCompareData } from "./image-view-node-data";
 
@@ -52,7 +52,7 @@ export function CompareNodeLeaf({ node }: WorkflowNodeLeafProps) {
     return (
       <div className="flex size-full flex-col items-center justify-center gap-2 bg-surface-app px-4 py-3" data-compare-empty>
         <Images className="size-8 shrink-0 text-ink/15" aria-hidden />
-        <p className="text-center text-[12px] leading-5 text-ink-muted">连接两张图片后对比</p>
+        <p className="text-center text-xs leading-5 text-ink-muted">连接两张图片后对比</p>
       </div>
     );
   }
@@ -62,13 +62,13 @@ export function CompareNodeLeaf({ node }: WorkflowNodeLeafProps) {
   const srcB = sourceUrls[1];
 
   return (
-    <div className="relative size-full overflow-hidden bg-black" data-compare-leaf>
+    <div className="relative size-full overflow-hidden bg-surface-deep" data-compare-leaf>
       {mode === "side" ? (
         <div className="flex size-full" data-compare-side>
           {[0, 1].map((index) => (
             <div key={index} className="relative min-w-0 flex-1 overflow-hidden">
               {slot(index, "size-full object-contain")}
-              <span className="absolute left-1 top-1 rounded bg-black/60 px-1.5 py-0.5 text-[9px] font-bold text-white/85">{index === 0 ? labelA : labelB}</span>
+              <span className="absolute left-1 top-1 rounded bg-black/60 px-1.5 py-0.5 text-[11px] font-semibold text-white/85">{index === 0 ? labelA : labelB}</span>
             </div>
           ))}
         </div>
@@ -101,13 +101,13 @@ export function CompareNodeLeaf({ node }: WorkflowNodeLeafProps) {
           {srcB ? (
             <>
               <div className="absolute inset-y-0 w-px bg-white/80 shadow-[0_0_4px_rgba(0,0,0,0.8)]" style={{ left: `${split * 100}%` }} />
-              <div className="absolute top-1/2 grid size-5 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border border-white/70 bg-black/60 text-[8px] font-black text-white" style={{ left: `${split * 100}%` }}>
-                ⇔
+              <div className="absolute top-1/2 grid size-5 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border border-white/70 bg-black/60 text-white" style={{ left: `${split * 100}%` }}>
+                <MoveHorizontal className="size-3" aria-hidden />
               </div>
             </>
           ) : null}
-          <span className="absolute left-1 top-1 rounded bg-black/60 px-1.5 py-0.5 text-[9px] font-bold text-white/85">{labelA}</span>
-          <span className="absolute right-1 top-1 rounded bg-black/60 px-1.5 py-0.5 text-[9px] font-bold text-white/85">{srcB ? labelB : "再连一路图片"}</span>
+          <span className="absolute left-1 top-1 rounded bg-black/60 px-1.5 py-0.5 text-[11px] font-semibold text-white/85">{labelA}</span>
+          <span className="absolute right-1 top-1 rounded bg-black/60 px-1.5 py-0.5 text-[11px] font-semibold text-white/85">{srcB ? labelB : "再连一路图片"}</span>
         </div>
       )}
       <button

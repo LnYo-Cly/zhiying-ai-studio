@@ -189,7 +189,7 @@ export function PanoramaNodeLeaf({ node, onMediaDimensions }: WorkflowNodeLeafPr
         )}
       </div>
       <div className="absolute inset-x-1.5 bottom-1.5 z-10 flex items-center gap-1" onPointerDown={(event) => event.stopPropagation()}>
-        <button type="button" className={`${btnClass} w-auto px-1.5 text-[10px] font-bold`} title="切换球面/柱面" onClick={() => switchProjection(projection === "spherical" ? "cylindrical" : "spherical")}>
+        <button type="button" className={`${btnClass} w-auto px-1.5 text-[11px] font-semibold`} title="切换球面/柱面" onClick={() => switchProjection(projection === "spherical" ? "cylindrical" : "spherical")}>
           {projection === "spherical" ? "球面" : "柱面"}
         </button>
         <input
@@ -199,7 +199,7 @@ export function PanoramaNodeLeaf({ node, onMediaDimensions }: WorkflowNodeLeafPr
           step={0.05}
           value={view.zoom}
           aria-label="缩放"
-          className="h-1 min-w-0 flex-1 cursor-pointer accent-white/80"
+          className="h-1 min-w-0 flex-1 cursor-pointer accent-primary"
           onChange={(event) => setZoom(Number(event.target.value))}
         />
         <button type="button" className={btnClass} title="复位视角" aria-label="复位视角" onClick={reset}>

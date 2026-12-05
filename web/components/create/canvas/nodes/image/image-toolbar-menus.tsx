@@ -32,9 +32,9 @@ import { AnnotateEditor, CropEditor } from "./image-toolbar-editors";
 import type { NormalizedRect } from "./image-transform";
 import type { AnnotateStroke } from "./image-transform-render";
 
-const itemClass = "flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-[13px] text-ink transition hover:bg-surface-hover";
-const menuItemClass = "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-[12px] text-ink transition hover:bg-surface-hover";
-const disabledItemClass = "flex w-full cursor-not-allowed items-center gap-2 rounded-md px-2 py-1.5 text-[12px] text-ink-floor opacity-60";
+const itemClass = "flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-xs text-ink transition hover:bg-surface-hover";
+const menuItemClass = "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-xs text-ink transition hover:bg-surface-hover";
+const disabledItemClass = "flex w-full cursor-not-allowed items-center gap-2 rounded-md px-2 py-1.5 text-xs text-ink-floor opacity-60";
 
 type ProcessTool = "crop" | "annotate" | null;
 
@@ -90,14 +90,14 @@ export function ImageProcessMenu({ onAction, resolveImageSrc }: {
         <span className="whitespace-nowrap">处理</span>
         <ChevronDown className="size-3 shrink-0 opacity-70" />
       </PopoverTrigger>
-      <PopoverContent className={`${tool ? "w-auto" : "w-44"} p-1`} align="center">
+      <PopoverContent className={`${tool ? "w-auto" : "w-52"} p-1`} align="center">
         {tool === "crop" && src ? (
           <CropEditor src={src} onBack={back} onApply={(rect: NormalizedRect) => apply(`transform|crop|${JSON.stringify({ rect })}`)} />
         ) : tool === "annotate" && src ? (
           <AnnotateEditor src={src} onBack={back} onApply={(strokes: AnnotateStroke[]) => apply(`transform|annotate|${JSON.stringify({ strokes })}`)} />
         ) : (
           <>
-            <div className="px-2 pb-0.5 pt-1 text-[10px] font-semibold text-ink-floor">本地处理</div>
+            <div className="px-2 pb-0.5 pt-1 text-[11px] font-semibold text-ink-floor">本地处理</div>
             {localItems.map(({ id, label, icon: Icon, run }) => (
               <button key={id} type="button" className={menuItemClass} onClick={run}>
                 <Icon className="size-3.5 text-ink-muted" aria-hidden />
@@ -105,7 +105,7 @@ export function ImageProcessMenu({ onAction, resolveImageSrc }: {
               </button>
             ))}
             <div className="mx-1 my-1 border-t border-line-soft" />
-            <div className="px-2 pb-0.5 text-[10px] font-semibold text-ink-floor">查看节点</div>
+            <div className="px-2 pb-0.5 text-[11px] font-semibold text-ink-floor">查看节点</div>
             {viewItems.map(({ label, icon: Icon, run }) => (
               <button key={label} type="button" className={menuItemClass} onClick={run}>
                 <Icon className="size-3.5 text-ink-muted" aria-hidden />
@@ -115,9 +115,9 @@ export function ImageProcessMenu({ onAction, resolveImageSrc }: {
             <div className="mx-1 my-1 border-t border-line-soft" />
             {unavailable.map(({ label, icon: Icon, reason }) => (
               <span key={label} className={disabledItemClass} title={`${reason}（未实现）`} aria-disabled="true">
-                <Icon className="size-3.5" aria-hidden />
-                {label}
-                <span className="ml-auto text-[9px]">{reason}</span>
+                <Icon className="size-3.5 shrink-0" aria-hidden />
+                <span className="shrink-0">{label}</span>
+                <span className="ml-auto truncate text-[11px]">{reason}</span>
               </span>
             ))}
           </>
@@ -177,7 +177,7 @@ export function ImageGridMenu({ onAction }: { onAction: (action: string) => void
         {GRID_SECTIONS.map((section, index) => (
           <div key={section.title}>
             {index > 0 ? <div className="mx-1 my-1 border-t border-line-soft" /> : null}
-            <div className="px-2 pb-0.5 pt-1 text-[10px] font-semibold text-ink-floor">{section.title}</div>
+            <div className="px-2 pb-0.5 pt-1 text-[11px] font-semibold text-ink-floor">{section.title}</div>
             {section.items.map(({ key, label }) => (
               <button
                 key={key}
@@ -208,7 +208,7 @@ export function ImageModelEditMenu({ onAction }: { onAction: (action: string) =>
         <ChevronDown className="size-3 shrink-0 opacity-70" />
       </PopoverTrigger>
       <PopoverContent className="w-52 p-1" align="center">
-        <div className="px-2 pb-0.5 pt-1 text-[10px] font-semibold text-ink-floor">模型编辑（经 Composer 提交）</div>
+        <div className="px-2 pb-0.5 pt-1 text-[11px] font-semibold text-ink-floor">模型编辑（经 Composer 提交）</div>
         {MODEL_EDIT_ITEMS.map(({ key, label }) => (
           <button
             key={key}
