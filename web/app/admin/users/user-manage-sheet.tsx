@@ -151,12 +151,12 @@ export function UserManageSheet({
               </div>
             ) : loadState.status === "ok" ? (
               <>
-                <div className="grid grid-cols-2 gap-2">
-                  <div className="rounded-md border border-border/60 p-3">
+                <div className="grid grid-cols-2 divide-x divide-border/60 border-y border-border/60">
+                  <div className="py-3 pr-3">
                     <div className="text-xs text-muted-foreground">积分余额</div>
-                    <div className="mt-1 text-base font-semibold text-foreground">{loadState.data.balance}</div>
+                    <div className="mt-1 text-base font-semibold tabular-nums text-foreground">{loadState.data.balance}</div>
                   </div>
-                  <div className="rounded-md border border-border/60 p-3">
+                  <div className="py-3 pl-3">
                     <div className="text-xs text-muted-foreground">当前套餐</div>
                     <div className="mt-1 text-base font-semibold text-foreground">{planLabel(loadState.data.plan, plans)}</div>
                   </div>
@@ -215,7 +215,7 @@ export function UserManageSheet({
                 <p className="text-xs text-muted-foreground">不能修改自己的角色/状态；停用与封禁会阻止登录。</p>
 
                 <div>
-                  <div className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">积分流水（最近 20 条）</div>
+                  <div className="mb-2 text-xs font-semibold text-muted-foreground">积分流水（最近 20 条）</div>
                   {ledgerError ? (
                     <p className="text-xs text-destructive">{ledgerError}</p>
                   ) : ledger == null ? (
@@ -225,9 +225,9 @@ export function UserManageSheet({
                   ) : ledger.length === 0 ? (
                     <p className="text-xs text-muted-foreground">暂无流水。</p>
                   ) : (
-                    <ul className="max-h-56 space-y-1.5 overflow-auto">
+                    <ul className="max-h-56 divide-y divide-border/50 overflow-auto border-y border-border/60">
                       {ledger.map((row) => (
-                        <li key={row.id} className="rounded-md border border-border/60 px-2.5 py-1.5 text-[11px]">
+                        <li key={row.id} className="py-2 text-[11px]">
                           <div className="flex items-center justify-between gap-2">
                             <span className="text-muted-foreground">
                               {row.createdAt ? new Date(row.createdAt).toLocaleString("zh-CN") : "—"}
