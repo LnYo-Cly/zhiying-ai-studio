@@ -3,10 +3,14 @@ package io.github.lnyocly.zhiying.cases.composer;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
+import io.github.lnyocly.zhiying.api.error.ApiProblem;
+import io.github.lnyocly.zhiying.domain.billing.adapter.port.ProviderResolver;
+import io.github.lnyocly.zhiying.domain.identity.adapter.port.CurrentUserPort;
 import io.github.lnyocly.zhiying.domain.library.adapter.port.StorageService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
 
 import java.awt.Color;
 import java.awt.Graphics2D;
@@ -21,6 +25,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import javax.imageio.ImageIO;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -39,12 +44,14 @@ class ReversePromptCaseInlineMediaTest {
     private final ObjectMapper mapper = new ObjectMapper();
     private HttpServer server;
     private final AtomicReference<String> requestBody = new AtomicReference<>();
+    private final AtomicReference<String> authHeader = new AtomicReference<>();
     private String baseUrl;
 
     @BeforeEach
     void startStub() throws Exception {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/v1/chat/completions", exchange -> {
+            authHeader.set(exchange.getRequestHeaders().getFirst("Authorization"));
             requestBody.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
             // 分镜解析的 INSTRUCTION 含 shotSize；反推提示词没有。据此回不同的模型文本。
             String content = requestBody.get().contains("shotSize") ? SHOT_LIST_JSON : "一段提示词";
@@ -171,6 +178,78 @@ class ReversePromptCaseInlineMediaTest {
         new ReversePromptCase(mapper, storage(new byte[]{1}, "image/png"), baseUrl, "key", "model")
                 .reverse(new ReversePromptCase.ReverseRequest(null, "https://cdn.example/public.png", "image"));
         assertEquals("https://cdn.example/public.png", mediaUrl("image_url"));
+    }
+
+    @Test
+    void providerResolverOverridesFallbackAndPassesUserIdForByok() {
+        AtomicReference<String> seenProviderId = new AtomicReference<>();
+        AtomicReference<String> seenUserId = new AtomicReference<>();
+        ProviderResolver resolver = new ProviderResolver() {
+            @Override
+            public ResolvedProvider resolve(String providerId) {
+                return null;
+            }
+
+            @Override
+            public Lookup lookup(String providerId, String userId) {
+                seenProviderId.set(providerId);
+                seenUserId.set(userId);
+                return Lookup.ok(new ResolvedProvider(providerId, "openai", baseUrl + "/", "byok-secret", "custom", "user:" + userId));
+            }
+        };
+        CurrentUserPort user = () -> "usr_byok";
+
+        String prompt = new ReversePromptCase(mapper, storage(new byte[]{1}, "image/png"), resolver, user,
+                "vision-custom", "https://unused.invalid", "env-key", "model")
+                .reverse(new ReversePromptCase.ReverseRequest(null, "https://cdn.example/public.png", "image"));
+
+        assertEquals("一段提示词", prompt);
+        assertEquals("vision-custom", seenProviderId.get());
+        assertEquals("usr_byok", seenUserId.get());
+        assertEquals("Bearer byok-secret", authHeader.get());
+    }
+
+    @Test
+    void disabledProviderBlocksEnvFallback() {
+        ProviderResolver disabled = new ProviderResolver() {
+            @Override
+            public ResolvedProvider resolve(String providerId) {
+                return null;
+            }
+
+            @Override
+            public Lookup lookup(String providerId, String userId) {
+                return Lookup.disabled();
+            }
+        };
+
+        ShotListParseCaseImpl shotList = new ShotListParseCaseImpl(mapper, storage(new byte[]{1}, "image/png"),
+                disabled, () -> "usr_a", "agnes", baseUrl, "env-key", "model");
+        ApiProblem problem = assertThrows(ApiProblem.class,
+                () -> shotList.parse(new IShotListParseCase.ShotListRequest(null, "https://cdn.example/v.mp4", "video")));
+        assertEquals(HttpStatus.SERVICE_UNAVAILABLE, problem.status());
+        assertEquals("shot_list_unconfigured", problem.code());
+    }
+
+    @Test
+    void missingProviderRowFallsBackToBootstrapEnv() {
+        ProviderResolver missing = new ProviderResolver() {
+            @Override
+            public ResolvedProvider resolve(String providerId) {
+                return null;
+            }
+
+            @Override
+            public Lookup lookup(String providerId, String userId) {
+                return Lookup.missing();
+            }
+        };
+
+        IShotListParseCase.ShotListResult result = new ShotListParseCaseImpl(mapper, storage(new byte[]{1}, "image/png"),
+                missing, () -> "usr_a", "agnes", baseUrl, "bootstrap-key", "model")
+                .parse(new IShotListParseCase.ShotListRequest(null, "https://cdn.example/v.mp4", "video"));
+        assertEquals(1, result.shots().size());
+        assertEquals("Bearer bootstrap-key", authHeader.get());
     }
 
     private String mediaUrl(String field) throws Exception {
