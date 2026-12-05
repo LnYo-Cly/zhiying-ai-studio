@@ -23,11 +23,17 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.Semaphore;
 
 /**
  * 成片合成：提交即入任务表并异步执行（单线程 executor，避免并发合成打满 CPU）。
@@ -40,6 +46,7 @@ public class FilmCompileCaseImpl implements IFilmCompileCase {
     private static final Logger log = LoggerFactory.getLogger(FilmCompileCaseImpl.class);
     private static final Set<String> TRANSITIONS = Set.of("cut", "dissolve");
     private static final Set<String> ASPECT_RATIOS = Set.of("16:9", "9:16", "1:1", "4:3", "3:4");
+    private static final int MAX_CONCURRENT_DOWNLOADS = 4;
 
     private final FilmCompileTaskRepository tasks;
     private final VideoCompilePort compiler;
@@ -79,19 +86,20 @@ public class FilmCompileCaseImpl implements IFilmCompileCase {
         accessGuard.requireAccess(request.projectId(),
                 io.github.lnyocly.zhiying.domain.studio.adapter.repository.ProjectRepository.ROLE_EDITOR);
         String userId = currentUser.userId();
-        List<CompileEntry> entries = new ArrayList<>();
+        Map<String, AssetEntity> assetCache = new HashMap<>();
+        List<CompileEntry> entries = new ArrayList<>(request.shots().size());
         for (FilmCompileRequestDTO.Shot shot : request.shots()) {
             entries.add(new CompileEntry(
-                    resolveVideoUri(request.projectId(), shot.assetId(), userId),
+                    resolveVideoUri(request.projectId(), shot.assetId(), userId, assetCache),
                     normalizeTransition(shot.transition()),
                     shot.durationSeconds(),
                     shot.audioAssetId() == null || shot.audioAssetId().isBlank()
                             ? null
-                            : resolveAudioUri(request.projectId(), shot.audioAssetId(), userId)));
+                            : resolveAudioUri(request.projectId(), shot.audioAssetId(), userId, assetCache)));
         }
         String bgmUri = request.bgmAssetId() == null || request.bgmAssetId().isBlank()
                 ? null
-                : resolveAudioUri(request.projectId(), request.bgmAssetId(), userId);
+                : resolveAudioUri(request.projectId(), request.bgmAssetId(), userId, assetCache);
         String aspectRatio = request.aspectRatio() == null || request.aspectRatio().isBlank()
                 ? "16:9"
                 : request.aspectRatio();
@@ -132,27 +140,16 @@ public class FilmCompileCaseImpl implements IFilmCompileCase {
         Path workDir = null;
         try {
             workDir = Files.createTempDirectory("film-compile-");
-            List<VideoCompilePort.CompileClip> clips = new ArrayList<>();
-            for (int i = 0; i < entries.size(); i++) {
-                CompileEntry entry = entries.get(i);
-                Path segment = workDir.resolve("shot-" + i + ".mp4");
-                Files.write(segment, storage.read(entry.storageUri()).content());
-                Path audio = null;
-                if (entry.audioStorageUri() != null) {
-                    audio = workDir.resolve("shot-" + i + "-audio");
-                    Files.write(audio, storage.read(entry.audioStorageUri()).content());
-                }
+            Map<String, Path> downloaded = downloadInputs(entries, bgmUri, workDir);
+            List<VideoCompilePort.CompileClip> clips = new ArrayList<>(entries.size());
+            for (CompileEntry entry : entries) {
                 clips.add(new VideoCompilePort.CompileClip(
-                        segment,
+                        downloaded.get(entry.storageUri()),
                         entry.transition(),
                         entry.durationSeconds() == null ? 0 : entry.durationSeconds(),
-                        audio));
+                        entry.audioStorageUri() == null ? null : downloaded.get(entry.audioStorageUri())));
             }
-            Path bgm = null;
-            if (bgmUri != null) {
-                bgm = workDir.resolve("bgm");
-                Files.write(bgm, storage.read(bgmUri).content());
-            }
+            Path bgm = bgmUri == null ? null : downloaded.get(bgmUri);
             Path output = compiler.compile(clips, workDir, new VideoCompilePort.CompileOptions(aspectRatio, bgm));
             StorageService.StoredFile stored = storage.store(
                     task.projectId(),
@@ -196,8 +193,83 @@ public class FilmCompileCaseImpl implements IFilmCompileCase {
         }
     }
 
-    private String resolveVideoUri(String projectId, String assetId, String userId) {
+    /**
+     * 按唯一 URI 去重后用 JDK 25 虚拟线程有界并发拉取素材落盘：
+     * 复用素材只下载一次、本地共享只读路径，structured close 保证失败时所有拉取线程收敛后再删临时目录。
+     */
+    private Map<String, Path> downloadInputs(List<CompileEntry> entries, String bgmUri, Path workDir) throws Exception {
+        Map<String, Path> targets = new LinkedHashMap<>();
+        int videoIndex = 0;
+        int audioIndex = 0;
+        for (CompileEntry entry : entries) {
+            if (!targets.containsKey(entry.storageUri())) {
+                targets.put(entry.storageUri(), workDir.resolve("shot-" + (videoIndex++) + ".mp4"));
+            }
+            if (entry.audioStorageUri() != null && !targets.containsKey(entry.audioStorageUri())) {
+                targets.put(entry.audioStorageUri(), workDir.resolve("audio-" + (audioIndex++)));
+            }
+        }
+        if (bgmUri != null && !targets.containsKey(bgmUri)) {
+            targets.put(bgmUri, workDir.resolve("bgm"));
+        }
+        if (targets.size() <= 1) {
+            for (Map.Entry<String, Path> target : targets.entrySet()) {
+                Files.write(target.getValue(), storage.read(target.getKey()).content());
+            }
+            return targets;
+        }
+        Semaphore permits = new Semaphore(MAX_CONCURRENT_DOWNLOADS);
+        try (ExecutorService fetchers = Executors.newThreadPerTaskExecutor(
+                Thread.ofVirtual().name("film-fetch-", 1).factory())) {
+            List<Future<?>> futures = new ArrayList<>(targets.size());
+            for (Map.Entry<String, Path> target : targets.entrySet()) {
+                futures.add(fetchers.submit(() -> {
+                    permits.acquire();
+                    try {
+                        Files.write(target.getValue(), storage.read(target.getKey()).content());
+                    } finally {
+                        permits.release();
+                    }
+                    return null;
+                }));
+            }
+            try {
+                for (Future<?> future : futures) {
+                    future.get();
+                }
+            } catch (ExecutionException failure) {
+                for (Future<?> future : futures) {
+                    future.cancel(true);
+                }
+                Throwable cause = failure.getCause();
+                if (cause instanceof Exception exception) {
+                    throw exception;
+                }
+                throw new IllegalStateException(cause);
+            } catch (InterruptedException interrupted) {
+                for (Future<?> future : futures) {
+                    future.cancel(true);
+                }
+                Thread.currentThread().interrupt();
+                throw interrupted;
+            }
+        }
+        return targets;
+    }
+
+    private AssetEntity lookupOwnedAsset(String projectId, String assetId, String userId,
+                                         Map<String, AssetEntity> cache) {
+        if (cache.containsKey(assetId)) {
+            return cache.get(assetId);
+        }
         AssetEntity asset = assets.findOwned(projectId, assetId, userId);
+        cache.put(assetId, asset);
+        return asset;
+    }
+
+    private String resolveVideoUri(String projectId, String assetId, String userId,
+                                   Map<String, AssetEntity> cache) {
+        AssetEntity asset = lookupOwnedAsset(projectId, assetId, userId, cache);
         if (asset == null) {
             throw problem(HttpStatus.UNPROCESSABLE_ENTITY, "film_asset_not_found",
                     "镜头素材不存在或不属于该项目: " + assetId);
@@ -214,8 +286,9 @@ public class FilmCompileCaseImpl implements IFilmCompileCase {
     }
 
     /** 配音/BGM 资产解析：必须为 audio 类型（不存在/无文件复用 not_found 语义）。 */
-    private String resolveAudioUri(String projectId, String assetId, String userId) {
-        AssetEntity asset = assets.findOwned(projectId, assetId, userId);
+    private String resolveAudioUri(String projectId, String assetId, String userId,
+                                   Map<String, AssetEntity> cache) {
+        AssetEntity asset = lookupOwnedAsset(projectId, assetId, userId, cache);
         if (asset == null) {
             throw problem(HttpStatus.UNPROCESSABLE_ENTITY, "film_asset_not_found",
                     "音频素材不存在或不属于该项目: " + assetId);

@@ -47,6 +47,26 @@ class FFmpegVideoCompileAdapterTest {
     }
 
     @Test
+    void reusedClipPathIsProbedOnlyOnce() throws Exception {
+        Path probeLog = tempDir.resolve("probes.log");
+        Path ffmpeg = countingFakeFfmpeg(tempDir, probeLog);
+        FFmpegVideoCompileAdapter adapter = new FFmpegVideoCompileAdapter(ffmpeg.toString());
+
+        Path workDir = Files.createTempDirectory("film-probe-dedup-");
+        Path shared = workDir.resolve("in0.mp4");
+        writeDummy(workDir, "in0.mp4");
+        List<VideoCompilePort.CompileClip> clips = List.of(
+                new VideoCompilePort.CompileClip(shared, "cut", 3, null),
+                new VideoCompilePort.CompileClip(shared, "cut", 4, null),
+                new VideoCompilePort.CompileClip(shared, "cut", 2, null));
+
+        Path output = adapter.compile(clips, workDir, VideoCompilePort.CompileOptions.defaults());
+        assertTrue(Files.exists(output));
+        List<String> logged = Files.readAllLines(probeLog);
+        assertEquals(1, logged.size(), "shared input path should only be probed once, got: " + logged);
+    }
+
+    @Test
     void hangingCompileSubprocessTimesOutInsteadOfBlockingOnStderr() throws Exception {
         Path hanging = hangingFfmpeg(tempDir);
         FFmpegVideoCompileAdapter adapter = new FFmpegVideoCompileAdapter(hanging.toString(), Duration.ofMillis(300));
@@ -197,6 +217,32 @@ class FFmpegVideoCompileAdapterTest {
             Files.setPosixFilePermissions(script, PosixFilePermissions.fromString("rwxr-xr-x"));
         }
         return Path.of(fake);
+    }
+
+    private static Path countingFakeFfmpeg(Path dir, Path probeLog) throws IOException {
+        if (System.getProperty("os.name", "").toLowerCase().contains("win")) {
+            Path bat = dir.resolve("ffmpeg-count.bat");
+            Files.writeString(bat, String.join("\r\n",
+                    "@echo off",
+                    "echo Duration: 0:00:05.00 1>&2",
+                    "if \"%~1\"==\"-i\" (",
+                    "  echo probe>>\"" + probeLog + "\"",
+                    "  exit /b 0",
+                    ")",
+                    "if \"%~2\"==\"\" exit /b 0",
+                    "type nul > compile_out.mp4",
+                    "exit /b 0"));
+            return bat;
+        }
+        Path script = dir.resolve("ffmpeg-count.sh");
+        Files.writeString(script, String.join("\n",
+                "#!/bin/sh",
+                "echo \"Duration: 0:00:05.00\" 1>&2",
+                "if [ \"$1\" = \"-i\" ]; then echo probe >> \"" + probeLog + "\"; exit 0; fi",
+                "if [ -n \"$2\" ]; then : > compile_out.mp4; fi",
+                "exit 0"));
+        Files.setPosixFilePermissions(script, PosixFilePermissions.fromString("rwxr-xr-x"));
+        return script;
     }
 
     private static Path hangingFfmpeg(Path dir) throws IOException {
