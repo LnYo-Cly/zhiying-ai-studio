@@ -7,10 +7,12 @@ export function CanvasEmptyState({
   canCreateNodes,
   onOpenMenu,
   onEmptyTemplate,
+  onImportWorkflow,
 }: {
   canCreateNodes: boolean;
   onOpenMenu: MouseEventHandler<HTMLButtonElement>;
   onEmptyTemplate?: (flow: string) => void;
+  onImportWorkflow?: (file: File) => void;
 }) {
   if (!canCreateNodes) {
     return (
@@ -25,7 +27,7 @@ export function CanvasEmptyState({
 
   return (
     <div className="pointer-events-none absolute inset-0 z-10 grid place-items-center px-4 pt-16 pb-20 sm:px-6" data-canvas-empty-guide>
-      <CanvasQuickstartGuide onOpenMenu={onOpenMenu} onEmptyTemplate={onEmptyTemplate} />
+      <CanvasQuickstartGuide onOpenMenu={onOpenMenu} onEmptyTemplate={onEmptyTemplate} onImportWorkflow={onImportWorkflow} />
     </div>
   );
 }

@@ -187,7 +187,7 @@ export function CanvasWorkflowSurface(props: Record<string, any> & { onStageBack
       {isCanvasEmpty && !menuOpen ? (
         // 空态引导是全屏浮层：外壳 pointer-events-none 让双击/右键穿透到视口
         // （空白双击唤出创建菜单、画布右键三态都依赖它），内部 CTA 自带 pointer-events-auto。
-        <div className="pointer-events-none absolute inset-0"><CanvasEmptyState canCreateNodes={!props.launch?.readOnly} onOpenMenu={openToolbarMenu} onEmptyTemplate={props.onEmptyTemplate} /></div>
+        <div className="pointer-events-none absolute inset-0"><CanvasEmptyState canCreateNodes={!props.launch?.readOnly} onOpenMenu={openToolbarMenu} onEmptyTemplate={props.onEmptyTemplate} onImportWorkflow={props.launch?.readOnly ? undefined : props.importWorkflow} /></div>
       ) : null}
       <CanvasToolbar
         visibleNodes={stageVisibleNodes}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type MouseEventHandler } from "react";
+import { useRef, useState, type MouseEventHandler } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -12,6 +12,7 @@ import {
   Plus,
   Scissors,
   Sparkles,
+  Upload,
   UserRound,
   type LucideIcon,
 } from "lucide-react";
@@ -72,13 +73,16 @@ export const QUICKSTART_TEMPLATES: QuickstartTemplate[] = [
 export function CanvasQuickstartGuide({
   onOpenMenu,
   onEmptyTemplate,
+  onImportWorkflow,
   defaultCompact = false,
 }: {
   onOpenMenu: MouseEventHandler<HTMLButtonElement>;
   onEmptyTemplate?: (flow: string) => void;
+  onImportWorkflow?: (file: File) => void;
   defaultCompact?: boolean;
 }) {
   const [compact, setCompact] = useState(defaultCompact);
+  const importInputRef = useRef<HTMLInputElement | null>(null);
 
   if (compact) {
     return (
@@ -221,7 +225,7 @@ export function CanvasQuickstartGuide({
       ) : null}
 
       <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           <Button
             type="button"
             onClick={onOpenMenu}
@@ -230,7 +234,34 @@ export function CanvasQuickstartGuide({
             <Plus data-icon="inline-start" />
             添加空白节点
           </Button>
-          <span className="hidden text-[11px] text-ink-floor sm:inline">双击画布空白处也可快速创建</span>
+          {onImportWorkflow ? (
+            <>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                data-quickstart-import
+                onClick={() => importInputRef.current?.click()}
+                className="h-9 rounded-full px-3.5 text-xs font-medium text-ink-soft hover:bg-ink/[0.06] hover:text-ink"
+              >
+                <Upload className="size-3.5" aria-hidden="true" />
+                导入 .zhiying.json
+              </Button>
+              <input
+                ref={importInputRef}
+                type="file"
+                accept=".json,.zhiying.json,application/json"
+                className="hidden"
+                aria-label="从起手引导导入工作流文件"
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  event.target.value = "";
+                  if (file) onImportWorkflow(file);
+                }}
+              />
+            </>
+          ) : null}
+          <span className="hidden text-[11px] text-ink-floor sm:inline">支持拖拽 .zhiying.json 到画布</span>
         </div>
         <Link
           href="/settings"

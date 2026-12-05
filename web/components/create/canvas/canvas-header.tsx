@@ -9,6 +9,7 @@ import {
   Download,
   Library,
   LogOut,
+  Search,
   Settings,
   Share2,
   Trash2,
@@ -43,6 +44,7 @@ export function CanvasHeader({
   onImportWorkflow,
   onClearCanvas,
   onOpenHistory,
+  onOpenCommandPalette,
   commentMode,
   onToggleCommentMode,
 }: {
@@ -63,6 +65,8 @@ export function CanvasHeader({
   onClearCanvas: () => void;
   /** P2 版本历史入口。 */
   onOpenHistory: () => void;
+  /** Ctrl+K 命令面板入口。 */
+  onOpenCommandPalette?: () => void;
   /** P2 评论模式：点画布留评。 */
   commentMode: boolean;
   onToggleCommentMode: () => void;
@@ -152,6 +156,21 @@ export function CanvasHeader({
 
       <div className="pointer-events-auto flex shrink-0 items-center gap-0.5 text-ink-bright sm:gap-1">
         {presenceAvatars}
+        {onOpenCommandPalette ? (
+          <TitleTip label="命令面板（Ctrl+K）">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-lg"
+              aria-label="命令面板（Ctrl+K）"
+              data-command-palette-trigger
+              onClick={onOpenCommandPalette}
+              className="text-ink-muted hover:bg-surface-hover hover:text-ink"
+            >
+              <Search className="size-4" />
+            </Button>
+          </TitleTip>
+        ) : null}
         <TitleTip label={agentOpen ? "收起 Agent 面板" : "打开 Agent 面板"}>
           <Button
             type="button"

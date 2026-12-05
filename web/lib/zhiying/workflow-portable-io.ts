@@ -51,6 +51,11 @@ function hasCustomWorldbookContent(worldbook?: WorldbookDocument | null): worldb
   );
 }
 
+/** 判断文件名是否为知影工作流便携包（.zhiying.json）。 */
+export function isPortableWorkflowFilename(filename: string): boolean {
+  return filename.trim().toLowerCase().endsWith(".zhiying.json");
+}
+
 /** 构造安全的下载文件名（统一使用 .zhiying.json 后缀）。 */
 export function portableWorkflowFilename(title: string): string {
   const safe = title.trim().replace(/[\\/:*?"<>|]+/gu, "-").replace(/^-+|-+$/gu, "");

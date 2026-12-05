@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { getWorkflowEdge, getWorkflowNode, getWorkflowVisibleEdges, getWorkflowVisibleNodes, pruneGroupMemberships, removeWorkflowEdge, type WorkflowEdgeId, type WorkflowNodeId } from "@/lib/zhiying/workflow-model";
+import { isPortableWorkflowFilename } from "@/lib/zhiying/workflow-portable-io";
 import type { AgentMentionItem } from "@/components/agent/agent-panel";
 import { buildOutputMentionItems } from "@/components/canvas/composer-mention-sources";
 import { getTextPreview } from "@/components/canvas/node-local-composer-types";
@@ -106,12 +107,16 @@ export function useCanvasWorkspaceCommands(setup: CanvasWorkspaceSetup, runtime:
     if (action === "dissolve") { nodeMutations.dissolveGroupById(groupId); return; }
     if (action === "rename" && title) nodeMutations.renameGroupById(groupId, title);
   }
-  // C11：OS 文件落画布优先——dataTransfer.files 非空时建媒体/文本节点于落点；
+  // C11：OS 文件落画布优先——.zhiying.json 走工作流便携包导入，其余文件建媒体/文本节点于落点；
   // 无文件回落到既有资产 payload（application/x-zhiying-asset）。
   function handleCanvasDrop(event: React.DragEvent<HTMLDivElement>) {
     const file = event.dataTransfer.files?.[0];
     if (file) {
       event.preventDefault();
+      if (isPortableWorkflowFilename(file.name)) {
+        if (!setup.launch.readOnly) void workspaceActions.importWorkflow(file);
+        return;
+      }
       runtime.createNodeFromFile(file, setup.toCanvasPoint(event.clientX, event.clientY));
       return;
     }
