@@ -41,6 +41,11 @@ public class JdbcGenerationTaskRepository implements GenerationTaskRepository {
     }
 
     @Override
+    public boolean insertIfAbsent(GenerationTask task) {
+        return mapper.insertIfAbsent(toEntity(task)) > 0;
+    }
+
+    @Override
     public Optional<GenerationTask> findById(String taskId) {
         return Optional.ofNullable(mapper.findById(taskId)).map(this::toDomain);
     }

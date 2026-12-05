@@ -9,6 +9,15 @@ public interface GenerationTaskRepository {
 
     GenerationTask save(GenerationTask task);
 
+    /**
+     * 幂等创建新建任务：按 {@code (project_id, idempotency_key)} 唯一约束原子占位。
+     * 返回 true 表示当前行写入成功；返回 false 表示同幂等键已存在（不抛唯一约束异常，避免破坏外层事务）。
+     */
+    default boolean insertIfAbsent(GenerationTask task) {
+        save(task);
+        return true;
+    }
+
     Optional<GenerationTask> findById(String taskId);
 
     Optional<GenerationTask> findByIdempotency(String projectId, String idempotencyKey);

@@ -2,7 +2,6 @@ package io.github.lnyocly.zhiying.cases.generation;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.lnyocly.zhiying.api.error.GenerationProblem;
 import io.github.lnyocly.zhiying.api.generation.dto.GenerationRequestDTO;
 import io.github.lnyocly.zhiying.api.generation.dto.GenerationTaskAdminPageResponseDTO;
@@ -29,7 +28,9 @@ import java.time.Instant;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.locks.ReentrantLock;
 
 @Service
 public class GenerationTaskCaseImpl implements IGenerationTaskCase {
@@ -39,6 +40,7 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
      * post-V60. No legacy alias vocabulary — unknown ids are rejected by validation.
      */
     static final String DEFAULT_AGENT_VIDEO_MODEL = "agnes-video-2.5-flash";
+    private static final int IDEMPOTENCY_LOCK_STRIPES = 64;
 
     private final GenerationTaskRepository repository;
     private final ObjectMapper objectMapper;
@@ -59,6 +61,12 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
     private final GenerationRequestNormalizer normalizer;
     /** C3：视频生成的项目策略守卫；null 只在既有单测的兼容 wiring 里出现。 */
     private final ProjectAccessGuard accessGuard;
+    /**
+     * 按 (projectId, idempotencyKey) 分段锁替代旧的全局 synchronized：
+     * 同一幂等键在本实例内的并发双击不会产生冗余冻结/退款，不同用户/镜头在 JDK 25 虚拟线程下完全并行；
+     * 跨实例并发由数据库唯一约束 + insertIfAbsent(ON CONFLICT DO NOTHING) 兜底。
+     */
+    private final ReentrantLock[] idempotencyLocks = createLockStripes();
 
     public GenerationTaskCaseImpl(
             GenerationTaskRepository repository,
@@ -108,14 +116,13 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
         this.normalizer = new GenerationRequestNormalizer(objectMapper, modelCatalog);
     }
 
-    // ponytail: JVM lock keeps the in-memory scaffold idempotent; the PostgreSQL unique key covers multi-instance deployments.
-    public synchronized GenerationTaskResponseDTO create(GenerationRequestDTO request, String headerKey) {
+    public GenerationTaskResponseDTO create(GenerationRequestDTO request, String headerKey) {
         return createWithReuse(request, headerKey, currentUser.userId()).task();
     }
 
     @Override
-    public synchronized GenerationTaskResponseDTO create(GenerationRequestDTO request, String headerKey,
-                                                         String ownerUserId) {
+    public GenerationTaskResponseDTO create(GenerationRequestDTO request, String headerKey,
+                                            String ownerUserId) {
         return createWithReuse(request, headerKey, ownerUserId).task();
     }
 
@@ -124,8 +131,8 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
      * 契约的调用方在无队列、无 provider 的前提下同步收尾。
      */
     @Override
-    public synchronized GenerationCreation createWithReuse(GenerationRequestDTO request, String headerKey,
-                                                           String ownerUserId) {
+    public GenerationCreation createWithReuse(GenerationRequestDTO request, String headerKey,
+                                              String ownerUserId) {
         return createWithReuse(request, headerKey, ownerUserId, GenerationChargeOwner.TASK);
     }
 
@@ -135,9 +142,9 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
      * 永不产生资金行;冻结失败(402/凭据未就绪)时不存在任务行、不消耗额度、不会入队。
      */
     @Override
-    public synchronized GenerationCreation createWithReuse(GenerationRequestDTO request, String headerKey,
-                                                           String ownerUserId,
-                                                           GenerationChargeOwner chargeOwner) {
+    public GenerationCreation createWithReuse(GenerationRequestDTO request, String headerKey,
+                                              String ownerUserId,
+                                              GenerationChargeOwner chargeOwner) {
         return createWithReuseInternal(request, headerKey, ownerUserId, chargeOwner, true);
     }
 
@@ -156,55 +163,91 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
         }
 
         String fingerprint = fingerprint(request);
-        GenerationTask existing = repository.findByIdempotency(request.projectId(), request.idempotencyKey())
-                .orElse(null);
-        if (existing != null) {
-            if (!existing.requestFingerprint().equals(fingerprint)) {
-                throw problem(HttpStatus.CONFLICT, "generation_idempotency_conflict", "幂等键已用于另一份请求", false);
-            }
-            return new GenerationCreation(toResponse(existing), null);
-        }
-
-        // W4b 产物复用:同 project+user 下指纹命中的成功产物直接返回,不入队、不调 provider。
-        // 指纹只收归属资产的内容哈希(服务端解析);解析不了的输入保守 miss,绝不退回 URL 比较。
-        String reuseFingerprint = GenerationReuseFingerprint
-                .compute(objectMapper, request,
-                        (assetId, assetFileId) -> assetContent.ownedContentHash(
-                                request.projectId(), ownerUserId, assetId, assetFileId))
-                .orElse(null);
-        if (reuseFingerprint != null) {
-            GenerationTask reusable = repository
-                    .findReusable(request.projectId(), ownerUserId, reuseFingerprint)
-                    .filter(this::hasReusableOutput)
-                    .orElse(null);
-            if (reusable != null) {
-                return new GenerationCreation(toResponse(reusable), reusableOutput(reusable));
-            }
-        }
-
-        Instant now = Instant.now();
-        JsonNode shot = request.referencePackage().get("shot");
-        GenerationTask task = new GenerationTask("gen_" + UUID.randomUUID(), request.projectId(),
-                shot.get("id").asText(), request.model(), request.candidateCount(),
-                request.idempotencyKey(), fingerprint, reuseFingerprint, writeRequestPayload(request),
-                ownerUserId, GenerationTaskStatus.QUEUED, null, List.of(), null, now, now, null, 0, null);
-        if (chargeOwner == GenerationChargeOwner.TASK) {
-            billing.freezeForNewTask(task);
-        }
-        GenerationTask saved;
+        GenerationTask createdTask;
+        ReentrantLock keyLock = idempotencyLock(request.projectId(), request.idempotencyKey());
+        keyLock.lock();
         try {
-            saved = repository.save(task);
-        } catch (RuntimeException failure) {
-            billing.refund(task.taskId());
-            throw failure;
+            GenerationTask existing = repository.findByIdempotency(request.projectId(), request.idempotencyKey())
+                    .orElse(null);
+            if (existing != null) {
+                return existingOrConflict(existing, fingerprint);
+            }
+
+            // W4b 产物复用:同 project+user 下指纹命中的成功产物直接返回,不入队、不调 provider。
+            // 指纹只收归属资产的内容哈希(服务端解析);解析不了的输入保守 miss,绝不退回 URL 比较。
+            String reuseFingerprint = GenerationReuseFingerprint
+                    .compute(objectMapper, request,
+                            (assetId, assetFileId) -> assetContent.ownedContentHash(
+                                    request.projectId(), ownerUserId, assetId, assetFileId))
+                    .orElse(null);
+            if (reuseFingerprint != null) {
+                GenerationTask reusable = repository
+                        .findReusable(request.projectId(), ownerUserId, reuseFingerprint)
+                        .filter(this::hasReusableOutput)
+                        .orElse(null);
+                if (reusable != null) {
+                    return new GenerationCreation(toResponse(reusable), reusableOutput(reusable));
+                }
+            }
+
+            Instant now = Instant.now();
+            JsonNode shot = request.referencePackage().get("shot");
+            GenerationTask task = new GenerationTask("gen_" + UUID.randomUUID(), request.projectId(),
+                    shot.get("id").asText(), request.model(), request.candidateCount(),
+                    request.idempotencyKey(), fingerprint, reuseFingerprint, writeRequestPayload(request),
+                    ownerUserId, GenerationTaskStatus.QUEUED, null, List.of(), null, now, now, null, 0, null);
+            if (chargeOwner == GenerationChargeOwner.TASK) {
+                billing.freezeForNewTask(task);
+            }
+            boolean inserted;
+            try {
+                inserted = repository.insertIfAbsent(task);
+            } catch (RuntimeException failure) {
+                if (chargeOwner == GenerationChargeOwner.TASK) {
+                    billing.refund(task.taskId());
+                }
+                throw failure;
+            }
+            if (!inserted) {
+                if (chargeOwner == GenerationChargeOwner.TASK) {
+                    billing.refund(task.taskId());
+                }
+                GenerationTask raced = repository.findByIdempotency(request.projectId(), request.idempotencyKey())
+                        .orElseThrow(() -> problem(HttpStatus.CONFLICT, "generation_idempotency_conflict",
+                                "幂等键已被并发请求占用", false));
+                return existingOrConflict(raced, fingerprint);
+            }
+            createdTask = task;
+        } finally {
+            keyLock.unlock();
         }
         // 主 API 只编排：落库 + 入队，执行由独立 worker 消费。批审批在事务内落行，
         // 入队由调用方在事务提交后统一执行，避免 worker 在提交前看不到行。
         if (enqueue) {
-            jobQueue.enqueue(saved.taskId());
+            jobQueue.enqueue(createdTask.taskId());
         }
-        audit.record(null, "generation.create", task.taskId(), "success");
-        return new GenerationCreation(toResponse(saved), null);
+        audit.record(null, "generation.create", createdTask.taskId(), "success");
+        return new GenerationCreation(toResponse(createdTask), null);
+    }
+
+    private GenerationCreation existingOrConflict(GenerationTask existing, String fingerprint) {
+        if (!existing.requestFingerprint().equals(fingerprint)) {
+            throw problem(HttpStatus.CONFLICT, "generation_idempotency_conflict", "幂等键已用于另一份请求", false);
+        }
+        return new GenerationCreation(toResponse(existing), null);
+    }
+
+    private ReentrantLock idempotencyLock(String projectId, String idempotencyKey) {
+        int stripe = Math.floorMod(Objects.hash(projectId, idempotencyKey), IDEMPOTENCY_LOCK_STRIPES);
+        return idempotencyLocks[stripe];
+    }
+
+    private static ReentrantLock[] createLockStripes() {
+        ReentrantLock[] stripes = new ReentrantLock[IDEMPOTENCY_LOCK_STRIPES];
+        for (int i = 0; i < stripes.length; i++) {
+            stripes[i] = new ReentrantLock();
+        }
+        return stripes;
     }
 
 
@@ -215,7 +258,7 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
      * <p>{@code intentKey} must be stable for one logical intent so replaying the same
      * agent turn reuses the existing task instead of queueing a duplicate.
      */
-    public synchronized GenerationTaskResponseDTO createFromAgentIntent(
+    public GenerationTaskResponseDTO createFromAgentIntent(
             String projectId,
             String modelId,
             String prompt,
@@ -229,7 +272,7 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
      * Agent 入口的复用感知变体:命中时任务已终态,没有后续 worker 投递——调用方
      * (审批交付 + 工具执行)必须用返回的终态快照同步收尾,而不是挂 ASYNC_OPERATION wait。
      */
-    public synchronized GenerationCreation createFromAgentIntentWithReuse(
+    public GenerationCreation createFromAgentIntentWithReuse(
             String projectId,
             String modelId,
             String prompt,
@@ -239,41 +282,9 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
         if (!featureFlags.enabled(FeatureFlagCaseImpl.GENERATION_API)) {
             throw problem(HttpStatus.LOCKED, "generation_api_disabled", "生成 API 已临时关闭", false);
         }
-        String idem = "agent_" + (intentKey == null || intentKey.isBlank() ? UUID.randomUUID().toString() : intentKey);
-        // Shot id is derived from the idempotency key so a replay rebuilds an identical fingerprint.
-        String shotId = "shot_" + HexFormat.of()
-                .formatHex(sha256(idem))
-                .substring(0, 16);
-
-        ObjectNode shot = objectMapper.createObjectNode();
-        shot.put("id", shotId);
-        shot.put("prompt", prompt == null || prompt.isBlank() ? "agent generation" : prompt);
-        shot.put("targetSeconds", 5);
-        if (aspectRatio != null && !aspectRatio.isBlank()) {
-            shot.put("aspectRatio", aspectRatio);
-        }
-        ObjectNode scene = objectMapper.createObjectNode();
-        scene.set("references", objectMapper.createArrayNode());
-
-        ObjectNode reference = objectMapper.createObjectNode();
-        // 终态入库时的来源标记：poller 据此把产物登记进 Agent 资产域而非混进个人资产。
-        reference.put("origin", "agent");
-        reference.set("shot", shot);
-        reference.set("characters", objectMapper.createArrayNode());
-        reference.set("looseReferences", objectMapper.createArrayNode());
-        reference.set("missingReferenceIds", objectMapper.createArrayNode());
-        reference.set("scene", scene);
-        reference.set("continuity", objectMapper.createObjectNode());
-
-        GenerationRequestDTO request = new GenerationRequestDTO(
-                GenerationRequestNormalizer.REQUEST_SCHEMA,
-                projectId == null || projectId.isBlank() ? "project_agent" : projectId,
-                idem,
-                mapAgentModel(modelId),
-                1,
-                reference
-        );
-        return createWithReuse(request, idem, currentUser.userId());
+        GenerationRequestDTO request = GenerationIntentPackages.singleRequest(
+                objectMapper, projectId, modelId, prompt, aspectRatio, intentKey);
+        return createWithReuse(request, request.idempotencyKey(), currentUser.userId());
     }
 
     /**
@@ -281,7 +292,7 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
      * transaction owns commit/queueing. Freeze still happens here, before the row,
      * so one failed item aborts the whole outer transaction with no task persisted.
      */
-    public synchronized GenerationCreation createFromAgentIntentForBatch(
+    public GenerationCreation createFromAgentIntentForBatch(
             String projectId,
             String modelId,
             String prompt,
@@ -297,16 +308,6 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
                 objectMapper, projectId, modelId, prompt, spec, references, intentKey);
         return createWithReuseInternal(request, request.idempotencyKey(), currentUser.userId(),
                 GenerationChargeOwner.TASK, enqueue);
-    }
-
-    /**
-     * Keep a catalog model id verbatim so {@code ai_model_route} can resolve its upstream.
-     * Blank input falls back to the single enabled video model; retired vocabulary is not
-     * translated — validation rejects it below.
-     */
-    private String mapAgentModel(String modelId) {
-        if (modelId == null || modelId.isBlank()) return DEFAULT_AGENT_VIDEO_MODEL;
-        return modelId;
     }
 
     public GenerationTaskResponseDTO get(String taskId) {
@@ -370,7 +371,7 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
 
     /** 管理员显式重放死信：语义集中在 {@link GenerationDeadLetters}；原行不可变。 */
     @Override
-    public synchronized GenerationCreation replayAsAdmin(String taskId) {
+    public GenerationCreation replayAsAdmin(String taskId) {
         return deadLetters.replay(taskId);
     }
 
