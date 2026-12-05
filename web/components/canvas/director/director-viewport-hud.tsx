@@ -123,7 +123,7 @@ export function DirectorViewportHud({ onFocus, onStartPathDraw }: { onFocus: () 
                 aria-pressed={pip}
                 aria-label="机位监视器"
                 title="机位监视器 (P)：右上角 16:9 浮窗实时预览当前镜头取景；CAM/四视图下隐藏"
-                className="inline-flex h-7 items-center justify-center rounded-[var(--radius-md)] px-1.5 text-[10px] font-semibold tracking-wide transition-colors hover:bg-[var(--director-control-hover)] hover:text-[var(--director-dock-fg-strong)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)] motion-reduce:transition-none"
+                className="inline-flex h-7 items-center justify-center rounded-[var(--radius-md)] px-1.5 text-[11px] font-semibold tracking-wide transition-colors hover:bg-[var(--director-control-hover)] hover:text-[var(--director-dock-fg-strong)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)] motion-reduce:transition-none"
                 style={pip ? hudActiveStyle : undefined}
                 onClick={(event) => {
                     setPip(!pip);

@@ -1,5 +1,6 @@
 import { Lightbulb, LoaderCircle, Redo2, RotateCcw, Save, Undo2, Video, X } from "lucide-react";
 
+import { Button } from "@/components/ui/button";
 import { DIRECTOR_MODES, type DirectorMode } from "@/lib/zhiying/director/director-modes";
 import { releaseDirectorFocusAfterPointer } from "@/lib/zhiying/director/director-shortcuts";
 import type { DirectorSaveIndicator } from "@/lib/zhiying/director/director-save-wiring";
@@ -56,14 +57,14 @@ export function DirectorWorkbenchHeader({ title, mode, previewing, saveIndicator
                 ))}
             </div>
             <div className="ml-auto flex items-center gap-2">
-                <span aria-live="polite" className="text-[10px]" style={{ color: saveIndicator.tone === "danger" ? "var(--color-destructive)" : undefined, opacity: saveIndicator.tone === "idle" ? 0.55 : 1 }}>{saveIndicator.label}</span>
-                {saveIndicator.retryable ? <button type="button" className="flex h-7 items-center gap-1 rounded-md border border-white/10 px-2 text-xs hover:bg-white/5 disabled:opacity-50" disabled={retrying || saveIndicator.busy} onClick={onRetrySave}>{retrying || saveIndicator.busy ? <LoaderCircle className="size-3.5 animate-spin" /> : <RotateCcw className="size-3.5" />}重试保存</button> : null}
+                <span aria-live="polite" className="text-[11px]" style={{ color: saveIndicator.tone === "danger" ? "var(--color-destructive)" : undefined, opacity: saveIndicator.tone === "idle" ? 0.65 : 1 }}>{saveIndicator.label}</span>
+                {saveIndicator.retryable ? <Button type="button" variant="outline" size="sm" className="text-xs" disabled={retrying || saveIndicator.busy} onClick={onRetrySave}>{retrying || saveIndicator.busy ? <LoaderCircle className="size-3.5 animate-spin" /> : <RotateCcw className="size-3.5" />}重试保存</Button> : null}
             </div>
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-1.5">
                 {onboardingScope ? <DirectorIconButton label="重新开始引导" onClick={onRestartOnboarding}><Lightbulb className="size-4" /></DirectorIconButton> : null}
                 <DirectorSelect value={renderMode} options={renderModeOptions} onChange={(value) => onRenderModeChange(value as DirectorRenderMode)} />
-                <button type="button" className="flex h-7 items-center gap-1.5 rounded-md border border-white/10 px-2 text-xs hover:bg-white/5 disabled:opacity-50" disabled={recording} onClick={onExport}>{recording ? <LoaderCircle className="size-3.5 animate-spin" /> : <Video className="size-3.5" />}导出</button>
-                <button type="button" className="flex h-7 items-center gap-1.5 rounded-md bg-white/85 px-2.5 text-xs font-medium text-neutral-900 hover:bg-white disabled:opacity-50" disabled={saving} onClick={onApply}>{saving ? <LoaderCircle className="size-3.5 animate-spin" /> : <Save className="size-3.5" />}应用到镜头</button>
+                <Button type="button" variant="outline" size="sm" className="text-xs" disabled={recording} onClick={onExport}>{recording ? <LoaderCircle className="size-3.5 animate-spin" /> : <Video className="size-3.5" />}导出</Button>
+                <Button type="button" size="sm" className="text-xs font-medium" disabled={saving} onClick={onApply}>{saving ? <LoaderCircle className="size-3.5 animate-spin" /> : <Save className="size-3.5" />}应用到镜头</Button>
             </div>
         </header>
     );

@@ -22,10 +22,10 @@ export function CanvasDirectorNodePanel({ node, scene, readNodeContent, onOpen }
                     <span className="grid size-7 shrink-0 place-items-center rounded-md" style={{ background: "var(--color-surface-hover)" }}><Clapperboard className="size-3.5" /></span>
                     <div className="min-w-0">
                         <div className="truncate text-sm font-semibold">{node.workflowTitle || node.title}</div>
-                        <div className="truncate text-[10px]" style={{ color: "var(--color-ink-muted)" }}>{shot?.name || "未设置镜头"}</div>
+                        <div className="truncate text-[11px]" style={{ color: "var(--color-ink-muted)" }}>{shot?.name || "未设置镜头"}</div>
                     </div>
                 </div>
-                <span className="shrink-0 text-[10px] font-semibold" style={{ color: "var(--color-accent)" }}>3D</span>
+                <span className="shrink-0 text-[11px] font-semibold" style={{ color: "var(--color-accent)" }}>3D</span>
             </div>
 
             <button
@@ -44,7 +44,7 @@ export function CanvasDirectorNodePanel({ node, scene, readNodeContent, onOpen }
                 <span className="absolute inset-x-0 bottom-0 flex h-10 items-center justify-center gap-1.5 text-xs font-semibold opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" style={{ background: "color-mix(in srgb, var(--color-surface-panel) 87%, transparent)", color: theme.node.text }}><Move3d className="size-3.5" />进入导演台</span>
             </button>
 
-            <div className="mt-2 grid grid-cols-3 gap-1 text-[10px]" style={{ color: "var(--color-ink-muted)" }}>
+            <div className="mt-2 grid grid-cols-3 gap-1 text-[11px]" style={{ color: "var(--color-ink-muted)" }}>
                 <Stat icon={<Box className="size-3" />} value={scene?.objects.length || 0} label="对象" />
                 <Stat icon={<Camera className="size-3" />} value={scene?.cameras.length || 0} label="机位" />
                 <Stat icon={<Lightbulb className="size-3" />} value={scene?.lights.length || 0} label="灯光" />
@@ -61,11 +61,11 @@ function DirectorPreviewState({ kind }: { kind: "loading" | "empty" }) {
     const loading = kind === "loading";
     return (
         <div className="flex h-full w-full flex-col items-center justify-center gap-2 px-3 pb-10 text-center">
-            <span className="grid size-10 shrink-0 place-items-center rounded-[12px]" style={{ background: "var(--color-surface-hover)" }}>
+            <span className="grid size-10 shrink-0 place-items-center rounded-xl" style={{ background: "var(--color-surface-hover)" }}>
                 <Clapperboard className="size-4" style={{ color: "var(--color-ink-muted)" }} aria-hidden />
             </span>
-            <span className="max-w-full truncate text-[10px] font-semibold" style={{ color: "var(--color-ink)" }}>{loading ? "正在准备场景" : "尚未生成预览"}</span>
-            <span className="max-w-full text-[10px] leading-4" style={{ color: "var(--color-ink-muted)" }}>{loading ? "场景数据加载完成后显示" : "进入导演台并回写构图后显示"}</span>
+            <span className="max-w-full truncate text-[11px] font-semibold" style={{ color: "var(--color-ink)" }}>{loading ? "正在准备场景" : "尚未生成预览"}</span>
+            <span className="max-w-full text-[11px] leading-4" style={{ color: "var(--color-ink-muted)" }}>{loading ? "场景数据加载完成后显示" : "进入导演台并回写构图后显示"}</span>
         </div>
     );
 }

@@ -2,7 +2,9 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Camera, Focus, Trash2, Video } from "lucide-react";
 import { Euler, Quaternion } from "three";
 
+import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { DIRECTOR_CAMERA_TEMPLATES, type DirectorCameraTemplateId } from "@/lib/zhiying/director/director-camera-templates";
 import { DIRECTOR_PERSONA_BODY_TYPES, DIRECTOR_PERSONA_HEIGHT_MAX_CM, DIRECTOR_PERSONA_HEIGHT_MIN_CM, DIRECTOR_PERSONA_HEIGHT_POLICIES, DIRECTOR_PERSONA_POSTURE_MAX_DEG, DIRECTOR_PERSONA_SAFE_DISTANCE_MAX_M, DIRECTOR_PERSONA_TURN_MAX_DEG, clampDirectorPersonaHeight } from "@/lib/zhiying/director/director-persona";
@@ -49,7 +51,7 @@ export function DirectorObjectInspector({ object, rendered, playhead, selectedBo
             {mappedBones.length ? <Field label="骨骼控制"><DirectorSelect className="w-full" value={selectedBone || ""} options={[{ label: "未选择", value: "" }, ...mappedBones.map((bone) => ({ label: directorBoneLabel(bone), value: bone }))]} onChange={(bone) => onSelectBone(bone || null)} /></Field> : null}
             {selectedBoneId && selectedBoneRotation ? <><BoneRotationFields rotation={selectedBoneRotation} onChange={onBoneRotationStage} onChangeComplete={onBoneRotationCommit} /><BlockButton onClick={resetSelectedBone}>重置当前骨骼</BlockButton></> : null}
             {/* 演员还没加载出模型时给一句解释，避免「动作片段」区域凭空消失。 */}
-            {motionClips.length ? null : <div className="text-[10px] opacity-50">模型加载后会显示可用动作 Clip</div>}
+            {motionClips.length ? null : <div className="text-[11px] text-ink-muted">模型加载后会显示可用动作 Clip</div>}
         </> : null}
         {/* 动作片段是动画内容而非骨骼入口：任何带 Clip 的对象都能调，不限演员。 */}
         {motionClips.length ? <><Field label="动作片段"><DirectorSelect className="w-full" value={object.activeMotionClipId || ""} options={[{ label: "静态姿势", value: "" }, ...motionClips.map((clip) => ({ label: clip.name, value: clip.id }))]} onChange={(activeMotionClipId) => onUpdate({ activeMotionClipId: activeMotionClipId || undefined })} /></Field>{activeMotionClip ? <div className="grid grid-cols-2 gap-2"><Field label="播放速度"><NumberField min={0.1} max={4} step={0.1} value={activeMotionClip.playbackRate} onChange={(playbackRate) => updateActiveMotion({ playbackRate: playbackRate || 1 })} /></Field><Field label="循环"><DirectorSwitch checked={activeMotionClip.loop} onChange={(loop) => updateActiveMotion({ loop })} label="循环" /></Field></div> : null}</> : null}
@@ -58,7 +60,7 @@ export function DirectorObjectInspector({ object, rendered, playhead, selectedBo
         {/* 记录关键帧属于动画模式；摆场与姿态模式不默认制造关键帧。 */}
         {capabilities.keyframes ? <>
             <BlockButton icon={<Focus className="size-3.5" />} onClick={onAddKeyframe}>{selectedBone ? `在 ${playhead.toFixed(1)}s 记录骨骼` : `在 ${playhead.toFixed(1)}s 记录关键帧`}</BlockButton>
-            <div className="text-[10px] opacity-50">Transform {object.keyframes.length} 个 · 骨骼 {object.boneTracks?.reduce((sum, track) => sum + track.keyframes.length, 0) || 0} 个</div>
+            <div className="text-[11px] text-ink-muted">Transform {object.keyframes.length} 个 · 骨骼 {object.boneTracks?.reduce((sum, track) => sum + track.keyframes.length, 0) || 0} 个</div>
         </> : null}
     </Inspector>;
 }
@@ -105,8 +107,8 @@ function DirectorPersonaFields({ object, onUpdate }: { object: DirectorObject; o
 /** 人物滑杆：range + 读数，拖动即写（commit 进历史，松手即终态）。 */
 function PersonaSlider({ label, min, max, value, onChange }: { label: string; min: number; max: number; value: number; onChange: (value: number) => void }) {
     return <Field label={label}><div className="grid grid-cols-[minmax(0,1fr)_44px] items-center gap-2">
-        <input type="range" className="m-0 w-full accent-white/70" min={min} max={max} step={1} value={value} onChange={(event) => onChange(event.target.valueAsNumber)} />
-        <span className="text-right text-[10px] tabular-nums opacity-65">{value.toFixed(0)}°</span>
+        <input type="range" className="m-0 w-full accent-primary" min={min} max={max} step={1} value={value} onChange={(event) => onChange(event.target.valueAsNumber)} />
+        <span className="text-right text-[11px] tabular-nums text-ink-muted">{value.toFixed(0)}°</span>
     </div></Field>;
 }
 
@@ -139,33 +141,31 @@ export function DirectorShotInspector({ shot, camera, cameras, actors, capabilit
 }
 
 function Inspector({ title, children, onTitleChange, onDelete }: { title: string; children: ReactNode; onTitleChange: (value: string) => void; onDelete?: () => void }) {
-    return <div className="space-y-3 p-3"><div className="flex items-center gap-2"><input value={title} aria-label="名称" className="min-w-0 flex-1 bg-transparent px-0 text-sm font-medium outline-none focus-visible:[box-shadow:0_1px_0_var(--color-line-strong)]" onChange={(event) => onTitleChange(event.target.value)} />{onDelete ? <button type="button" aria-label="删除" title="删除" className="grid size-8 shrink-0 place-items-center rounded-md transition hover:bg-white/10" onClick={(event) => { onDelete(); (event.currentTarget as HTMLButtonElement).blur(); }}><Trash2 className="size-4" /></button> : null}</div>{children}</div>;
+    return <div className="space-y-3 p-3"><div className="flex items-center gap-2"><input value={title} aria-label="名称" className="min-w-0 flex-1 bg-transparent px-0 text-sm font-medium outline-none focus-visible:[box-shadow:0_1px_0_var(--color-line-strong)]" onChange={(event) => onTitleChange(event.target.value)} />{onDelete ? <Button type="button" variant="ghost" size="icon-sm" aria-label="删除" title="删除" className="shrink-0 text-ink-muted hover:text-ink" onClick={(event) => { onDelete(); event.currentTarget.blur(); }}><Trash2 className="size-4" /></Button> : null}</div>{children}</div>;
 }
 
-export function DirectorField({ label, children }: { label: string; children: ReactNode }) { return <label className="block"><span className="mb-1 block text-[11px] opacity-70">{label}</span>{children}</label>; }
+export function DirectorField({ label, children }: { label: string; children: ReactNode }) { return <label className="block"><span className="mb-1 block text-[11px] text-ink-muted">{label}</span>{children}</label>; }
 const Field = DirectorField;
 
 /** 检查器里的原生数字输入：提交才生效（change 语义），不用 input 连续事件制造历史噪音。 */
 export function NumberField({ value, min, max, step, prefix, suffix, onChange }: { value: number; min?: number; max?: number; step?: number; prefix?: string; suffix?: string; onChange: (value: number | null) => void }) {
     const input = <input
         type="number"
-        className="h-7 w-full rounded-md border border-white/10 bg-white/5 px-2 text-xs outline-none focus-visible:border-[var(--color-line-strong)]"
+        className="h-7 w-full rounded-md border border-line-soft bg-surface-input px-2 text-xs text-ink outline-none focus-visible:border-line-strong"
         min={min} max={max} step={step} value={Number.isFinite(value) ? Number(value.toFixed(2)) : 0}
         onChange={(event) => { const next = event.target.value === "" ? null : event.target.valueAsNumber; onChange(next === null || Number.isFinite(next) ? next : null); }}
     />;
     if (!prefix && !suffix) return input;
-    return <div className="flex items-center gap-1">{prefix ? <span className="text-xs opacity-55">{prefix}</span> : null}{input}{suffix ? <span className="text-xs opacity-55">{suffix}</span> : null}</div>;
+    return <div className="flex items-center gap-1">{prefix ? <span className="text-xs text-ink-muted">{prefix}</span> : null}{input}{suffix ? <span className="text-xs text-ink-muted">{suffix}</span> : null}</div>;
 }
 
 export function ColorField({ value, onChange }: { value: string; onChange: (color: string) => void }) {
-    return <input type="color" aria-label="颜色" className="h-7 w-14 cursor-pointer rounded-md border border-white/10 bg-transparent p-0.5" value={/^#[0-9a-fA-F]{6}$/.test(value) ? value : "#888888"} onChange={(event) => onChange(event.target.value)} />;
+    return <input type="color" aria-label="颜色" className="h-7 w-14 cursor-pointer rounded-md border border-line-soft bg-transparent p-0.5" value={/^#[0-9a-fA-F]{6}$/.test(value) ? value : "#888888"} onChange={(event) => onChange(event.target.value)} />;
 }
 
-/** 持久开关用 role="switch" + aria-checked，不用普通按钮 type 冒充。 */
+/** 持久开关复用仓内 Switch 原语（role="switch" + aria-checked）。 */
 export function DirectorSwitch({ checked, onChange, label }: { checked: boolean; onChange: (value: boolean) => void; label: string }) {
-    return <button type="button" role="switch" aria-checked={checked} aria-label={label} className={`relative h-5 w-9 rounded-full transition ${checked ? "bg-white/80" : "bg-white/20"}`} onClick={() => onChange(!checked)}>
-        <span className={`absolute top-0.5 size-4 rounded-full bg-neutral-900 transition-transform ${checked ? "translate-x-4.5" : "translate-x-0.5"}`} />
-    </button>;
+    return <Switch checked={checked} onCheckedChange={onChange} aria-label={label} />;
 }
 
 /** base-ui Select 薄包装：options 数组 → 下拉项，字符串值域。 */
@@ -177,7 +177,7 @@ export function DirectorSelect({ value, options, onChange, className }: { value:
 }
 
 export function BlockButton({ children, icon, primary, busy, onClick }: { children: ReactNode; icon?: ReactNode; primary?: boolean; busy?: boolean; onClick: () => void }) {
-    return <button type="button" disabled={busy} className={`flex h-8 w-full items-center justify-center gap-1.5 rounded-md border text-xs transition ${primary ? "border-white/70 bg-white/85 font-medium text-neutral-900 hover:bg-white" : "border-white/10 hover:bg-white/5"} disabled:opacity-50`} onClick={onClick}>{icon}{children}</button>;
+    return <Button type="button" variant={primary ? "default" : "outline"} size="sm" disabled={busy} className="h-8 w-full text-xs" onClick={onClick}>{icon}{children}</Button>;
 }
 
 function TransformFields({ transform, onChange }: { transform: DirectorTransform; onChange: (transform: DirectorTransform) => void }) {
@@ -208,9 +208,9 @@ function BoneRotationFields({ rotation, onChange, onChangeComplete }: { rotation
     };
     return <Field label="骨骼旋转（局部角度 °）"><div className="space-y-1.5">
         {degrees.map((value, index) => <div key={index} className="grid grid-cols-[18px_minmax(0,1fr)_48px] items-center gap-2">
-            <span className="text-[10px] font-medium opacity-65">{["X", "Y", "Z"][index]}</span>
-            <input type="range" className="m-0 w-full accent-white/70" min={-180} max={180} step={1} value={value} onChange={(event) => updateAxis(index, event.target.valueAsNumber)} onPointerUp={onChangeComplete} onKeyUp={(event) => { if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) onChangeComplete(); }} />
-            <span className="text-right text-[10px] tabular-nums opacity-65">{value.toFixed(1)}°</span>
+            <span className="text-[11px] font-medium text-ink-muted">{["X", "Y", "Z"][index]}</span>
+            <input type="range" className="m-0 w-full accent-primary" min={-180} max={180} step={1} value={value} onChange={(event) => updateAxis(index, event.target.valueAsNumber)} onPointerUp={onChangeComplete} onKeyUp={(event) => { if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) onChangeComplete(); }} />
+            <span className="text-right text-[11px] tabular-nums text-ink-muted">{value.toFixed(1)}°</span>
         </div>)}
     </div></Field>;
 }

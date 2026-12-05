@@ -1,6 +1,7 @@
 import { Box, BoxSelect, Camera, Circle, Cuboid, Eye, EyeOff, FileUp, Globe, Image as ImageIcon, LampDesk, Lightbulb, Plus, Trash2, UserRound } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
 
+import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { DIRECTOR_PANORAMA_RADIUS_MAX, DIRECTOR_PANORAMA_RADIUS_MIN, DIRECTOR_PANORAMA_YAW_MAX, DIRECTOR_PANORAMA_YAW_MIN } from "@/lib/zhiying/director/director-panorama";
 import { releaseDirectorFocusAfterPointer } from "@/lib/zhiying/director/director-shortcuts";
@@ -95,25 +96,25 @@ export function DirectorSceneSidebar(props: {
                             <span className="min-w-0 flex-1 truncate text-[11px]" title={draft.panorama.fileName}>{draft.panorama.fileName}</span>
                             <button type="button" aria-label="移除全景背景" title="移除全景背景" className="grid size-6 shrink-0 place-items-center rounded opacity-60 transition hover:bg-black/5 hover:opacity-100 dark:hover:bg-white/10" onClick={(event) => { props.onRemovePanorama(); releaseDirectorFocusAfterPointer(event); }}><Trash2 className="size-3.5" /></button>
                         </div>
-                        <label className="mt-1.5 block text-[10px] opacity-70">朝向 {draft.panorama.yaw}°
-                            <input type="range" min={DIRECTOR_PANORAMA_YAW_MIN} max={DIRECTOR_PANORAMA_YAW_MAX} step={1} value={draft.panorama.yaw} className="mt-0.5 w-full" aria-label="全景朝向" onChange={(event) => props.onUpdatePanorama({ yaw: Number(event.target.value) })} />
+                        <label className="mt-1.5 block text-[11px] text-ink-muted">朝向 {draft.panorama.yaw}°
+                            <input type="range" min={DIRECTOR_PANORAMA_YAW_MIN} max={DIRECTOR_PANORAMA_YAW_MAX} step={1} value={draft.panorama.yaw} className="mt-0.5 w-full accent-primary" aria-label="全景朝向" onChange={(event) => props.onUpdatePanorama({ yaw: Number(event.target.value) })} />
                         </label>
                         {draft.panorama.projectionMode === "backdrop" ? (
-                            <label className="mt-1 flex items-center gap-1.5 text-[10px] opacity-70">半径
-                                <input type="number" min={DIRECTOR_PANORAMA_RADIUS_MIN} max={DIRECTOR_PANORAMA_RADIUS_MAX} value={draft.panorama.radius} className="w-14 rounded border px-1 py-0.5 text-[10px]" style={{ borderColor: "var(--color-line)", background: "var(--color-surface-panel)" }} aria-label="全景球半径" onChange={(event) => { const value = Number(event.target.value); if (Number.isFinite(value)) props.onUpdatePanorama({ radius: Math.min(DIRECTOR_PANORAMA_RADIUS_MAX, Math.max(DIRECTOR_PANORAMA_RADIUS_MIN, value)) }); }} />
+                            <label className="mt-1 flex items-center gap-1.5 text-[11px] text-ink-muted">半径
+                                <input type="number" min={DIRECTOR_PANORAMA_RADIUS_MIN} max={DIRECTOR_PANORAMA_RADIUS_MAX} value={draft.panorama.radius} className="w-14 rounded border border-line-soft bg-surface-panel px-1 py-0.5 text-[11px] text-ink" aria-label="全景球半径" onChange={(event) => { const value = Number(event.target.value); if (Number.isFinite(value)) props.onUpdatePanorama({ radius: Math.min(DIRECTOR_PANORAMA_RADIUS_MAX, Math.max(DIRECTOR_PANORAMA_RADIUS_MIN, value)) }); }} />
                             </label>
                         ) : null}
                     </div>
                 ) : (
-                    <button type="button" className="flex h-8 w-full items-center justify-center gap-1.5 rounded-md border border-dashed px-2 text-[10px] opacity-70 transition hover:bg-black/5 hover:opacity-100 dark:hover:bg-white/5" style={{ borderColor: "var(--color-line)" }} onClick={(event) => { panoramaInputRef.current?.click(); releaseDirectorFocusAfterPointer(event); }}>
+                    <Button type="button" variant="outline" size="sm" className="h-8 w-full border-dashed text-[11px] text-ink-muted hover:text-ink" onClick={(event) => { panoramaInputRef.current?.click(); releaseDirectorFocusAfterPointer(event); }}>
                         <Globe className="size-3.5" />导入全景图
-                    </button>
+                    </Button>
                 )}
             </div>
             {/* 路径碰撞（fork 语义）：演员/轨迹对象推出道具包围盒，摄影机不穿地不穿物；约束只作用渲染位，不改数据。 */}
-            <label className="mx-2 mb-2 flex items-center gap-2 text-[10px] leading-4 opacity-80">
-                <input type="checkbox" className="accent-white/70" checked={Boolean(draft.pathCollisionEnabled)} aria-label="路径碰撞" onChange={(event) => props.onSetPathCollision(event.target.checked)} />
-                <span>路径碰撞<span className="block opacity-60">演员不入道具、摄影机不穿地</span></span>
+            <label className="mx-2 mb-2 flex items-center gap-2 text-[11px] leading-4 text-ink-soft">
+                <input type="checkbox" className="accent-primary" checked={Boolean(draft.pathCollisionEnabled)} aria-label="路径碰撞" onChange={(event) => props.onSetPathCollision(event.target.checked)} />
+                <span>路径碰撞<span className="block text-ink-muted">演员不入道具、摄影机不穿地</span></span>
             </label>
             <input ref={props.modelInputRef} type="file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; if (file) props.onUploadModel(file); event.currentTarget.value = ""; }} />
             <input ref={panoramaInputRef} type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" className="hidden" aria-label="选择全景图" onChange={(event) => { const file = event.target.files?.[0]; if (file) props.onImportPanorama(file); event.currentTarget.value = ""; }} />
@@ -121,7 +122,7 @@ export function DirectorSceneSidebar(props: {
     );
 }
 
-function PanelTitle({ title, action }: { title: string; action?: ReactNode }) { return <div className="flex h-9 items-center px-3 text-[10px] font-semibold uppercase opacity-55"><span className="flex-1">{title}</span>{action}</div>; }
+function PanelTitle({ title, action }: { title: string; action?: ReactNode }) { return <div className="flex h-9 items-center px-3 text-[11px] font-semibold text-ink-muted"><span className="flex-1">{title}</span>{action}</div>; }
 
 /**
  * 场景列表行。选择按钮点完必须释放焦点：
@@ -146,7 +147,7 @@ function AddMenuButton({ label, items }: { label: string; items: MenuItem[] }) {
     </DropdownMenu>;
 }
 
-function QuickAdd({ label, icon, onClick }: { label: string; icon: ReactElement; onClick: () => void }) { return <button type="button" className="flex h-8 items-center gap-1.5 border px-2 text-[10px] transition hover:bg-black/5 dark:hover:bg-white/5" onClick={(event) => { onClick(); releaseDirectorFocusAfterPointer(event); }}><span className="[&>svg]:size-3.5">{icon}</span><span className="truncate">{label}</span></button>; }
+function QuickAdd({ label, icon, onClick }: { label: string; icon: ReactElement; onClick: () => void }) { return <button type="button" className="flex h-8 items-center gap-1.5 rounded-md border border-line-soft/70 bg-surface-node/40 px-2 text-[11px] text-ink-soft transition-colors hover:border-line-strong hover:bg-surface-hover hover:text-ink" onClick={(event) => { onClick(); releaseDirectorFocusAfterPointer(event); }}><span className="[&>svg]:size-3.5">{icon}</span><span className="truncate">{label}</span></button>; }
 
 /** 顶栏图标钮。点完必须释放焦点：焦点留在按钮上会让快捷键守卫吃掉 W/E/R/Delete。 */
 export function DirectorIconButton({ label, disabled, children, onClick }: { label: string; disabled?: boolean; children: ReactNode; onClick: () => void }) { return <button type="button" aria-label={label} title={label} disabled={disabled} className="grid size-8 shrink-0 place-items-center rounded-md transition hover:bg-black/5 disabled:opacity-30 dark:hover:bg-white/10" onClick={(event) => { onClick(); releaseDirectorFocusAfterPointer(event); }}>{children}</button>; }
