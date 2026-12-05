@@ -17,7 +17,10 @@ import org.springframework.stereotype.Service;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * K4 节点级媒体版本历史。数据源是既有 {@code composer_submission}（project_id + shot_node_id + result_json），
@@ -62,7 +65,8 @@ public class ComposerNodeHistoryCaseImpl implements IComposerNodeHistoryCase {
         if (nodeId == null || nodeId.isBlank()) {
             return new ComposerNodeHistoryResponseDTO(SCHEMA_VERSION, List.of());
         }
-        List<ComposerNodeHistoryResponseDTO.Item> items = new ArrayList<>();
+        List<HistoryRow> rows = new ArrayList<>();
+        Set<String> allAssetIds = new LinkedHashSet<>();
         for (ComposerSubmission submission : submissions.listSucceededByShot(projectId, nodeId, LIMIT)) {
             if (!"succeeded".equals(submission.status())) {
                 continue;
@@ -72,6 +76,20 @@ public class ComposerNodeHistoryCaseImpl implements IComposerNodeHistoryCase {
             if (assetIds.isEmpty()) {
                 continue;
             }
+            rows.add(new HistoryRow(submission, assetIds));
+            allAssetIds.addAll(assetIds);
+        }
+        if (rows.isEmpty()) {
+            return new ComposerNodeHistoryResponseDTO(SCHEMA_VERSION, List.of());
+        }
+        Map<String, AssetEntity> assetsById = assets.findByProjectAndIds(projectId, allAssetIds);
+        Map<String, List<AssetFileEntity>> filesByAsset = assetsById.isEmpty()
+                ? Map.of()
+                : files.listByAssets(assetsById.keySet());
+        long expires = Instant.now().plusSeconds(DELIVERY_TTL_SECONDS).getEpochSecond();
+        List<ComposerNodeHistoryResponseDTO.Item> items = new ArrayList<>(rows.size());
+        for (HistoryRow row : rows) {
+            ComposerSubmission submission = row.submission();
             JsonNode draft = readJson(submission.draftJson());
             items.add(new ComposerNodeHistoryResponseDTO.Item(
                     submission.submissionId(),
@@ -79,10 +97,13 @@ public class ComposerNodeHistoryCaseImpl implements IComposerNodeHistoryCase {
                     submission.modality(),
                     text(draft, "modelId"),
                     promptSummary(text(draft, "prompt")),
-                    assetIds,
-                    deliveryUrls(projectId, assetIds)));
+                    row.assetIds(),
+                    deliveryUrls(row.assetIds(), assetsById, filesByAsset, expires)));
         }
         return new ComposerNodeHistoryResponseDTO(SCHEMA_VERSION, newestFirst(items));
+    }
+
+    private record HistoryRow(ComposerSubmission submission, List<String> assetIds) {
     }
 
     /** 时间倒序是接口契约：SQL 已按 created_at desc 取最近 N 条，这里对 ≤N 条结果再定序，口径只此一处。 */
@@ -111,15 +132,18 @@ public class ComposerNodeHistoryCaseImpl implements IComposerNodeHistoryCase {
     }
 
     /** 与 AssetCaseImpl.deliveryUrl 同形：签名绑定 owner + 文件 + 过期，浏览器经 /api/backend 代理取。 */
-    private List<String> deliveryUrls(String projectId, List<String> assetIds) {
-        long expires = Instant.now().plusSeconds(DELIVERY_TTL_SECONDS).getEpochSecond();
+    private List<String> deliveryUrls(
+            List<String> assetIds,
+            Map<String, AssetEntity> assetsById,
+            Map<String, List<AssetFileEntity>> filesByAsset,
+            long expires) {
         List<String> urls = new ArrayList<>(assetIds.size());
         for (String assetId : assetIds) {
-            AssetEntity asset = assets.findByProject(projectId, assetId);
+            AssetEntity asset = assetsById.get(assetId);
             if (asset == null) {
                 continue;
             }
-            AssetFileEntity file = preferredFile(assetId);
+            AssetFileEntity file = preferredFile(filesByAsset.getOrDefault(assetId, List.of()));
             if (file == null) {
                 continue;
             }
@@ -134,8 +158,7 @@ public class ComposerNodeHistoryCaseImpl implements IComposerNodeHistoryCase {
         return urls;
     }
 
-    private AssetFileEntity preferredFile(String assetId) {
-        List<AssetFileEntity> assetFiles = files.listByAsset(assetId);
+    private static AssetFileEntity preferredFile(List<AssetFileEntity> assetFiles) {
         return assetFiles.stream()
                 .filter(file -> "preview".equals(file.getKind()))
                 .findFirst()

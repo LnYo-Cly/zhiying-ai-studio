@@ -20,6 +20,19 @@ public interface IAssetFileDao {
             """)
     List<AssetFilePO> listByAsset(@Param("assetId") String assetId);
 
+    /** 批量按资产 id 查文件，保持单资产 created_at 正序；空集合由调用方短路，绝不生成 in ()。 */
+    @Select("""
+            <script>
+            select id, asset_id, kind, storage_uri, checksum_sha256, object_hash, size_bytes,
+                   original_filename, content_type, created_at
+            from library_asset_file
+            where asset_id in
+              <foreach collection="assetIds" item="assetId" open="(" separator="," close=")">#{assetId}</foreach>
+            order by asset_id asc, created_at asc
+            </script>
+            """)
+    List<AssetFilePO> listByAssets(@Param("assetIds") List<String> assetIds);
+
     @Select("""
             select id, asset_id, kind, storage_uri, checksum_sha256, object_hash, size_bytes,
                    original_filename, content_type, created_at

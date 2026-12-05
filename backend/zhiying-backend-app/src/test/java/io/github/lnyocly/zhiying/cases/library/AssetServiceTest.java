@@ -29,8 +29,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockMultipartFile;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -174,6 +176,34 @@ class AssetServiceTest {
         assertEquals(2, service.list("prj_owner", null, null).assets().size());
         assertEquals(1, service.list("prj_owner", "scene", null).assets().size());
         assertEquals(1, service.list("prj_owner", null, "archived").assets().size());
+    }
+
+    @Test
+    void listBatchesAssetFileLookupsIntoSingleQuery() {
+        AssetResponseDTO a1 = service.create("prj_owner", new CreateAssetRequestDTO("character", "角色A", null, null, objectMapper.createObjectNode()));
+        AssetResponseDTO a2 = service.create("prj_owner", new CreateAssetRequestDTO("scene", "场景B", null, null, objectMapper.createObjectNode()));
+        AssetResponseDTO a3 = service.create("prj_owner", new CreateAssetRequestDTO("prop", "道具C", null, null, objectMapper.createObjectNode()));
+        AssetFileResponseDTO a1Orig = service.upload("prj_owner", a1.assetId(), "original",
+                new MockMultipartFile("file", "a1.png", "image/png", "orig".getBytes()));
+        AssetFileResponseDTO a1Prev = service.upload("prj_owner", a1.assetId(), "preview",
+                new MockMultipartFile("file", "a1-prev.png", "image/png", "prev".getBytes()));
+        service.upload("prj_owner", a2.assetId(), "original",
+                new MockMultipartFile("file", "a2.png", "image/png", "a2".getBytes()));
+        files.resetCallCounters();
+
+        List<AssetResponseDTO> listed = service.list("prj_owner", null, null).assets();
+
+        assertEquals(3, listed.size());
+        assertEquals(1, files.listByAssetsCalls, "list() 应只触发一次批量文件查询");
+        assertEquals(0, files.listByAssetCalls, "list() 不得按资产逐条查文件");
+        AssetResponseDTO listedA1 = listed.stream().filter(a -> a.assetId().equals(a1.assetId())).findFirst().orElseThrow();
+        AssetResponseDTO listedA3 = listed.stream().filter(a -> a.assetId().equals(a3.assetId())).findFirst().orElseThrow();
+        assertEquals(2, listedA1.files().size());
+        assertTrue(listedA1.deliveryUrl().contains("/files/" + a1Prev.fileId() + "/content?"),
+                "有 preview 文件时优先作为主投递地址");
+        assertFalse(listedA1.deliveryUrl().contains("/files/" + a1Orig.fileId() + "/content?"));
+        assertTrue(listedA3.files().isEmpty());
+        assertNull(listedA3.deliveryUrl());
     }
 
     private static class FakeCurrentUser implements CurrentUserPort {
@@ -329,9 +359,36 @@ class AssetServiceTest {
 
     private static class InMemoryFiles implements AssetFileRepository {
         private final Map<String, AssetFileEntity> byId = new HashMap<>();
+        int listByAssetCalls;
+        int listByAssetsCalls;
+
+        void resetCallCounters() {
+            listByAssetCalls = 0;
+            listByAssetsCalls = 0;
+        }
 
         @Override
         public List<AssetFileEntity> listByAsset(String assetId) {
+            listByAssetCalls++;
+            return filesFor(assetId);
+        }
+
+        @Override
+        public Map<String, List<AssetFileEntity>> listByAssets(Collection<String> assetIds) {
+            listByAssetsCalls++;
+            if (assetIds == null || assetIds.isEmpty()) {
+                return Map.of();
+            }
+            Map<String, List<AssetFileEntity>> grouped = new LinkedHashMap<>();
+            for (String assetId : assetIds) {
+                if (assetId != null && !assetId.isBlank() && !grouped.containsKey(assetId)) {
+                    grouped.put(assetId, filesFor(assetId));
+                }
+            }
+            return grouped;
+        }
+
+        private List<AssetFileEntity> filesFor(String assetId) {
             return byId.values().stream()
                     .filter(file -> assetId.equals(file.getAssetId()))
                     .sorted(Comparator.comparing(AssetFileEntity::getCreatedAt))

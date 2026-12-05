@@ -37,6 +37,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -96,10 +97,17 @@ public class AssetCaseImpl implements IAssetCase {
         requireProject(projectId, ProjectRepository.ROLE_VIEWER);
         String typeFilter = type == null || type.isBlank() ? null : supportedType(type);
         String statusFilter = status == null || status.isBlank() ? null : supportedStatus(status);
-        List<AssetResponseDTO> items = assets.listByProject(projectId, currentUser.userId()).stream()
+        List<AssetEntity> matched = assets.listByProject(projectId, currentUser.userId()).stream()
                 .filter(asset -> typeFilter == null || typeFilter.equals(asset.getType()))
                 .filter(asset -> statusFilter == null || statusFilter.equals(asset.getStatus()))
-                .map(this::toResponse)
+                .toList();
+        if (matched.isEmpty()) {
+            return new AssetListResponseDTO(ASSET_LIST_SCHEMA, List.of());
+        }
+        Map<String, List<AssetFileEntity>> filesByAsset = files.listByAssets(
+                matched.stream().map(AssetEntity::getId).toList());
+        List<AssetResponseDTO> items = matched.stream()
+                .map(asset -> toResponse(asset, filesByAsset.getOrDefault(asset.getId(), List.of())))
                 .toList();
         return new AssetListResponseDTO(ASSET_LIST_SCHEMA, items);
     }
@@ -423,7 +431,10 @@ public class AssetCaseImpl implements IAssetCase {
     }
 
     private AssetResponseDTO toResponse(AssetEntity asset) {
-        List<AssetFileEntity> assetFiles = files.listByAsset(asset.getId());
+        return toResponse(asset, files.listByAsset(asset.getId()));
+    }
+
+    private AssetResponseDTO toResponse(AssetEntity asset, List<AssetFileEntity> assetFiles) {
         AssetFileEntity preferred = assetFiles.stream()
                 .filter(file -> "preview".equals(file.getKind()))
                 .findFirst()

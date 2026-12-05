@@ -2,7 +2,10 @@ package io.github.lnyocly.zhiying.domain.library.adapter.repository;
 
 import io.github.lnyocly.zhiying.domain.library.model.entity.AssetEntity;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 public interface AssetRepository {
     List<AssetEntity> listByProject(String projectId, String ownerUserId);
@@ -11,6 +14,24 @@ public interface AssetRepository {
     /** Asset by project+id regardless of caller; owner travels with the row (delivery uses it for signing). */
     default AssetEntity findByProject(String projectId, String assetId) {
         return null;
+    }
+
+    /** 按项目批量按 id 查询未删除资产，供节点历史等列表场景消除逐资产 N+1 查询。 */
+    default Map<String, AssetEntity> findByProjectAndIds(String projectId, Collection<String> assetIds) {
+        if (projectId == null || assetIds == null || assetIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, AssetEntity> found = new LinkedHashMap<>();
+        for (String assetId : assetIds) {
+            if (assetId == null || assetId.isBlank() || found.containsKey(assetId)) {
+                continue;
+            }
+            AssetEntity asset = findByProject(projectId, assetId);
+            if (asset != null) {
+                found.put(assetId, asset);
+            }
+        }
+        return found;
     }
 
     /**
