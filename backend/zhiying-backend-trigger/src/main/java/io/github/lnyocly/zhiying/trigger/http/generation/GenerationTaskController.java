@@ -24,6 +24,9 @@ import java.net.URI;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.locks.ReentrantLock;
 
 @RestController
 @RequestMapping("/api/v1/generation-tasks")
@@ -77,30 +80,55 @@ public class GenerationTaskController {
     @GetMapping(value = "/{taskId}/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public ResponseEntity<SseEmitter> events(@PathVariable String taskId) {
         SseEmitter emitter = new SseEmitter(EMITTER_TIMEOUT_MS);
-        GenerationEventStream stream = service.streamEvents(taskId,
-                payload -> send(emitter, "task", payload));
+        ReentrantLock sendLock = new ReentrantLock();
+        AtomicBoolean closed = new AtomicBoolean(false);
+        AtomicReference<AutoCloseable> liveUpdates = new AtomicReference<>();
+        AtomicReference<ScheduledFuture<?>> heartbeat = new AtomicReference<>();
+        Runnable cleanup = () -> {
+            if (!closed.compareAndSet(false, true)) {
+                return;
+            }
+            ScheduledFuture<?> hb = heartbeat.getAndSet(null);
+            if (hb != null) {
+                hb.cancel(false);
+            }
+            closeQuietly(liveUpdates.getAndSet(null));
+        };
+        emitter.onCompletion(cleanup);
+        emitter.onTimeout(cleanup);
+        emitter.onError(error -> cleanup.run());
 
+        GenerationEventStream stream = service.streamEvents(taskId,
+                payload -> send(emitter, "task", payload, sendLock, closed, cleanup));
+        liveUpdates.set(stream.liveUpdates());
+        if (closed.get()) {
+            closeQuietly(liveUpdates.getAndSet(null));
+        }
+
+        String snapshotJson;
         try {
-            send(emitter, "task", objectMapper.writeValueAsString(stream.snapshot()));
+            snapshotJson = objectMapper.writeValueAsString(stream.snapshot());
         } catch (Exception exception) {
+            cleanup.run();
             throw new IllegalStateException("无法序列化生成任务快照", exception);
         }
 
-        ScheduledFuture<?> heartbeat = null;
+        send(emitter, "task", snapshotJson, sendLock, closed, cleanup);
+
         if (stream.terminal()) {
+            cleanup.run();
             emitter.complete();
-        } else {
-            heartbeat = generationEventScheduler.scheduleAtFixedRate(
-                    () -> sendHeartbeat(emitter),
+        } else if (!closed.get()) {
+            ScheduledFuture<?> hb = generationEventScheduler.scheduleAtFixedRate(
+                    () -> sendHeartbeat(emitter, sendLock, closed, cleanup),
                     HEARTBEAT_SECONDS, HEARTBEAT_SECONDS, TimeUnit.SECONDS);
-            ScheduledFuture<?> hb = heartbeat;
-            Runnable cleanup = () -> {
-                hb.cancel(false);
-                closeQuietly(stream.liveUpdates());
-            };
-            emitter.onCompletion(cleanup);
-            emitter.onTimeout(cleanup);
-            emitter.onError(error -> cleanup.run());
+            heartbeat.set(hb);
+            if (closed.get()) {
+                ScheduledFuture<?> late = heartbeat.getAndSet(null);
+                if (late != null) {
+                    late.cancel(false);
+                }
+            }
         }
 
         return ResponseEntity.ok()
@@ -109,23 +137,39 @@ public class GenerationTaskController {
                 .body(emitter);
     }
 
-    private void send(SseEmitter emitter, String name, Object data) {
+    private void send(SseEmitter emitter, String name, Object data,
+                      ReentrantLock sendLock, AtomicBoolean closed, Runnable cleanup) {
+        sendLock.lock();
         try {
+            if (closed.get()) {
+                return;
+            }
             SseEmitter.SseEventBuilder event = SseEmitter.event();
             if (name != null) event.name(name);
             event.data(data, MediaType.APPLICATION_JSON);
             emitter.send(event);
-        } catch (IOException | IllegalStateException closed) {
+        } catch (IOException | IllegalStateException failed) {
+            cleanup.run();
             emitter.complete();
+        } finally {
+            sendLock.unlock();
         }
     }
 
     /** 注释行心跳：不触发客户端事件，只为防代理空闲断连。 */
-    private void sendHeartbeat(SseEmitter emitter) {
+    private void sendHeartbeat(SseEmitter emitter, ReentrantLock sendLock,
+                               AtomicBoolean closed, Runnable cleanup) {
+        sendLock.lock();
         try {
+            if (closed.get()) {
+                return;
+            }
             emitter.send(SseEmitter.event().comment("hb"));
-        } catch (IOException | IllegalStateException closed) {
+        } catch (IOException | IllegalStateException failed) {
+            cleanup.run();
             emitter.complete();
+        } finally {
+            sendLock.unlock();
         }
     }
 

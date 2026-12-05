@@ -404,9 +404,26 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
         if (task == null || (task.ownerUserId() != null && !task.ownerUserId().equals(currentUser.userId()))) {
             throw problem(HttpStatus.NOT_FOUND, "generation_task_not_found", "生成任务不存在", false);
         }
-        boolean terminal = task.status().isTerminal();
-        AutoCloseable liveUpdates = terminal ? null : eventBus.subscribe(taskId, listener);
-        return new GenerationEventStream(toResponse(task), terminal, liveUpdates);
+        if (task.status().isTerminal()) {
+            return new GenerationEventStream(toResponse(task), true, null);
+        }
+        // 先挂订阅再复读终态：消除「读出非终态 → worker/cancel 落终态并广播 → 再订阅」窗口丢终态事件。
+        AutoCloseable liveUpdates = eventBus.subscribe(taskId, listener);
+        GenerationTask latest = repository.findById(taskId).orElse(task);
+        if (latest.status().isTerminal()) {
+            closeQuietly(liveUpdates);
+            return new GenerationEventStream(toResponse(latest), true, null);
+        }
+        return new GenerationEventStream(toResponse(latest), false, liveUpdates);
+    }
+
+    private static void closeQuietly(AutoCloseable closeable) {
+        if (closeable == null) return;
+        try {
+            closeable.close();
+        } catch (Exception ignored) {
+            // 释放已无需维持的订阅句柄
+        }
     }
 
     private void validateHeaderKey(GenerationRequestDTO request, String headerKey) {
