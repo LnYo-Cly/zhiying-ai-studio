@@ -143,7 +143,7 @@ export function StudioLauncher({
                 data-placeholder={placeholder}
                 onInput={handleInput}
                 onKeyDown={handleKeyDown}
-                className={`max-w-full min-h-0 w-full cursor-text whitespace-pre-wrap rounded-lg px-0 pb-2 text-left text-[14px] leading-6 text-ink outline-none empty:before:text-ink-muted empty:before:content-[attr(data-placeholder)] ${enabled ? "" : "cursor-not-allowed opacity-55"}`}
+                className={`max-w-full min-h-0 w-full cursor-text whitespace-pre-wrap rounded-lg px-0 pb-2 text-left text-sm leading-6 text-ink outline-none empty:before:text-ink-muted empty:before:content-[attr(data-placeholder)] ${enabled ? "" : "cursor-not-allowed opacity-55"}`}
               />
             </div>
           </div>
@@ -163,7 +163,7 @@ export function StudioLauncher({
 
       <div id="quick-skills" className="mx-auto flex max-w-[860px] flex-wrap justify-center gap-2 px-1 pt-4" aria-label="快捷 Skill">
         {visibleSkills.map((skill) => <SkillPill key={skill.id} skill={skill} onClick={() => insertSkill(skill)} />)}
-        <button type="button" onClick={() => setShowAllSkills((current) => !current)} className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full bg-ink/[0.04] px-3.5 text-[13px] leading-none text-ink-muted transition-colors duration-150 hover:bg-ink/[0.09] hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong sm:h-9 sm:min-h-0"><span>{showAllSkills ? "收起Skill" : "全部Skill"}</span><ChevronRight className="size-3.5" /></button>
+        <button type="button" onClick={() => setShowAllSkills((current) => !current)} className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full bg-ink/[0.04] px-3.5 text-xs leading-none text-ink-muted transition-colors duration-150 hover:bg-ink/[0.09] hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong sm:h-9 sm:min-h-0"><span>{showAllSkills ? "收起Skill" : "全部Skill"}</span><ChevronRight className="size-3.5" /></button>
       </div>
 
       {optimizeOpen ? (
@@ -202,24 +202,24 @@ function ToolAnchor({ children, content, open, onOpenChange }: { children: React
 
 function ModelPopover({ model, onModelChange }: { model: string; onModelChange: (value: string) => void }) {
   return <div aria-label="选择模型" className="flex h-[384px] w-[min(370px,calc(100vw-32px))] flex-col overflow-hidden rounded-xl bg-surface-app p-4 text-ink">
-    <h2 className="shrink-0 text-[16px] font-medium leading-none">选择模型</h2>
+    <h2 className="shrink-0 text-base font-medium leading-none">选择模型</h2>
     <div className="min-h-0 flex-1 overflow-y-auto pt-4">
       <p className="sticky top-0 z-[1] bg-surface-app pb-3 pt-0.5 text-[11px] leading-none text-ink-floor">生成模型</p>
-      <div className="flex flex-col gap-0.5">{modelOptions.map((option) => <button key={option.id} type="button" aria-label={`添加模型 ${option.label}`} onClick={() => onModelChange(option.id)} className="group flex h-[57px] w-full items-center gap-2 rounded-xl px-2 py-2 text-left transition-colors duration-200 hover:bg-surface-hover"><span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-surface-hover/40"><Box className="size-[18px] text-ink-soft" strokeWidth={1.6} /></span><span className="min-w-0 flex-1"><span className="block truncate text-[13px] font-medium leading-tight">{option.label}</span><span className="mt-0.5 block line-clamp-2 text-[11px] leading-snug text-ink-floor">{option.id === "auto" ? "根据创作意图选择合适的模型" : "当前可用的生成模型"}</span></span><span className={`flex size-4 shrink-0 items-center justify-center rounded-full border ${model === option.id ? "border-ink text-ink" : "border-line-strong text-ink-soft"}`}>{model === option.id ? <Check className="size-2.5" strokeWidth={2.5} /> : <span className="text-[12px] leading-none">+</span>}</span></button>)}</div>
+      <div className="flex flex-col gap-0.5">{modelOptions.map((option) => <button key={option.id} type="button" aria-label={`添加模型 ${option.label}`} onClick={() => onModelChange(option.id)} className="group flex h-[57px] w-full items-center gap-2 rounded-xl px-2 py-2 text-left transition-colors duration-200 hover:bg-surface-hover"><span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-surface-hover/40"><Box className="size-[18px] text-ink-soft" strokeWidth={1.6} /></span><span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium leading-tight">{option.label}</span><span className="mt-0.5 block line-clamp-2 text-[11px] leading-snug text-ink-floor">{option.id === "auto" ? "根据创作意图选择合适的模型" : "当前可用的生成模型"}</span></span><span className={`flex size-4 shrink-0 items-center justify-center rounded-full border ${model === option.id ? "border-ink text-ink" : "border-line-strong text-ink-soft"}`}>{model === option.id ? <Check className="size-2.5" strokeWidth={2.5} /> : <span className="text-xs leading-none">+</span>}</span></button>)}</div>
     </div>
   </div>;
 }
 
 function SkillPopover({ skills, query, onQueryChange, onSkillClick }: { skills: CreationSkill[]; query: string; onQueryChange: (value: string) => void; onSkillClick: (skill: CreationSkill) => void }) {
   return <div aria-label="Skill" className="flex h-[400px] w-[min(450px,calc(100vw-32px))] flex-col overflow-hidden rounded-xl bg-surface-app text-ink">
-    <div className="flex h-11 shrink-0 items-center gap-2 px-3 py-3"><span className="min-w-0 flex-1 text-[13px] font-medium leading-5">Skill</span></div>
-    <div className="flex h-8 shrink-0 items-center gap-2 px-3 pb-1"><span className="min-w-0 flex-1 text-[12px] font-medium leading-[18px] text-ink-soft">通用</span><label className="flex h-7 w-[212px] shrink-0 items-center gap-0.5 rounded-lg bg-surface-hover/40 pl-1 pr-2"><Search className="ml-1 size-3.5 text-ink-floor" /><input value={query} onChange={(event) => onQueryChange(event.target.value)} aria-label="搜索 Skill" placeholder="搜索 Skill" className="min-w-0 flex-1 bg-transparent text-[12px] leading-none outline-none placeholder:text-ink-floor" /></label></div>
-    <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-1.5">{skills.map((skill) => <div key={skill.id} role="button" tabIndex={0} aria-label={`添加 ${skill.name}`} onClick={() => onSkillClick(skill)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onSkillClick(skill); } }} className="group flex h-16 cursor-pointer items-center gap-3 rounded-lg px-3 py-3 transition-colors hover:bg-surface-hover"><SkillThumbnail skill={skill} small /><div className="min-w-0 flex-1"><div className="flex min-w-0 items-center gap-1"><span className="max-w-[230px] truncate text-[13px] font-medium leading-5">{skill.name}</span>{skill.category ? <span className="max-w-[180px] truncate rounded bg-surface-hover px-2 text-[11px] leading-5 text-ink-muted">{skill.category}</span> : null}</div><p className="mt-1.5 truncate text-[12px] leading-none text-ink-floor">{skill.description ?? ""}</p></div></div>)}</div>
+    <div className="flex h-11 shrink-0 items-center gap-2 px-3 py-3"><span className="min-w-0 flex-1 text-sm font-medium leading-5">Skill</span></div>
+    <div className="flex h-8 shrink-0 items-center gap-2 px-3 pb-1"><span className="min-w-0 flex-1 text-xs font-medium leading-[18px] text-ink-soft">通用</span><label className="flex h-7 w-[212px] shrink-0 items-center gap-0.5 rounded-lg bg-surface-hover/40 pl-1 pr-2"><Search className="ml-1 size-3.5 text-ink-floor" /><input value={query} onChange={(event) => onQueryChange(event.target.value)} aria-label="搜索 Skill" placeholder="搜索 Skill" className="min-w-0 flex-1 bg-transparent text-xs leading-none outline-none placeholder:text-ink-floor" /></label></div>
+    <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-1.5">{skills.map((skill) => <div key={skill.id} role="button" tabIndex={0} aria-label={`添加 ${skill.name}`} onClick={() => onSkillClick(skill)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onSkillClick(skill); } }} className="group flex h-16 cursor-pointer items-center gap-3 rounded-lg px-3 py-3 transition-colors hover:bg-surface-hover"><SkillThumbnail skill={skill} small /><div className="min-w-0 flex-1"><div className="flex min-w-0 items-center gap-1"><span className="max-w-[230px] truncate text-sm font-medium leading-5">{skill.name}</span>{skill.category ? <span className="max-w-[180px] truncate rounded bg-surface-hover px-2 text-[11px] leading-5 text-ink-muted">{skill.category}</span> : null}</div><p className="mt-1.5 truncate text-xs leading-none text-ink-floor">{skill.description ?? ""}</p></div></div>)}</div>
   </div>;
 }
 
 function SkillPill({ skill, onClick }: { skill: CreationSkill; onClick: () => void }) {
-  return <button type="button" disabled={!skill.available} aria-label={`使用 Skill ${skill.name}`} onClick={onClick} className="inline-flex min-h-11 max-w-[220px] items-center gap-2 rounded-full bg-ink/[0.045] py-1 pl-1.5 pr-3.5 text-[13px] leading-5 text-ink-soft transition-colors duration-150 hover:bg-ink/[0.095] hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong disabled:cursor-not-allowed disabled:opacity-35 sm:h-9 sm:min-h-0"><SkillThumbnail skill={skill} /><span className="truncate">{skill.name}</span></button>;
+  return <button type="button" disabled={!skill.available} aria-label={`使用 Skill ${skill.name}`} onClick={onClick} className="inline-flex min-h-11 max-w-[220px] items-center gap-2 rounded-full bg-ink/[0.045] py-1 pl-1.5 pr-3.5 text-xs leading-5 text-ink-soft transition-colors duration-150 hover:bg-ink/[0.095] hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong disabled:cursor-not-allowed disabled:opacity-35 sm:h-9 sm:min-h-0"><SkillThumbnail skill={skill} /><span className="truncate">{skill.name}</span></button>;
 }
 
 function SkillThumbnail({ skill, small = false }: { skill: CreationSkill; small?: boolean }) {
@@ -250,7 +250,7 @@ function renderEditorContent(
     const tag = document.createElement("span");
     tag.dataset.skillTag = skill.id;
     tag.contentEditable = "false";
-    tag.className = "mr-1 inline-flex h-6 max-w-[170px] items-center gap-1 rounded-lg border border-line bg-surface-node px-1.5 align-middle text-[13px] leading-4 text-ink";
+    tag.className = "mr-1 inline-flex h-6 max-w-[170px] items-center gap-1 rounded-lg border border-line bg-surface-node px-1.5 align-middle text-xs leading-4 text-ink";
     const label = document.createElement("span");
     label.className = "max-w-[130px] truncate";
     label.textContent = skill.name;
