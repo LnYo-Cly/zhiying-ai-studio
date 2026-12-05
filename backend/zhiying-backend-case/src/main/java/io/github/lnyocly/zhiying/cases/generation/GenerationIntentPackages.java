@@ -11,10 +11,43 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-/** Builds the canonical generation-request package for one approved batch item. */
+/** Builds canonical generation-request packages for agent intent and approved batch items. */
 final class GenerationIntentPackages {
 
     private GenerationIntentPackages() {
+    }
+
+    static GenerationRequestDTO singleRequest(ObjectMapper objectMapper, String projectId, String modelId,
+                                              String prompt, String aspectRatio, String intentKey) {
+        String idem = "agent_" + (intentKey == null || intentKey.isBlank()
+                ? UUID.randomUUID().toString() : intentKey);
+        String shotId = "shot_" + HexFormat.of().formatHex(sha256(idem)).substring(0, 16);
+
+        ObjectNode shot = objectMapper.createObjectNode();
+        shot.put("id", shotId);
+        shot.put("prompt", prompt == null || prompt.isBlank() ? "agent generation" : prompt);
+        shot.put("targetSeconds", 5);
+        if (aspectRatio != null && !aspectRatio.isBlank()) {
+            shot.put("aspectRatio", aspectRatio);
+        }
+        ObjectNode scene = objectMapper.createObjectNode();
+        scene.set("references", objectMapper.createArrayNode());
+
+        ObjectNode reference = objectMapper.createObjectNode();
+        reference.put("origin", "agent");
+        reference.set("shot", shot);
+        reference.set("characters", objectMapper.createArrayNode());
+        reference.set("looseReferences", objectMapper.createArrayNode());
+        reference.set("missingReferenceIds", objectMapper.createArrayNode());
+        reference.set("scene", scene);
+        reference.set("continuity", objectMapper.createObjectNode());
+
+        String model = modelId == null || modelId.isBlank()
+                ? GenerationTaskCaseImpl.DEFAULT_AGENT_VIDEO_MODEL : modelId;
+        return new GenerationRequestDTO(
+                GenerationRequestNormalizer.REQUEST_SCHEMA,
+                projectId == null || projectId.isBlank() ? "project_agent" : projectId,
+                idem, model, 1, reference);
     }
 
     static GenerationRequestDTO batchRequest(ObjectMapper objectMapper, String projectId, String modelId,

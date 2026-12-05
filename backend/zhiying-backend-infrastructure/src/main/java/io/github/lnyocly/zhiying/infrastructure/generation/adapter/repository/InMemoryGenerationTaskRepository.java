@@ -31,6 +31,19 @@ public class InMemoryGenerationTaskRepository implements GenerationTaskRepositor
     }
 
     @Override
+    public boolean insertIfAbsent(GenerationTask task) {
+        // 先放 tasks 再原子占 idempotencyIndex：胜出线程对其他线程立即可见，落败线程清理临时 taskId。
+        tasks.put(task.taskId(), task);
+        IdempotencyKey key = new IdempotencyKey(task.projectId(), task.idempotencyKey());
+        String existingTaskId = idempotencyIndex.putIfAbsent(key, task.taskId());
+        if (existingTaskId != null && !existingTaskId.equals(task.taskId())) {
+            tasks.remove(task.taskId());
+            return false;
+        }
+        return true;
+    }
+
+    @Override
     public Optional<GenerationTask> findById(String taskId) {
         return Optional.ofNullable(tasks.get(taskId));
     }

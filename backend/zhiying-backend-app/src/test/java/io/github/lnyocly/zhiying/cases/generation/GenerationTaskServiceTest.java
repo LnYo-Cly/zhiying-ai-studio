@@ -38,8 +38,8 @@ class GenerationTaskServiceTest {
 
     private final ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules();
     private final Map<String, Boolean> flags = new HashMap<>();
-    private final java.util.List<String> enqueued = new java.util.ArrayList<>();
-    private final Map<String, java.util.function.Consumer<String>> subscriptions = new HashMap<>();
+    private final java.util.List<String> enqueued = new java.util.concurrent.CopyOnWriteArrayList<>();
+    private final Map<String, java.util.function.Consumer<String>> subscriptions = new java.util.concurrent.ConcurrentHashMap<>();
     private InMemoryGenerationTaskRepository repository;
     private GenerationTaskCaseImpl service;
 
@@ -478,6 +478,113 @@ class GenerationTaskServiceTest {
         assertEquals("queued", service.create(
                 requestWithModel("shot_async", "异步 worker", "agnes-video-2.5-flash", "idem-async"), "idem-async").status(),
                 "无角色关系的合成项目/遗留夹具沿用既有语义");
+    }
+
+    @Test
+    void distinctIdempotencyKeysExecuteConcurrentlyOnVirtualThreads() throws Exception {
+        var bothEntered = new java.util.concurrent.CountDownLatch(2);
+        var barrierPassed = new java.util.concurrent.atomic.AtomicBoolean(false);
+        var concurrentRepo = new InMemoryGenerationTaskRepository() {
+            @Override
+            public boolean insertIfAbsent(io.github.lnyocly.zhiying.domain.generation.model.GenerationTask task) {
+                bothEntered.countDown();
+                try {
+                    if (bothEntered.await(2, java.util.concurrent.TimeUnit.SECONDS)) {
+                        barrierPassed.set(true);
+                    }
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+                return super.insertIfAbsent(task);
+            }
+        };
+        GenerationTaskCaseImpl concurrentService = new GenerationTaskCaseImpl(
+                concurrentRepo, objectMapper, featureFlags(), audit(), catalog(),
+                () -> "user-1", fakeQueue(), fakeBus(), noAssetContent(), permissiveBilling(),
+                new GenerationTerminalEffects(null, null, objectMapper));
+
+        try (var pool = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+            var first = pool.submit(() -> concurrentService.create(
+                    requestWithModel("shot_p1", "并发一", "agnes-video-2.5-flash", "idem-parallel-1"), "idem-parallel-1"));
+            var second = pool.submit(() -> concurrentService.create(
+                    requestWithModel("shot_p2", "并发二", "agnes-video-2.5-flash", "idem-parallel-2"), "idem-parallel-2"));
+            assertNotEquals(first.get(5, java.util.concurrent.TimeUnit.SECONDS).taskId(),
+                    second.get(5, java.util.concurrent.TimeUnit.SECONDS).taskId());
+        }
+        assertTrue(barrierPassed.get(), "不同幂等键的创建请求不得被全局锁串行化");
+        assertEquals(2, enqueued.size());
+    }
+
+    @Test
+    void concurrentMultiInstanceInsertRaceRefundsLoserAndReturnsWinner() {
+        var refunds = new java.util.concurrent.atomic.AtomicInteger();
+        var racingRepo = new InMemoryGenerationTaskRepository() {
+            @Override
+            public boolean insertIfAbsent(io.github.lnyocly.zhiying.domain.generation.model.GenerationTask task) {
+                // 模拟另一副本在 findByIdempotency 之后、insertIfAbsent 之前抢先落库同一幂等键
+                var winner = new io.github.lnyocly.zhiying.domain.generation.model.GenerationTask(
+                        "gen_remote_winner", task.projectId(), task.shotId(), task.model(),
+                        task.candidateCount(), task.idempotencyKey(), task.requestFingerprint(),
+                        task.reuseFingerprint(), task.requestPayloadJson(), task.ownerUserId(),
+                        io.github.lnyocly.zhiying.domain.generation.model.GenerationTaskStatus.QUEUED,
+                        null, List.of(), null, task.createdAt(), task.updatedAt(), null, 0, null);
+                super.insertIfAbsent(winner);
+                return false;
+            }
+        };
+        var ledger = new io.github.lnyocly.zhiying.domain.billing.adapter.repository.CreditLedgerRepository() {
+            private final Map<String, io.github.lnyocly.zhiying.domain.billing.model.entity.LedgerEntryEntity> entries = new java.util.concurrent.ConcurrentHashMap<>();
+            public int insert(io.github.lnyocly.zhiying.domain.billing.model.entity.LedgerEntryEntity entry) {
+                entries.put(entry.getType() + ":" + entry.getRefType() + ":" + entry.getRefId(), entry);
+                return 1;
+            }
+            public List<io.github.lnyocly.zhiying.domain.billing.model.entity.LedgerEntryEntity> listByUser(String userId, int limit) { return List.of(); }
+            public int countByRef(String refType, String refId) {
+                return (int) entries.values().stream()
+                        .filter(e -> refType.equals(e.getRefType()) && refId.equals(e.getRefId())).count();
+            }
+            public io.github.lnyocly.zhiying.domain.billing.model.entity.LedgerEntryEntity findByRef(String type, String refType, String refId) {
+                return entries.get(type + ":" + refType + ":" + refId);
+            }
+        };
+        ModelCatalogRepository pricedCatalog = new ModelCatalogRepository() {
+            @Override
+            public List<Map<String, Object>> listEnabled(String modality) {
+                return catalog().listEnabled(modality);
+            }
+            @Override
+            public Map<String, Object> findById(String id) {
+                return "agnes-video-2.5-flash".equals(id)
+                        ? Map.of("id", id, "modality", "video", "credit_cost", 5) : null;
+            }
+            @Override
+            public String findMetadataJson(String id) { return null; }
+        };
+        var trackingBilling = new GenerationBilling(
+                new io.github.lnyocly.zhiying.cases.billing.CreditCaseImpl(
+                        new io.github.lnyocly.zhiying.domain.billing.adapter.repository.CreditAccountRepository() {
+                            public io.github.lnyocly.zhiying.domain.billing.model.entity.CreditAccountEntity findById(String userId) { return null; }
+                            public int upsert(String userId, int value, int held, Instant now) { return 1; }
+                            public int freeze(String userId, int amount, Instant now) { return 1; }
+                            public int settle(String userId, int amount, Instant now) { return 1; }
+                            public int refund(String userId, int amount, Instant now) { refunds.incrementAndGet(); return 1; }
+                            public int deduct(String userId, int amount, Instant now) { return 1; }
+                            public int grant(String userId, int amount, Instant now) { return 1; }
+                            public List<io.github.lnyocly.zhiying.domain.billing.model.entity.CreditAccountEntity> listAll() { return List.of(); }
+                        },
+                        ledger),
+                ledger, pricedCatalog, null);
+        GenerationTaskCaseImpl racingService = new GenerationTaskCaseImpl(
+                racingRepo, objectMapper, featureFlags(), audit(), pricedCatalog,
+                () -> "user-1", fakeQueue(), fakeBus(), noAssetContent(), trackingBilling,
+                new GenerationTerminalEffects(null, null, objectMapper));
+
+        GenerationTaskResponseDTO response = racingService.create(
+                requestWithModel("shot_race", "跨实例竞态", "agnes-video-2.5-flash", "idem-race"), "idem-race");
+
+        assertEquals("gen_remote_winner", response.taskId(), "竞态落败方应幂等返回胜出任务");
+        assertTrue(enqueued.isEmpty(), "竞态落败方不得重复入队");
+        assertEquals(1, refunds.get(), "竞态落败方必须退回自己的预冻结积分");
     }
 
     private GenerationTaskCaseImpl serviceWithPolicy(String role, ProjectActionPolicy policy) {

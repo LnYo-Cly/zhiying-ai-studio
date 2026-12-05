@@ -53,6 +53,27 @@ public interface IGenerationTaskDao {
             """)
     int upsert(GenerationTaskPO entity);
 
+    /**
+     * 原子幂等写入新建任务：按 {@code (project_id, idempotency_key)} 唯一约束冲突即跳过，
+     * 返回 0 表示并发请求已抢先占位，且不触发唯一约束异常（不污染外层 PostgreSQL 事务）。
+     */
+    @org.apache.ibatis.annotations.Insert("""
+            insert into generation_task(
+              task_id, project_id, shot_id, idempotency_key, request_fingerprint, reuse_fingerprint, request_payload,
+              owner_user_id,
+              model, status, candidate_count, provider_task_id, candidates, error_payload,
+              created_at, updated_at, completed_at, attempt_count, next_attempt_at
+            ) values (
+              #{taskId}, #{projectId}, #{shotId}, #{idempotencyKey}, #{requestFingerprint}, #{reuseFingerprint},
+              cast(#{requestPayloadJson} as jsonb), #{ownerUserId},
+              #{model}, #{status}, #{candidateCount}, #{providerTaskId},
+              cast(#{candidatesJson} as jsonb), cast(#{errorJson} as jsonb),
+              #{createdAt}, #{updatedAt}, #{completedAt}, #{attemptCount}, #{nextAttemptAt}
+            )
+            on conflict (project_id, idempotency_key) do nothing
+            """)
+    int insertIfAbsent(GenerationTaskPO entity);
+
     @Select("select " + COLUMNS + " from generation_task where task_id = #{taskId}")
     GenerationTaskPO findById(@Param("taskId") String taskId);
 
