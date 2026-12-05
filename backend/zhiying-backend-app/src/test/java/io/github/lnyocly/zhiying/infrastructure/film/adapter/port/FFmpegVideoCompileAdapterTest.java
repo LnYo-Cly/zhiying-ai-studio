@@ -8,11 +8,13 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.time.Duration;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class FFmpegVideoCompileAdapterTest {
@@ -42,6 +44,20 @@ class FFmpegVideoCompileAdapterTest {
         Path output = adapter.compile(clips, workDir, VideoCompilePort.CompileOptions.defaults());
         assertEquals(workDir.resolve("compile_out.mp4"), output);
         assertTrue(Files.exists(output));
+    }
+
+    @Test
+    void hangingCompileSubprocessTimesOutInsteadOfBlockingOnStderr() throws Exception {
+        Path hanging = hangingFfmpeg(tempDir);
+        FFmpegVideoCompileAdapter adapter = new FFmpegVideoCompileAdapter(hanging.toString(), Duration.ofMillis(300));
+        Path workDir = Files.createTempDirectory("film-timeout-");
+        writeDummy(workDir, "in0.mp4");
+        List<VideoCompilePort.CompileClip> clips = List.of(
+                new VideoCompilePort.CompileClip(workDir.resolve("in0.mp4"), "cut", 3, null));
+
+        IllegalStateException timeout = assertThrows(IllegalStateException.class,
+                () -> adapter.compile(clips, workDir, VideoCompilePort.CompileOptions.defaults()));
+        assertTrue(timeout.getMessage().contains("timed out"), timeout.getMessage());
     }
 
     @Test
@@ -181,6 +197,26 @@ class FFmpegVideoCompileAdapterTest {
             Files.setPosixFilePermissions(script, PosixFilePermissions.fromString("rwxr-xr-x"));
         }
         return Path.of(fake);
+    }
+
+    private static Path hangingFfmpeg(Path dir) throws IOException {
+        if (System.getProperty("os.name", "").toLowerCase().contains("win")) {
+            Path bat = dir.resolve("ffmpeg-hang.bat");
+            Files.writeString(bat, String.join("\r\n",
+                    "@echo off",
+                    "echo hanging on stderr 1>&2",
+                    "ping -n 10 127.0.0.1 >nul",
+                    "exit /b 0"));
+            return bat;
+        }
+        Path script = dir.resolve("ffmpeg-hang.sh");
+        Files.writeString(script, String.join("\n",
+                "#!/bin/sh",
+                "echo \"hanging on stderr\" >&2",
+                "sleep 10",
+                "exit 0"));
+        Files.setPosixFilePermissions(script, PosixFilePermissions.fromString("rwxr-xr-x"));
+        return script;
     }
 
     private static void writeDummy(Path dir, String... names) throws IOException {
