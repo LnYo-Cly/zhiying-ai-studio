@@ -26,15 +26,27 @@ import io.github.lnyocly.zhiying.domain.agent.adapter.port.WorkspaceDocumentPort
 import io.github.lnyocly.zhiying.domain.billing.adapter.port.ProviderResolver;
 import io.github.lnyocly.zhiying.domain.generation.adapter.port.GenerationIntentPreflightPort;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
 /**
  * Agent construction + provider routing for the studio runtime. Extracted from
  * the gateway so the harness adapter surface stays under the source-size gate;
- * all state here is immutable config or memoized-by-route caches.
+ * all state here is immutable config or bounded route/pricing caches.
  */
 final class StudioAgentFactory {
+
+    static final int DEFAULT_MAX_CACHED_AGENTS = 128;
+    static final int MAX_CACHED_PRICING = 512;
+    static final long PRICING_TTL_MS = 60_000L;
+    private static final TracePricing EMPTY_PRICING = new TracePricing(null, null, null);
+
+    private record CachedPricing(TracePricing pricing, long expiresAtMs) {
+    }
 
     private final StudioLlmProperties llmProperties;
     private final ProviderResolver providerResolver;
@@ -51,8 +63,11 @@ final class StudioAgentFactory {
     private SerialTaskPort serialTasks;
     /** Server-side canvas reads; null in unit tests (canvas_get_state then falls back to the client snapshot). */
     private WorkspaceDocumentPort workspaceDocuments;
-    private final ConcurrentHashMap<String, Agent> agentsByRoute = new ConcurrentHashMap<>();
-    private final ConcurrentHashMap<String, TracePricing> pricingByModel = new ConcurrentHashMap<>();
+    private final int maxCachedAgents;
+    private final LongSupplier clock;
+    private final ReentrantLock agentCacheLock = new ReentrantLock();
+    private final Map<String, Agent> agentsByRoute;
+    private final ConcurrentHashMap<String, CachedPricing> pricingByModel = new ConcurrentHashMap<>();
     /** Y3-PR2 compaction wiring; null in unit tests / when the port is not wired. */
     private final StudioCompactionSupport compaction;
     /** Y3-PR3 项目记忆（memory_search 工具）；null in unit tests. */
@@ -67,6 +82,19 @@ final class StudioAgentFactory {
                        Supplier<TraceConfig> traceConfig, Supplier<TraceExporter> traceExporter,
                        Supplier<PerRunJsonlCaptureSink> captureSink, SkillCatalogPort skillCatalog,
                        StudioCompactionSupport compaction, StudioProjectMemorySupport projectMemory) {
+        this(llmProperties, providerResolver, objectMapper, skillResolver, modelCatalogDao, preferences,
+                sessionStore, traceConfig, traceExporter, captureSink, skillCatalog, compaction, projectMemory,
+                DEFAULT_MAX_CACHED_AGENTS, System::currentTimeMillis);
+    }
+
+    StudioAgentFactory(StudioLlmProperties llmProperties, ProviderResolver providerResolver,
+                       ObjectMapper objectMapper, AgentSkillResolver skillResolver,
+                       IModelCatalogDao modelCatalogDao, AgentModelPreferenceRepository preferences,
+                       Supplier<AgentSessionStore> sessionStore,
+                       Supplier<TraceConfig> traceConfig, Supplier<TraceExporter> traceExporter,
+                       Supplier<PerRunJsonlCaptureSink> captureSink, SkillCatalogPort skillCatalog,
+                       StudioCompactionSupport compaction, StudioProjectMemorySupport projectMemory,
+                       int maxCachedAgents, LongSupplier clock) {
         this.compaction = compaction;
         this.projectMemory = projectMemory;
         this.llmProperties = llmProperties;
@@ -80,11 +108,49 @@ final class StudioAgentFactory {
         this.traceConfig = traceConfig;
         this.traceExporter = traceExporter;
         this.captureSink = captureSink;
+        this.maxCachedAgents = Math.max(1, maxCachedAgents);
+        this.clock = clock;
+        this.agentsByRoute = new LinkedHashMap<>(16, 0.75f, true) {
+            @Override
+            protected boolean removeEldestEntry(Map.Entry<String, Agent> eldest) {
+                return size() > StudioAgentFactory.this.maxCachedAgents;
+            }
+        };
     }
 
-    /** Memoized agent per effective route+credential; never shared across BYOK keys. */
+    /** Bounded LRU memoized agent per effective route+credential; never shared across BYOK keys. */
     Agent agentFor(ProviderRoute route) {
-        return agentsByRoute.computeIfAbsent(route.cacheKey(), key -> buildAgent(route));
+        String cacheKey = route.cacheKey();
+        agentCacheLock.lock();
+        try {
+            Agent existing = agentsByRoute.get(cacheKey);
+            if (existing != null) {
+                return existing;
+            }
+        } finally {
+            agentCacheLock.unlock();
+        }
+        Agent built = buildAgent(route);
+        agentCacheLock.lock();
+        try {
+            Agent existing = agentsByRoute.get(cacheKey);
+            if (existing != null) {
+                return existing;
+            }
+            agentsByRoute.put(cacheKey, built);
+            return built;
+        } finally {
+            agentCacheLock.unlock();
+        }
+    }
+
+    int cachedAgentCount() {
+        agentCacheLock.lock();
+        try {
+            return agentsByRoute.size();
+        } finally {
+            agentCacheLock.unlock();
+        }
     }
 
     /**
@@ -187,20 +253,44 @@ final class StudioAgentFactory {
 
     /** Catalog metadata pricing block: {"pricing":{"inputPerMillion":..,"outputPerMillion":..,"currency":..}} */
     TracePricing resolvePricing(String modelId) {
-        if (modelId == null || modelCatalogDao == null) return new TracePricing(null, null, null);
-        return pricingByModel.computeIfAbsent(modelId, id -> {
-            try {
-                String metadata = modelCatalogDao.findMetadataJson(id);
-                JsonNode pricing = metadata == null ? null : objectMapper.readTree(metadata).path("pricing");
-                if (pricing.isMissingNode() || !pricing.isObject()) return new TracePricing(null, null, null);
-                return new TracePricing(
-                        pricing.path("inputPerMillion").isNumber() ? pricing.path("inputPerMillion").asDouble() : null,
-                        pricing.path("outputPerMillion").isNumber() ? pricing.path("outputPerMillion").asDouble() : null,
-                        pricing.path("currency").isTextual() ? pricing.path("currency").asText() : null);
-            } catch (Exception exception) {
-                return new TracePricing(null, null, null);
+        if (modelId == null || modelCatalogDao == null) return EMPTY_PRICING;
+        long now = clock.getAsLong();
+        CachedPricing cached = pricingByModel.get(modelId);
+        if (cached != null && cached.expiresAtMs() > now) {
+            return cached.pricing();
+        }
+        String metadata;
+        try {
+            metadata = modelCatalogDao.findMetadataJson(modelId);
+        } catch (Exception exception) {
+            // Do not cache transient DB failures as permanent null pricing.
+            return cached != null ? cached.pricing() : EMPTY_PRICING;
+        }
+        TracePricing resolved = parsePricing(metadata);
+        if (!pricingByModel.containsKey(modelId) && pricingByModel.size() >= MAX_CACHED_PRICING) {
+            pricingByModel.entrySet().removeIf(entry -> entry.getValue().expiresAtMs() <= now);
+            if (pricingByModel.size() >= MAX_CACHED_PRICING) {
+                pricingByModel.clear();
             }
-        });
+        }
+        pricingByModel.put(modelId, new CachedPricing(resolved, now + PRICING_TTL_MS));
+        return resolved;
+    }
+
+    private TracePricing parsePricing(String metadata) {
+        if (metadata == null || metadata.isBlank()) {
+            return EMPTY_PRICING;
+        }
+        try {
+            JsonNode pricing = objectMapper.readTree(metadata).path("pricing");
+            if (pricing.isMissingNode() || !pricing.isObject()) return EMPTY_PRICING;
+            return new TracePricing(
+                    pricing.path("inputPerMillion").isNumber() ? pricing.path("inputPerMillion").asDouble() : null,
+                    pricing.path("outputPerMillion").isNumber() ? pricing.path("outputPerMillion").asDouble() : null,
+                    pricing.path("currency").isTextual() ? pricing.path("currency").asText() : null);
+        } catch (Exception exception) {
+            return EMPTY_PRICING;
+        }
     }
 
     /**
