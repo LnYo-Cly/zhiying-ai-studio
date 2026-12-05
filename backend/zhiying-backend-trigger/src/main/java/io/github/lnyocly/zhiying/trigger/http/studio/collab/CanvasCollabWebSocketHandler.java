@@ -10,6 +10,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
+import org.springframework.web.socket.handler.ConcurrentWebSocketSessionDecorator;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
 
 import java.util.ArrayList;
@@ -30,10 +31,14 @@ public class CanvasCollabWebSocketHandler extends TextWebSocketHandler {
     /** 单消息上限（1MiB：content 全量 patch 需要余量，文档本体 ≤2MiB）与每秒消息数上限。 */
     private static final int MAX_MESSAGE_BYTES = 1024 * 1024;
     private static final int MAX_MESSAGES_PER_SECOND = 60;
+    /** 并发发送序列化与慢客户端背压上限（防止多路广播并发写同一 WebSocketSession 抛 TEXT_FULL_WRITING）。 */
+    private static final int SEND_TIME_LIMIT_MS = 5_000;
+    private static final int BUFFER_SIZE_LIMIT_BYTES = 2 * 1024 * 1024;
 
     private final CanvasCollabCase collab;
     private final ObjectMapper mapper;
     private final Map<String, RateLimiter> limiters = new ConcurrentHashMap<>();
+    private final Map<String, SocketSession> sessions = new ConcurrentHashMap<>();
     private final AtomicLong connectionCounter = new AtomicLong();
 
     public CanvasCollabWebSocketHandler(CanvasCollabCase collab, ObjectMapper mapper) {
@@ -51,10 +56,17 @@ public class CanvasCollabWebSocketHandler extends TextWebSocketHandler {
         }
         String sessionId = "ws_" + connectionCounter.incrementAndGet();
         socket.getAttributes().put("collabSessionId", sessionId);
+        SocketSession session = new SocketSession(
+                sessionId,
+                actorId,
+                new ConcurrentWebSocketSessionDecorator(socket, SEND_TIME_LIMIT_MS, BUFFER_SIZE_LIMIT_BYTES));
         limiters.put(sessionId, new RateLimiter());
+        sessions.put(sessionId, session);
         try {
-            collab.join(projectId, new SocketSession(sessionId, actorId, socket));
+            collab.join(projectId, session);
         } catch (Exception exception) {
+            limiters.remove(sessionId);
+            sessions.remove(sessionId);
             log.info("collab join rejected for {} on {}", actorId, projectId);
             closeQuietly(socket, CloseStatus.NOT_ACCEPTABLE);
         }
@@ -67,14 +79,17 @@ public class CanvasCollabWebSocketHandler extends TextWebSocketHandler {
             return;
         }
         String sessionId = (String) socket.getAttributes().get("collabSessionId");
+        if (sessionId == null) {
+            return;
+        }
         RateLimiter limiter = limiters.get(sessionId);
         if (limiter != null && !limiter.allow()) {
             closeQuietly(socket, CloseStatus.POLICY_VIOLATION);
             return;
         }
+        SocketSession session = sessions.get(sessionId);
         String projectId = attribute(socket, "projectId");
-        String actorId = attribute(socket, "actorId");
-        if (projectId == null || actorId == null) {
+        if (session == null || projectId == null) {
             return;
         }
         JsonNode envelope;
@@ -91,14 +106,11 @@ public class CanvasCollabWebSocketHandler extends TextWebSocketHandler {
                     ops.add(op);
                 }
                 if (!ops.isEmpty()) {
-                    collab.handleOps(projectId, new SocketSession(sessionId, actorId, socket),
-                            envelope.path("clientSeq").asLong(0), ops);
+                    collab.handleOps(projectId, session, envelope.path("clientSeq").asLong(0), ops);
                 }
             }
-            case "sync" -> collab.handleSync(projectId, new SocketSession(sessionId, actorId, socket),
-                    envelope.path("lastSeq").asLong(0));
-            case "presence" -> collab.handlePresence(projectId, new SocketSession(sessionId, actorId, socket),
-                    envelope.path("state"));
+            case "sync" -> collab.handleSync(projectId, session, envelope.path("lastSeq").asLong(0));
+            case "presence" -> collab.handlePresence(projectId, session, envelope.path("state"));
             default -> {
                 // 未知类型忽略（协议向前兼容）
             }
@@ -109,7 +121,10 @@ public class CanvasCollabWebSocketHandler extends TextWebSocketHandler {
     public void afterConnectionClosed(WebSocketSession socket, CloseStatus status) {
         String sessionId = (String) socket.getAttributes().get("collabSessionId");
         String projectId = attribute(socket, "projectId");
-        limiters.remove(sessionId);
+        if (sessionId != null) {
+            limiters.remove(sessionId);
+            sessions.remove(sessionId);
+        }
         if (projectId != null && sessionId != null) {
             collab.leave(projectId, sessionId);
         }
