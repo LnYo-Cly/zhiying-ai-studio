@@ -260,6 +260,79 @@ class CanvasCollabCaseTest {
         assertTrue(collab.readDocument(PROJECT, "usr_x").isEmpty());
     }
 
+    /** op_rejected 异常消息含引号/换行/反斜杠时，必须经 ObjectMapper 正确转义，不能拼出非法 JSON。 */
+    @Test
+    void rejectedMessageWithSpecialCharactersProducesValidJson() throws Exception {
+        CanvasCollabCase collab = newCollabCase();
+        try {
+            List<String> received = new ArrayList<>();
+            RecordingSession member = new RecordingSession("s1", "usr_a", received);
+            collab.join(PROJECT, member);
+
+            ObjectMapper mapper = new ObjectMapper();
+            JsonNode badOp = mapper.createObjectNode().put("op", "unknown\"op\\line\nbreak");
+            collab.handleOps(PROJECT, member, 1, List.of(badOp));
+
+            JsonNode parsed = mapper.readTree(received.get(received.size() - 1));
+            assertEquals("rejected", parsed.path("type").asText());
+            assertEquals("op_rejected", parsed.path("code").asText());
+            assertTrue(parsed.path("message").asText().contains("unknown\"op\\line\nbreak"), parsed.toString());
+        } finally {
+            collab.shutdown();
+        }
+    }
+
+    /** 空房驱逐完成后必须移除房间并清理 evictTasks 条目，不得永久残留已完成的 ScheduledFuture。 */
+    @Test
+    void idleEvictionRemovesRoomAndClearsEvictTaskEntry() throws Exception {
+        CanvasCollabCase collab = new CanvasCollabCase(
+                new FakeWorkspaces(), new NoopOpLog(), new FakeProjects(), () -> "usr_a", new ObjectMapper(), 200, 20);
+        try {
+            collab.join(PROJECT, new RecordingSession("s1", "usr_a", new ArrayList<>()));
+            assertEquals(1, collab.activeRoomCount());
+
+            collab.leave(PROJECT, "s1");
+
+            long deadline = System.currentTimeMillis() + 3_000;
+            while (System.currentTimeMillis() < deadline
+                    && (collab.activeRoomCount() > 0 || collab.pendingEvictionCount() > 0)) {
+                Thread.sleep(15);
+            }
+            assertEquals(0, collab.activeRoomCount(), "idle room should be evicted");
+            assertEquals(0, collab.pendingEvictionCount(), "evictTasks must not leak completed futures");
+        } finally {
+            collab.shutdown();
+        }
+    }
+
+    /** 并发 join 与空房驱逐交错时，新加入会话必须落在注册表中的活房间，不得收到 room_closed。 */
+    @Test
+    void concurrentJoinDuringIdleEvictionNeverDetachesSession() throws Exception {
+        CanvasCollabCase collab = new CanvasCollabCase(
+                new FakeWorkspaces(), new NoopOpLog(), new FakeProjects(), () -> "usr_a", new ObjectMapper(), 200, 10);
+        try {
+            JsonNode op = titleOp();
+            for (int i = 0; i < 40; i++) {
+                String sessionId = "s_" + i;
+                List<String> received = java.util.Collections.synchronizedList(new ArrayList<>());
+                RecordingSession session = new RecordingSession(sessionId, "usr_a", received);
+                collab.join(PROJECT, session);
+                collab.leave(PROJECT, sessionId);
+                Thread.sleep(10); // 刻意贴近 10ms 驱逐边界重入
+                String rejoinId = "r_" + i;
+                List<String> rejoinReceived = java.util.Collections.synchronizedList(new ArrayList<>());
+                RecordingSession rejoined = new RecordingSession(rejoinId, "usr_a", rejoinReceived);
+                collab.join(PROJECT, rejoined);
+                collab.handleOps(PROJECT, rejoined, 1, List.of(op));
+                assertFalse(rejoinReceived.stream().anyMatch(m -> m.contains("room_closed")),
+                        "rejoined session must never hit detached room: " + rejoinReceived);
+                collab.leave(PROJECT, rejoinId);
+            }
+        } finally {
+            collab.shutdown();
+        }
+    }
+
     private record RecordingSession(String sessionId, String actorId, List<String> received) implements CollabSession {
         @Override
         public void send(String json) {

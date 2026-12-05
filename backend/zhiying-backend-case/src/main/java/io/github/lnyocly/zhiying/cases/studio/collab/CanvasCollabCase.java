@@ -2,12 +2,14 @@ package io.github.lnyocly.zhiying.cases.studio.collab;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.lnyocly.zhiying.api.error.ApiProblem;
 import io.github.lnyocly.zhiying.domain.agent.adapter.port.WorkspaceDocumentPort;
 import io.github.lnyocly.zhiying.domain.identity.adapter.port.CurrentUserPort;
 import io.github.lnyocly.zhiying.domain.studio.adapter.repository.CollabOpLogRepository;
 import io.github.lnyocly.zhiying.domain.studio.adapter.repository.ProjectRepository;
 import io.github.lnyocly.zhiying.domain.studio.adapter.repository.ProjectWorkspaceRepository;
+import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -18,10 +20,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * 画布实时协作门面（P1）：房间注册表 + flush 调度 + 空房驱逐。
@@ -54,6 +59,8 @@ public class CanvasCollabCase implements WorkspaceDocumentPort {
                 thread.setDaemon(true);
                 return thread;
             });
+    private final ExecutorService ioWorkers =
+            Executors.newThreadPerTaskExecutor(Thread.ofVirtual().name("canvas-collab-io-", 0).factory());
 
     public CanvasCollabCase(ProjectWorkspaceRepository workspaces,
                             CollabOpLogRepository opLog,
@@ -71,13 +78,27 @@ public class CanvasCollabCase implements WorkspaceDocumentPort {
         this.evictDelayMs = Math.max(10, evictDelayMs);
     }
 
-    /** 连接建立：校验 editor+ 角色后入房（首包 snapshot 由房间直接发给该 session）。 */
+    @PreDestroy
+    public void shutdown() {
+        scheduler.shutdownNow();
+        ioWorkers.shutdownNow();
+    }
+
+    /** 连接建立：校验 editor+ 角色后原子入房，再在注册表锁外发送首包快照。 */
     public void join(String projectId, CollabSession session) {
         checkJoinAllowed(projectId, session.actorId());
-        CollabRoom room = rooms.compute(projectId, (id, existing) ->
-                existing != null ? existing : CollabRoom.load(id, mapper, workspaces, opLog));
+        registerAndSendSnapshot(projectId, session);
+    }
+
+    private void registerAndSendSnapshot(String projectId, CollabSession session) {
+        AtomicReference<String> snapshot = new AtomicReference<>();
+        rooms.compute(projectId, (id, existing) -> {
+            CollabRoom room = existing != null ? existing : CollabRoom.load(id, mapper, workspaces, opLog);
+            snapshot.set(room.registerSession(session));
+            return room;
+        });
         cancelEviction(projectId);
-        room.join(session);
+        session.send(snapshot.get());
     }
 
     /**
@@ -133,7 +154,9 @@ public class CanvasCollabCase implements WorkspaceDocumentPort {
         } catch (org.springframework.dao.DuplicateKeyException exception) {
             // 单实例不该发生（房间持 seq 单调）；出现即外部写入，重建房间并让客户端重新同步
             log.error("collab seq conflict on {}, rebuilding room", projectId, exception);
-            rooms.remove(projectId);
+            rooms.remove(projectId, room);
+            cancelFlush(projectId);
+            cancelEviction(projectId);
             session.send(rejected("seq_conflict", "版本序列冲突，请重新连接"));
         }
     }
@@ -184,10 +207,7 @@ public class CanvasCollabCase implements WorkspaceDocumentPort {
     public void handleSync(String projectId, CollabSession session, long lastSeq) {
         CollabRoom room = rooms.get(projectId);
         if (room == null || !room.replaySince(session, lastSeq)) {
-            if (room == null) {
-                room = rooms.computeIfAbsent(projectId, id -> CollabRoom.load(id, mapper, workspaces, opLog));
-            }
-            room.join(session);
+            registerAndSendSnapshot(projectId, session);
         }
     }
 
@@ -197,8 +217,11 @@ public class CanvasCollabCase implements WorkspaceDocumentPort {
         if (room == null) {
             return; // 房间不在（无人在线）：轮询兜底，无需推送
         }
-        room.broadcastEvent("{\"type\":\"gen-done\",\"submissionId\":\"" + submissionId
-                + "\",\"status\":\"" + status + "\"}");
+        ObjectNode event = mapper.createObjectNode();
+        event.put("type", "gen-done");
+        event.put("submissionId", submissionId);
+        event.put("status", status);
+        room.broadcastEvent(event.toString());
     }
 
     public void handlePresence(String projectId, CollabSession session, JsonNode state) {
@@ -215,7 +238,7 @@ public class CanvasCollabCase implements WorkspaceDocumentPort {
         }
         room.leave(sessionId);
         if (room.sessionCount() == 0) {
-            flushNow(projectId, room);
+            flushNow(projectId, room, true);
             scheduleEviction(projectId);
         }
     }
@@ -228,54 +251,98 @@ public class CanvasCollabCase implements WorkspaceDocumentPort {
         if (room.sessionCount() != 0) {
             return;
         }
-        if (flushNow(projectId, room)) {
-            rooms.remove(projectId, room);
+        if (flushNow(projectId, room, true)) {
+            removeRoomIfIdleAndClean(projectId, room);
         } else {
+            rooms.putIfAbsent(projectId, room);
             scheduleEviction(projectId);
         }
     }
 
-    /** 空房驱逐调度：到点再 flush；落库成功才拆房，仍冲突则保留脏房间并重排下一次。 */
+    /** 空房驱逐调度：到点交虚拟线程 flush；落库成功且原子确认空房干净才拆房，否则重排。 */
     private void scheduleEviction(String projectId) {
+        AtomicReference<ScheduledFuture<?>> self = new AtomicReference<>();
         evictTasks.compute(projectId, (id, existing) -> {
             if (existing != null) {
                 existing.cancel(false);
             }
-            return scheduler.schedule(() -> evictIfIdle(id), evictDelayMs, TimeUnit.MILLISECONDS);
+            ScheduledFuture<?> next = scheduler.schedule(
+                    () -> submitIo(() -> evictIfIdle(id, self.get())),
+                    evictDelayMs, TimeUnit.MILLISECONDS);
+            self.set(next);
+            return next;
         });
     }
 
-    private void evictIfIdle(String projectId) {
+    private void evictIfIdle(String projectId, ScheduledFuture<?> self) {
+        if (self != null) {
+            evictTasks.remove(projectId, self);
+        }
         CollabRoom room = rooms.get(projectId);
         if (room == null || room.sessionCount() != 0) {
             return;
         }
-        if (flushNow(projectId, room)) {
-            rooms.remove(projectId, room);
-            log.debug("collab room {} evicted after idle", projectId);
+        if (flushNow(projectId, room, true)) {
+            if (removeRoomIfIdleAndClean(projectId, room)) {
+                log.debug("collab room {} evicted after idle", projectId);
+            }
         } else {
             scheduleEviction(projectId); // 未落库：保留脏房间，下个周期再试（op 在 op_log）
         }
     }
 
-    /** 定期清空中的 flush 调度（防抖合并）。 */
+    /** 定期清空中的 flush 调度（防抖合并，DB 写入交虚拟线程，不阻塞调度线程）。 */
     private void scheduleFlush(String projectId, CollabRoom room) {
+        AtomicReference<ScheduledFuture<?>> self = new AtomicReference<>();
         flushTasks.compute(projectId, (id, existing) -> {
             if (existing != null) {
                 existing.cancel(false);
             }
-            return scheduler.schedule(() -> flushNow(id, room), flushDelayMs, TimeUnit.MILLISECONDS);
+            ScheduledFuture<?> next = scheduler.schedule(
+                    () -> submitIo(() -> flushScheduled(id, room, self.get())),
+                    flushDelayMs, TimeUnit.MILLISECONDS);
+            self.set(next);
+            return next;
         });
+    }
+
+    private void flushScheduled(String projectId, CollabRoom room, ScheduledFuture<?> self) {
+        if (self != null) {
+            flushTasks.remove(projectId, self);
+        }
+        flushNow(projectId, room, false);
+    }
+
+    private void submitIo(Runnable task) {
+        if (ioWorkers.isShutdown()) {
+            return;
+        }
+        try {
+            ioWorkers.execute(task);
+        } catch (RejectedExecutionException ignored) {
+            // shutdown 期间忽略新派发
+        }
+    }
+
+    private boolean removeRoomIfIdleAndClean(String projectId, CollabRoom room) {
+        boolean[] removed = {false};
+        rooms.computeIfPresent(projectId, (id, current) -> {
+            if (current == room && current.sessionCount() == 0 && !current.isDirty()) {
+                removed[0] = true;
+                return null;
+            }
+            return current;
+        });
+        return removed[0];
     }
 
     /**
      * 返回 true 表示房间已干净（本次落库成功或本就无未落库 op）；false 表示仍有未落库 op，
      * 调用方不得拆房，须保留脏房间交给驱逐调度重试。
      */
-    private boolean flushNow(String projectId, CollabRoom room) {
-        ScheduledFuture<?> task = flushTasks.remove(projectId);
-        if (task != null) {
-            task.cancel(false);
+    private boolean flushNow(String projectId, CollabRoom room, boolean cancelPending) {
+        if (cancelPending) {
+            cancelFlush(projectId);
         }
         if (!room.isDirty()) {
             return true; // 干净房间不写：空 flush 抬 revision 会让并发 REST PUT 误判冲突
@@ -303,6 +370,13 @@ public class CanvasCollabCase implements WorkspaceDocumentPort {
         }
     }
 
+    private void cancelFlush(String projectId) {
+        ScheduledFuture<?> task = flushTasks.remove(projectId);
+        if (task != null) {
+            task.cancel(false);
+        }
+    }
+
     private void cancelEviction(String projectId) {
         ScheduledFuture<?> task = evictTasks.remove(projectId);
         if (task != null) {
@@ -310,7 +384,19 @@ public class CanvasCollabCase implements WorkspaceDocumentPort {
         }
     }
 
+    int pendingEvictionCount() {
+        return evictTasks.size();
+    }
+
+    int activeRoomCount() {
+        return rooms.size();
+    }
+
     private String rejected(String code, String message) {
-        return "{\"type\":\"rejected\",\"code\":\"" + code + "\",\"message\":\"" + message + "\"}";
+        ObjectNode event = mapper.createObjectNode();
+        event.put("type", "rejected");
+        event.put("code", code);
+        event.put("message", message);
+        return event.toString();
     }
 }

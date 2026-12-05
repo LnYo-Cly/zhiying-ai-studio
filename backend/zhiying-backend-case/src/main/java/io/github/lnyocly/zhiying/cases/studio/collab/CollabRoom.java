@@ -65,9 +65,10 @@ final class CollabRoom {
         return document.toString();
     }
 
-    synchronized void join(CollabSession session) {
+    /** 注册会话并返回首包快照 JSON（纯内存、无 I/O，可安全在房间注册表 compute 内原子调用）。 */
+    synchronized String registerSession(CollabSession session) {
         sessions.put(session.sessionId(), session);
-        session.send(snapshotMessage());
+        return snapshotMessage();
     }
 
     synchronized void leave(String sessionId) {
