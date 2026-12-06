@@ -7,6 +7,8 @@ import io.github.lnyocly.zhiying.api.error.ApiProblem;
 import io.github.lnyocly.zhiying.domain.billing.adapter.port.ProviderResolver;
 import io.github.lnyocly.zhiying.domain.identity.adapter.port.CurrentUserPort;
 import io.github.lnyocly.zhiying.domain.library.adapter.port.StorageService;
+import io.github.lnyocly.zhiying.domain.library.adapter.repository.AssetRepository;
+import io.github.lnyocly.zhiying.domain.library.model.entity.AssetEntity;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -250,6 +252,58 @@ class ReversePromptCaseInlineMediaTest {
                 .parse(new IShotListParseCase.ShotListRequest(null, "https://cdn.example/v.mp4", "video"));
         assertEquals(1, result.shots().size());
         assertEquals("Bearer bootstrap-key", authHeader.get());
+    }
+
+    @Test
+    void storageUriRequiresAssetAccessAndRejectsMalformedPublicUrl() throws Exception {
+        byte[] small = png(16, 16, false);
+        AtomicReference<Boolean> readCalled = new AtomicReference<>(false);
+        StorageService spyStorage = new StubStorage(small, "image/png") {
+            @Override
+            public StoredContent read(String storageUri) {
+                readCalled.set(true);
+                return super.read(storageUri);
+            }
+        };
+        AssetRepository acl = new AssetRepository() {
+            @Override public java.util.List<AssetEntity> listByProject(String p, String u) { return java.util.List.of(); }
+            @Override public AssetEntity findOwned(String p, String a, String u) { return null; }
+            @Override public int insert(AssetEntity asset) { return 0; }
+            @Override public int updateOwned(AssetEntity asset) { return 0; }
+            @Override public int softDeleteOwned(String p, String a, String u, java.time.Instant d, java.time.Instant up) { return 0; }
+            @Override public boolean canReadStorageUri(String userId, String storageUri) {
+                return "usr_owner".equals(userId) && "storage://p/owned.png".equals(storageUri);
+            }
+        };
+
+        ReversePromptCase outsiderReverse = new ReversePromptCase(
+                mapper, spyStorage, acl, null, () -> "usr_stranger", "agnes", baseUrl, "key", "model");
+        ApiProblem deniedReverse = assertThrows(ApiProblem.class,
+                () -> outsiderReverse.reverse(new ReversePromptCase.ReverseRequest("storage://p/owned.png", null, "image")));
+        assertEquals(HttpStatus.NOT_FOUND, deniedReverse.status());
+        assertEquals("asset_not_found", deniedReverse.code());
+        assertEquals(false, readCalled.get(), "无权读取的 storageUri 不得触碰底层存储");
+
+        ShotListParseCaseImpl outsiderShotList = new ShotListParseCaseImpl(
+                mapper, spyStorage, acl, null, () -> "usr_stranger", "agnes", baseUrl, "key", "model");
+        ApiProblem deniedShotList = assertThrows(ApiProblem.class,
+                () -> outsiderShotList.parse(new IShotListParseCase.ShotListRequest("storage://p/owned.png", null, "image")));
+        assertEquals(HttpStatus.NOT_FOUND, deniedShotList.status());
+        assertEquals("asset_not_found", deniedShotList.code());
+
+        // 合法成员可读自己的 storageUri
+        ReversePromptCase ownerReverse = new ReversePromptCase(
+                mapper, spyStorage, acl, null, () -> "usr_owner", "agnes", baseUrl, "key", "model");
+        assertEquals("一段提示词", ownerReverse.reverse(new ReversePromptCase.ReverseRequest("storage://p/owned.png", null, "image")));
+        assertEquals(true, readCalled.get());
+
+        // 非法公网 URL 前缀（如 httpfoo / ftp://）一律 400
+        for (String badUrl : new String[]{"httpfoo", "ftp://cdn.example/a.png", "https://"}) {
+            ApiProblem bad = assertThrows(ApiProblem.class,
+                    () -> ownerReverse.reverse(new ReversePromptCase.ReverseRequest(null, badUrl, "image")));
+            assertEquals(HttpStatus.BAD_REQUEST, bad.status());
+            assertEquals("invalid_request", bad.code());
+        }
     }
 
     private String mediaUrl(String field) throws Exception {

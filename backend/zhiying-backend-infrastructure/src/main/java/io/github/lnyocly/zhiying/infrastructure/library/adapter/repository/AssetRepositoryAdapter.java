@@ -70,6 +70,14 @@ public class AssetRepositoryAdapter implements AssetRepository {
     }
 
     @Override
+    public boolean canReadStorageUri(String userId, String storageUri) {
+        if (userId == null || userId.isBlank() || storageUri == null || storageUri.isBlank()) {
+            return false;
+        }
+        return dao.canReadStorageUri(userId, storageUri);
+    }
+
+    @Override
     public List<AssetEntity> listVideoMissingPreview(int limit) {
         return dao.listVideoMissingPreview(limit).stream().map(this::toEntity).toList();
     }

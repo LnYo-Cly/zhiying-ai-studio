@@ -6,6 +6,7 @@ import io.github.lnyocly.zhiying.api.error.ApiProblem;
 import io.github.lnyocly.zhiying.domain.billing.adapter.port.ProviderResolver;
 import io.github.lnyocly.zhiying.domain.identity.adapter.port.CurrentUserPort;
 import io.github.lnyocly.zhiying.domain.library.adapter.port.StorageService;
+import io.github.lnyocly.zhiying.domain.library.adapter.repository.AssetRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -35,6 +36,7 @@ public class ShotListParseCaseImpl implements IShotListParseCase {
 
     private final ObjectMapper mapper;
     private final StorageService storage;
+    private final AssetRepository assets;
     private final ProviderResolver providerResolver;
     private final CurrentUserPort currentUser;
     private final String providerId;
@@ -46,6 +48,7 @@ public class ShotListParseCaseImpl implements IShotListParseCase {
     public ShotListParseCaseImpl(
             ObjectMapper mapper,
             StorageService storage,
+            AssetRepository assets,
             ProviderResolver providerResolver,
             CurrentUserPort currentUser,
             @Value("${zhiying.vision.provider-id:" + OpenAiVisionChatClient.DEFAULT_PROVIDER_ID + "}") String providerId,
@@ -54,6 +57,7 @@ public class ShotListParseCaseImpl implements IShotListParseCase {
             @Value("${zhiying.agnes.shotlist-model:agnes-2.5-flash}") String model) {
         this.mapper = mapper;
         this.storage = storage;
+        this.assets = assets;
         this.providerResolver = providerResolver;
         this.currentUser = currentUser;
         this.providerId = providerId;
@@ -62,18 +66,33 @@ public class ShotListParseCaseImpl implements IShotListParseCase {
         this.model = model;
     }
 
+    public ShotListParseCaseImpl(
+            ObjectMapper mapper,
+            StorageService storage,
+            ProviderResolver providerResolver,
+            CurrentUserPort currentUser,
+            String providerId,
+            String fallbackBaseUrl,
+            String fallbackApiKey,
+            String model) {
+        this(mapper, storage, null, providerResolver, currentUser, providerId, fallbackBaseUrl, fallbackApiKey, model);
+    }
+
     public ShotListParseCaseImpl(ObjectMapper mapper, StorageService storage, String baseUrl, String apiKey, String model) {
-        this(mapper, storage, null, null, OpenAiVisionChatClient.DEFAULT_PROVIDER_ID, baseUrl, apiKey, model);
+        this(mapper, storage, null, null, null, OpenAiVisionChatClient.DEFAULT_PROVIDER_ID, baseUrl, apiKey, model);
     }
 
     @Override
     public ShotListResult parse(ShotListRequest request) {
+        if (request == null) {
+            throw new ApiProblem(HttpStatus.BAD_REQUEST, "invalid_request", "请求体不能为空", false);
+        }
         OpenAiVisionChatClient.Endpoint endpoint = OpenAiVisionChatClient.resolveEndpoint(
                 providerResolver, currentUser, providerId, fallbackBaseUrl, fallbackApiKey,
                 "shot_list_unconfigured", "解析分镜渠道未配置");
         String kind = request.kind() == null ? "video" : request.kind().toLowerCase(Locale.ROOT);
         String mediaUrl = OpenAiVisionChatClient.resolveMediaUrl(
-                storage, request.storageUri(), request.url(), kind, "shot_list_media");
+                storage, assets, currentUser, request.storageUri(), request.url(), kind, "shot_list_media");
         String mediaField = "video".equals(kind) ? "video_url" : "image_url";
         String text = OpenAiVisionChatClient.complete(
                 mapper, endpoint, model, INSTRUCTION, mediaField, mediaUrl,

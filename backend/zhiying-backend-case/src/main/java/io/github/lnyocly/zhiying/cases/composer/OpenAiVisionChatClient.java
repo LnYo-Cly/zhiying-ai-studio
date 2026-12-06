@@ -8,6 +8,7 @@ import io.github.lnyocly.zhiying.api.error.ApiProblem;
 import io.github.lnyocly.zhiying.domain.billing.adapter.port.ProviderResolver;
 import io.github.lnyocly.zhiying.domain.identity.adapter.port.CurrentUserPort;
 import io.github.lnyocly.zhiying.domain.library.adapter.port.StorageService;
+import io.github.lnyocly.zhiying.domain.library.adapter.repository.AssetRepository;
 import org.springframework.http.HttpStatus;
 
 import java.net.URI;
@@ -15,6 +16,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.Locale;
 
 /**
  * 多模态视觉 OpenAI 兼容 chat 共用客户端（反推提示词与解析分镜共用）：
@@ -65,12 +67,20 @@ final class OpenAiVisionChatClient {
 
     static String resolveMediaUrl(
             StorageService storage,
+            AssetRepository assets,
+            CurrentUserPort currentUser,
             String storageUri,
             String publicUrl,
             String kind,
             String mediaErrorCode) {
         try {
             if (storageUri != null && !storageUri.isBlank()) {
+                if (assets != null) {
+                    String userId = currentUser != null && currentUser.authenticated() ? currentUser.userId() : null;
+                    if (userId == null || userId.isBlank() || !assets.canReadStorageUri(userId, storageUri.trim())) {
+                        throw new ApiProblem(HttpStatus.NOT_FOUND, "asset_not_found", "素材不存在或无权访问", false);
+                    }
+                }
                 // 公网部署的 RustFS 有 presigned GET：直传 URL 省 base64 33% 膨胀（视频尤其）；
                 // 本地/无公网实现返回 null → 回落内联 data URL
                 String presigned = storage.presignGetUrl(storageUri, Duration.ofMinutes(15));
@@ -81,15 +91,29 @@ final class OpenAiVisionChatClient {
                         storage.read(storageUri),
                         "video".equals(kind) ? "video/mp4" : "image/png");
             }
-            if (publicUrl != null && publicUrl.startsWith("http")) {
-                return publicUrl; // 公网直链直接给模型拉取，后端不中转不内联
+            if (isHttpUrl(publicUrl)) {
+                return publicUrl.trim(); // 公网直链直接给模型拉取，后端不中转不内联
             }
-            throw new ApiProblem(HttpStatus.BAD_REQUEST, "invalid_request", "缺少素材地址", false);
+            throw new ApiProblem(HttpStatus.BAD_REQUEST, "invalid_request", "缺少或无效的素材地址", false);
         } catch (ApiProblem problem) {
             throw problem;
         } catch (Exception exception) {
             throw new ApiProblem(HttpStatus.UNPROCESSABLE_ENTITY, mediaErrorCode,
                     "素材读取失败: " + exception.getMessage(), false);
+        }
+    }
+
+    private static boolean isHttpUrl(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return false;
+        }
+        try {
+            URI uri = URI.create(raw.trim());
+            String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
+            return ("http".equals(scheme) || "https".equals(scheme))
+                    && uri.getHost() != null && !uri.getHost().isBlank();
+        } catch (IllegalArgumentException invalid) {
+            return false;
         }
     }
 

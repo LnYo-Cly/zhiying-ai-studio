@@ -10,6 +10,9 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.Instant;
 import java.util.HashMap;
@@ -83,6 +86,7 @@ public class ProviderCaseImpl implements IProviderCase {
     }
 
     @Override
+    @Transactional
     public void save(String id, String platformCode, String displayName, String baseUrl, String apiKey,
                      String credentialName, String credentialPurpose, boolean enabled, int sortOrder,
                      String channelName) {
@@ -112,7 +116,7 @@ public class ProviderCaseImpl implements IProviderCase {
         if (cipher != null) {
             providers.upsertCredential(id, normalizedCredential, normalizedPurpose, cipher, enabled, sortOrder, now);
         }
-        invalidateCache();
+        invalidateCacheAfterCommit();
         log.info("provider instance {} saved (platform={}, enabled={})", id, normalizedPlatform, enabled);
     }
 
@@ -124,8 +128,21 @@ public class ProviderCaseImpl implements IProviderCase {
 
     public boolean delete(String id) {
         boolean deleted = providers.deleteById(id) > 0;
-        if (deleted) invalidateCache();
+        if (deleted) invalidateCacheAfterCommit();
         return deleted;
+    }
+
+    private void invalidateCacheAfterCommit() {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    invalidateCache();
+                }
+            });
+            return;
+        }
+        invalidateCache();
     }
 
     public void invalidateCache() {

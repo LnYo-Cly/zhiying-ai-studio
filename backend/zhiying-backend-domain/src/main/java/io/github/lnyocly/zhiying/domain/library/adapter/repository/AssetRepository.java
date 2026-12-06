@@ -76,6 +76,14 @@ public interface AssetRepository {
     record AssetCover(String projectId, String assetId, String fileId, String ownerUserId) {
     }
 
+    /**
+     * 校验用户是否有权通过项目成员关系读取指定 storageUri（覆盖主文件、预览图与 library_asset_file）。
+     * 未覆写的测试替身默认 fail-closed 返回 false。
+     */
+    default boolean canReadStorageUri(String userId, String storageUri) {
+        return false;
+    }
+
     int insert(AssetEntity asset);
     int updateOwned(AssetEntity asset);
     int softDeleteOwned(String projectId, String assetId, String ownerUserId, Instant deletedAt, Instant updatedAt);
