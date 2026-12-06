@@ -134,6 +134,10 @@ test("连接口用品牌强调色，非连接口保持中性", () => {
   const circleFill = (host: HTMLElement) => host.querySelector("circle")!.getAttribute("fill");
   assert.equal(circleFill(neutral.host), "var(--color-surface-toolbar)");
   assert.equal(circleFill(accent.host), "var(--color-canvas-emphasis)");
+  assert.equal(accent.host.querySelectorAll("circle").length, 1, "光环改走 CSS boxShadow，避免被 20x20 SVG 裁切");
+  assert.match(accent.visual.className, /rounded-full/);
+  assert.match(accent.visual.style.boxShadow, /0 0 0 4px/);
+  assert.equal(neutral.visual.style.boxShadow, "none");
 });
 
 test("cardHeight 决定命中区垂直位置", () => {

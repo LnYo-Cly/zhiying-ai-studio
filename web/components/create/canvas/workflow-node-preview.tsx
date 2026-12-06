@@ -284,18 +284,38 @@ export function renderMiniPreview(
   // 不再用模板 image-grid 假占位或营销 caption 冒充内容（K 节点 kind 卫生）。
   if (node.kind === "scene" || node.kind === "character") {
     const content = node.content;
-    const summary = content?.kind === "scene"
-      ? [content.profile.location, content.profile.timeOfDay, content.profile.lighting, content.profile.mood].filter(Boolean).join(" · ")
+    const isScene = content?.kind === "scene";
+    const headline = isScene ? content.profile.location : content?.kind === "character" ? content.profile.name : "";
+    const detail = content?.kind === "character" ? content.profile.appearance : "";
+    const tags = isScene
+      ? [content.profile.timeOfDay, content.profile.lighting, content.profile.mood].filter(Boolean)
       : content?.kind === "character"
-        ? [content.profile.name, content.profile.appearance, content.profile.personality, content.profile.voiceRef].filter(Boolean).join(" · ")
-        : "";
-    if (!summary) {
+        ? [content.profile.personality, content.profile.voiceRef].filter(Boolean)
+        : [];
+    if (!headline && !detail && tags.length === 0) {
       return <NodeEmptyState node={node} actions={template?.tryActions ?? []} onTryAction={onTryAction} />;
     }
+    const meta = nodeKindMeta[node.kind];
+    const ProfileIcon = meta.icon;
     return (
-      <div className="flex size-full flex-col justify-between bg-surface-deep p-2.5" data-profile-summary>
-        <p className="line-clamp-3 text-[11px] leading-[17px] text-ink-soft">{summary}</p>
-        <span className="text-[11px] font-black uppercase tracking-[0.12em] text-ink-floor">{nodeKindMeta[node.kind].label}</span>
+      <div className="flex size-full flex-col justify-between gap-2 bg-transparent p-3" data-profile-summary>
+        <div className="flex items-center gap-2">
+          <span className="grid size-6 shrink-0 place-items-center rounded-lg border border-line-soft bg-surface-hover/50 text-ink-muted">
+            <ProfileIcon className="size-3.5" aria-hidden="true" />
+          </span>
+          <span className="min-w-0 flex-1 truncate text-xs font-semibold text-ink">{headline || node.title}</span>
+          <span className="shrink-0 text-[11px] font-medium text-ink-floor">{meta.label}</span>
+        </div>
+        {detail ? <p className="line-clamp-2 text-xs leading-5 text-ink-soft">{detail}</p> : null}
+        {tags.length > 0 ? (
+          <div className="mt-auto flex flex-wrap gap-1">
+            {tags.map((tag) => (
+              <span key={tag} className="max-w-full truncate rounded-md border border-line-soft/80 bg-surface-hover/40 px-1.5 py-0.5 text-[11px] text-ink-muted">
+                {tag}
+              </span>
+            ))}
+          </div>
+        ) : null}
       </div>
     );
   }
@@ -311,9 +331,9 @@ export function renderMiniPreview(
   }
 
   return (
-    <div className="flex size-full flex-col justify-between bg-surface-deep p-2.5">
-      <p className="line-clamp-3 text-[11px] leading-[17px] text-ink-soft">{previewText ?? node.summary}</p>
-      <span className="text-[11px] font-black uppercase tracking-[0.12em] text-ink-floor">{node.preview.caption}</span>
+    <div className="flex size-full flex-col justify-between bg-transparent p-3">
+      <p className="line-clamp-3 text-xs leading-5 text-ink-soft">{previewText ?? node.summary}</p>
+      <span className="text-[11px] font-medium text-ink-floor">{node.preview.caption}</span>
     </div>
   );
 }

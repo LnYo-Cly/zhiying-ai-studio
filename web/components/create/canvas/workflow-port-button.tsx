@@ -116,18 +116,18 @@ export function PortButton({
       {/* 常态完全隐藏（参照件语义）：inline opacity 仅在选中/连线中/指针进入
           命中区时赋值；其余交给 CSS——节点 hover 经 group-hover/node 显形。 */}
       <span
-        className="pointer-events-none absolute left-1/2 top-1/2 grid place-items-center opacity-0 group-hover/node:opacity-100"
+        className="pointer-events-none absolute left-1/2 top-1/2 grid place-items-center rounded-full opacity-0 group-hover/node:opacity-100"
         style={{
           width: visualSize,
           height: visualSize,
           transform: `translate(calc(-50% + ${offset.x}px), calc(-50% + ${offset.y}px)) scale(${pointerInside ? 1.15 : 1})`,
           transition: `transform ${transitionMs}ms ${transitionEasing}, opacity 200ms ease-out`,
           opacity: visible || pointerInside ? (dimmed ? 0.3 : 1) : undefined,
+          boxShadow: ringShadow,
         }}
       >
         <svg viewBox="0 0 20 20" width="100%" height="100%" aria-hidden="true">
           <circle cx="10" cy="10" r="9.35" fill={visualBg} stroke={visualBorder} strokeWidth="1.5" />
-          {ringShadow !== "none" ? <circle cx="10" cy="10" r="9.35" fill="none" stroke={emphasisRing} strokeWidth="4" /> : null}
           <path d="M10 6.5v7M6.5 10h7" stroke={connectable ? "var(--color-canvas-emphasis-foreground)" : "var(--color-ink-muted)"} strokeWidth="1.5" strokeLinecap="round" fill="none" />
         </svg>
       </span>

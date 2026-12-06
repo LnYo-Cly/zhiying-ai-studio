@@ -108,5 +108,23 @@ test("解码失败：静默回退现有播放器与装饰柱", async () => {
   await flush();
   expect(host.querySelector("[data-audio-waveform]")).toBeNull();
   expect(host.querySelector("[data-audio-bars]")).toBeTruthy();
-  expect(host.querySelector("[data-audio-player-preview]")).toBeTruthy();
+  const preview = host.querySelector("[data-audio-player-preview]")!;
+  expect(preview.className).toContain("bg-transparent");
+  expect(preview.className).not.toContain("bg-surface-deep");
+});
+
+test("点击音频波形区域可定位播放进度", async () => {
+  stubAudioContext("reject");
+  stubFetch();
+  const host = render(<AudioContentPreview src="https://cdn.example.test/seek.mp3" assetId="asset_seek" />);
+  await flush();
+  const audio = host.querySelector("audio") as HTMLAudioElement;
+  Object.defineProperty(audio, "duration", { configurable: true, value: 40 });
+  act(() => { audio.dispatchEvent(new Event("loadedmetadata")); });
+  const scrubber = host.querySelector("[data-audio-scrubber]") as HTMLDivElement;
+  scrubber.getBoundingClientRect = () => ({ left: 10, top: 0, width: 100, height: 56, right: 110, bottom: 56, x: 10, y: 0, toJSON: () => ({}) }) as DOMRect;
+  act(() => {
+    scrubber.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 60 }));
+  });
+  expect(audio.currentTime).toBe(20);
 });
