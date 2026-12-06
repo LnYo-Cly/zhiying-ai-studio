@@ -105,7 +105,7 @@ function BatchRow({ row, table, projectId, onEmit, onEmitData }: {
 }) {
   const meta = STATUS_META[row.status];
   return (
-    <tr className="border-t border-line-soft/60 align-top" data-batch-row={row.id} data-row-status={row.status}>
+    <tr className="border-t border-line-soft/60 align-top transition-colors hover:bg-surface-hover/35" data-batch-row={row.id} data-row-status={row.status}>
       <td className="px-2 py-1.5">
         <input
           type="checkbox"
@@ -188,10 +188,11 @@ export function BatchTableNodeLeaf({ node, projectId }: WorkflowNodeLeafProps) {
   return (
     <div className="flex size-full flex-col bg-transparent" data-batch-table>
       <div
-        className="flex items-center gap-1.5 border-b border-line-soft px-2 py-1"
+        className="flex items-center gap-1.5 border-b border-line-soft px-2.5 py-1.5"
         onPointerDown={(event) => event.stopPropagation()}
         data-batch-table-toolbar
       >
+        <Table className="size-3.5 shrink-0 text-ink-floor" aria-hidden="true" />
         <span className="text-[11px] font-semibold tabular-nums text-ink-muted">{summary.done}/{summary.enabled}</span>
         <span className="text-[11px] text-ink-floor">并发 {table.concurrency}</span>
         <div className="ml-auto flex items-center gap-0.5">
@@ -216,7 +217,7 @@ export function BatchTableNodeLeaf({ node, projectId }: WorkflowNodeLeafProps) {
       <div className="min-h-0 flex-1 overflow-auto">
         <table className="w-full border-collapse text-[11px]">
           <thead>
-            <tr className="sticky top-0 bg-[var(--canvas-node-fill)] text-left text-[11px] font-semibold text-ink-floor">
+            <tr className="sticky top-0 z-10 border-b border-line-soft bg-[var(--canvas-node-fill)] text-left text-[11px] font-semibold text-ink-floor">
               <th className="w-8 px-2 py-1">启用</th>
               <th className="min-w-24 px-1.5 py-1">提示词</th>
               {table.columns.map((column) => (

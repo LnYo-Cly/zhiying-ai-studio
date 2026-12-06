@@ -243,6 +243,42 @@ describe("K 节点 kind 卫生", () => {
     expect(summary?.textContent).toContain("深夜");
   });
 
+  test("四角徽标自动避让多图角标、视频播放条、音频底栏与错误覆层", () => {
+    const multiImage = makeNode("image", {
+      content: { kind: "image", urls: ["https://cdn.example.test/1.png", "https://cdn.example.test/2.png"], assetIds: ["ast_1", "ast_2"] },
+    });
+    act(() => root.render(<WorkflowNodeCard node={multiImage} {...CARD_PROPS} />));
+    // 多图已有可点「↗ 2张」角标，不再叠静态 count，且 storage 徽标左移避让
+    expect(host.querySelector('[data-badge="count"]')).toBeNull();
+    expect(host.querySelector('[data-badge-track="top-right"]')?.className).toContain("right-16");
+
+    const video = makeNode("video", {
+      tags: ["镜头1"],
+      content: { kind: "video", videoUrl: "https://cdn.example.test/v.mp4", model: "kling-2", draft: true, assetIds: ["ast_v"] },
+    });
+    act(() => root.render(<WorkflowNodeCard node={video} {...CARD_PROPS} />));
+    expect(host.querySelector('[data-badge-track="top-right"]')?.className).toContain("right-[84px]");
+    expect(host.querySelector('[data-badge-track="bottom-left"]')?.className).toContain("bottom-9");
+
+    const audio = makeNode("audio", {
+      tags: ["配乐"],
+      content: { kind: "audio", audioUrl: "https://cdn.example.test/a.mp3", durationMs: 45000, assetIds: ["ast_a"] },
+    });
+    act(() => root.render(<WorkflowNodeCard node={audio} {...CARD_PROPS} />));
+    expect(host.querySelector('[data-badge="metric"]')).toBeNull();
+    expect(host.querySelector('[data-badge-track="bottom-left"]')?.className).toContain("bottom-12");
+
+    const failed = makeNode("text", {
+      status: "error",
+      errorDetails: "额度不足",
+      tags: ["脚本"],
+      content: { kind: "text", body: "正文" },
+    });
+    act(() => root.render(<WorkflowNodeCard node={failed} {...CARD_PROPS} />));
+    expect(host.querySelector('[data-badge-track="top-right"]')?.className).toContain("right-10");
+    expect(host.querySelector('[data-badge-track="bottom-left"]')?.className).toContain("bottom-10");
+  });
+
   test("模板 kind 与白名单一致（组件侧负控：模板 ⇄ 白名单 ⇄ 渲染三者闭环）", () => {
     expect([...workflowNodeTemplates.map((t) => t.kind)].sort()).toEqual([...WORKFLOW_NODE_KINDS].sort());
     for (const node of [makeRetiredNode("shot"), makeRetiredNode("frame-analysis")]) {
