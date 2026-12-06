@@ -1,11 +1,13 @@
 package io.github.lnyocly.zhiying.cases.agent;
 
+import io.github.lnyocly.zhiying.cases.billing.ByokCatalogScope;
 import io.github.lnyocly.zhiying.domain.agent.adapter.port.AgentRuntimePort;
 import io.github.lnyocly.zhiying.domain.agent.adapter.repository.AgentRunRepository;
 import io.github.lnyocly.zhiying.domain.agent.adapter.repository.AgentSessionRepository;
 import io.github.lnyocly.zhiying.domain.agent.adapter.repository.ModelCatalogRepository;
 import io.github.lnyocly.zhiying.domain.agent.model.entity.AgentRunEntity;
 import io.github.lnyocly.zhiying.domain.agent.model.entity.AgentSessionEntity;
+import io.github.lnyocly.zhiying.domain.billing.adapter.repository.UserProviderCredentialRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -13,6 +15,7 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 
 /**
@@ -32,6 +35,7 @@ final class StudioAgentAsyncSupport {
     private final AgentRunRepository runs;
     private final AgentRuntimePort reactGateway;
     private final ModelCatalogRepository modelCatalog;
+    private final UserProviderCredentialRepository userCredentials;
     private final StudioAgentPayloadMapper payloads;
     private final StudioAgentTurnRunner turnRunner;
     /** Batch lifecycle events (batch.completed) ride the continuation run's stream. */
@@ -41,12 +45,14 @@ final class StudioAgentAsyncSupport {
 
     StudioAgentAsyncSupport(AgentSessionRepository sessions, AgentRunRepository runs,
                             AgentRuntimePort reactGateway, ModelCatalogRepository modelCatalog,
+                            UserProviderCredentialRepository userCredentials,
                             StudioAgentPayloadMapper payloads, StudioAgentTurnRunner turnRunner,
                             AgentRunEventBus bus, Consumer<Runnable> turnSubmitter) {
         this.sessions = sessions;
         this.runs = runs;
         this.reactGateway = reactGateway;
         this.modelCatalog = modelCatalog;
+        this.userCredentials = userCredentials;
         this.payloads = payloads;
         this.turnRunner = turnRunner;
         this.bus = bus;
@@ -130,7 +136,7 @@ final class StudioAgentAsyncSupport {
                     "summary", taskResult.getOrDefault("summary", Map.of()),
                     "items", taskResult.getOrDefault("items", List.of())));
         }
-        int chatCost = modelCreditCost(session.getModelId());
+        int chatCost = modelCreditCost(session.getUserId(), session.getModelId());
         turnSubmitter.accept(() -> turnRunner.runAsyncResume(session, run, delivery, chatCost, List.of()));
         return true;
     }
@@ -186,7 +192,7 @@ final class StudioAgentAsyncSupport {
             resumeRun.setResultJson("{}");
             resumeRun.setStartedAt(Instant.now());
             runs.insert(resumeRun);
-            int chatCost = modelCreditCost(session.getModelId());
+            int chatCost = modelCreditCost(session.getUserId(), session.getModelId());
             turnSubmitter.accept(() -> turnRunner.runExecutionResume(session, resumeRun,
                     chatCost, List.of()));
             return 1;
@@ -212,7 +218,7 @@ final class StudioAgentAsyncSupport {
                     nowMs - STALE_GRACE_MS) == 0) {
                 return 0;
             }
-            int chatCost = modelCreditCost(session.getModelId());
+            int chatCost = modelCreditCost(session.getUserId(), session.getModelId());
             turnSubmitter.accept(() -> turnRunner.runExecutionResume(session, run, chatCost, List.of()));
             return 1;
         }
@@ -305,10 +311,16 @@ final class StudioAgentAsyncSupport {
         return value == null ? "" : String.valueOf(value);
     }
 
-    private int modelCreditCost(String catalogModelId) {
+    private int modelCreditCost(String userId, String catalogModelId) {
         if (catalogModelId == null || catalogModelId.isBlank()) return 1;
         Map<String, Object> model = modelCatalog.findById(catalogModelId);
         if (model == null) return 1;
+        // BYOK：模型全部可服务渠道走用户密钥 → 异步续跑同样不扣平台积分。
+        Set<String> covered = userCredentials == null
+                ? Set.of() : userCredentials.enabledPlatformCodes(userId);
+        if (ByokCatalogScope.userScoped(catalogModelId, modelCatalog.enabledRoutePlatformCodes(), covered)) {
+            return 0;
+        }
         Object cost = model.get("creditCost");
         return cost instanceof Number n ? n.intValue() : 1;
     }

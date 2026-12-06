@@ -1,9 +1,13 @@
 package io.github.lnyocly.zhiying.cases.agent;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.lnyocly.zhiying.api.agent.dto.AgentApprovalResolutionPageResponseDTO;
 import io.github.lnyocly.zhiying.api.agent.dto.AgentPendingApprovalPageResponseDTO;
+import io.github.lnyocly.zhiying.api.agent.dto.AgentTracePageResponseDTO;
+import io.github.lnyocly.zhiying.domain.agent.adapter.port.AgentReplayPort;
 import io.github.lnyocly.zhiying.domain.agent.adapter.repository.AgentApprovalResolutionRepository;
 import io.github.lnyocly.zhiying.domain.agent.adapter.repository.AgentRunRepository;
+import io.github.lnyocly.zhiying.domain.agent.adapter.repository.AgentTraceRepository;
 import io.github.lnyocly.zhiying.domain.agent.model.entity.AgentRunEntity;
 import org.junit.jupiter.api.Test;
 
@@ -11,9 +15,14 @@ import java.time.Instant;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /** P2 cross-user pending approval queue. */
@@ -67,5 +76,35 @@ class AgentApprovalAdminCaseTest {
 
         assertEquals(1, page.items().size());
         assertEquals(null, page.items().get(0).waitId());
+    }
+
+    @Test
+    void extremePageNumberDoesNotOverflowIntoNegativeOffset() {
+        AgentApprovalResolutionRepository resolutions = mock(AgentApprovalResolutionRepository.class);
+        AgentRunRepository runs = mock(AgentRunRepository.class);
+        when(resolutions.count(null, null, null, null)).thenReturn(3L);
+        when(runs.countByStatus("waiting_approval")).thenReturn(2L);
+        AgentApprovalAdminCaseImpl approvals = new AgentApprovalAdminCaseImpl(resolutions, runs, new ObjectMapper());
+
+        AgentApprovalResolutionPageResponseDTO resPage = approvals.listResolutions(
+                null, null, null, null, Integer.MAX_VALUE, 20);
+        assertTrue(resPage.items().isEmpty());
+        assertEquals(3L, resPage.total());
+        verify(resolutions, never()).list(any(), any(), any(), any(), anyInt(), anyInt());
+
+        AgentPendingApprovalPageResponseDTO pendingPage = approvals.listPending(Integer.MAX_VALUE, 20);
+        assertTrue(pendingPage.items().isEmpty());
+        assertEquals(2L, pendingPage.total());
+        verify(runs, never()).listByStatus(any(), anyInt(), anyInt());
+
+        AgentTraceRepository traces = mock(AgentTraceRepository.class);
+        when(traces.countRoots(null, null, null, null, false, null, null)).thenReturn(5L);
+        AgentTraceAdminCaseImpl traceAdmin = new AgentTraceAdminCaseImpl(
+                traces, mock(AgentReplayPort.class), new ObjectMapper());
+        AgentTracePageResponseDTO tracePage = traceAdmin.list(
+                null, null, null, null, false, null, null, Integer.MAX_VALUE, 20);
+        assertTrue(tracePage.items().isEmpty());
+        assertEquals(5L, tracePage.total());
+        verify(traces, never()).listRoots(any(), any(), any(), any(), anyBoolean(), any(), any(), anyInt(), anyInt());
     }
 }

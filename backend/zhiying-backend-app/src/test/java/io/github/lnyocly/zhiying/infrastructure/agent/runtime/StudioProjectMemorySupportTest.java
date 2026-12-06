@@ -41,12 +41,26 @@ class StudioProjectMemorySupportTest {
     private final IModelCatalogDao catalog = mock(IModelCatalogDao.class);
 
     private StudioProjectMemorySupport support(int quota) {
+        when(projects.findRole(PROJECT, "user_1")).thenReturn(ProjectRepository.ROLE_OWNER);
         StudioProjectMemorySupport support =
                 new StudioProjectMemorySupport(memories, projects, settings, port, catalog, JSON, "", quota);
         support.routes((providerId, modelId, wire, userId) ->
                 new StudioAgentFactory.ProviderRoute(providerId, modelId,
                         ModelProtocol.fromWireOrNull(wire), "https://example.test/", "test-key"));
         return support;
+    }
+
+    @Test
+    void nonMemberSkipsExtractionAndModelCall() throws Exception {
+        StudioProjectMemorySupport instance = support(500);
+        when(projects.findRole(PROJECT, "user_1")).thenReturn(null);
+        when(settings.isEnabled(PROJECT)).thenReturn(true);
+
+        int stored = instance.extract(payload("主角叫林澈。"));
+
+        assertEquals(0, stored);
+        assertEquals(0, memories.rows.size());
+        verify(port, never()).chat(any());
     }
 
     @Test

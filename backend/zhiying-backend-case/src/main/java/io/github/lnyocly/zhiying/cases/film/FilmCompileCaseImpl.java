@@ -90,16 +90,16 @@ public class FilmCompileCaseImpl implements IFilmCompileCase {
         List<CompileEntry> entries = new ArrayList<>(request.shots().size());
         for (FilmCompileRequestDTO.Shot shot : request.shots()) {
             entries.add(new CompileEntry(
-                    resolveVideoUri(request.projectId(), shot.assetId(), userId, assetCache),
+                    resolveVideoUri(request.projectId(), shot.assetId(), assetCache),
                     normalizeTransition(shot.transition()),
                     shot.durationSeconds(),
                     shot.audioAssetId() == null || shot.audioAssetId().isBlank()
                             ? null
-                            : resolveAudioUri(request.projectId(), shot.audioAssetId(), userId, assetCache)));
+                            : resolveAudioUri(request.projectId(), shot.audioAssetId(), assetCache)));
         }
         String bgmUri = request.bgmAssetId() == null || request.bgmAssetId().isBlank()
                 ? null
-                : resolveAudioUri(request.projectId(), request.bgmAssetId(), userId, assetCache);
+                : resolveAudioUri(request.projectId(), request.bgmAssetId(), assetCache);
         String aspectRatio = request.aspectRatio() == null || request.aspectRatio().isBlank()
                 ? "16:9"
                 : request.aspectRatio();
@@ -170,18 +170,22 @@ public class FilmCompileCaseImpl implements IFilmCompileCase {
     }
 
     private void validate(FilmCompileRequestDTO request) {
-        if (request.projectId() == null || request.projectId().isBlank()) {
+        if (request == null || request.projectId() == null || request.projectId().isBlank()) {
             throw problem(HttpStatus.BAD_REQUEST, "invalid_request", "projectId 不能为空");
         }
         if (request.shots() == null || request.shots().isEmpty()) {
             throw problem(HttpStatus.UNPROCESSABLE_ENTITY, "film_compile_invalid", "至少需要一个镜头");
         }
         for (FilmCompileRequestDTO.Shot shot : request.shots()) {
+            if (shot == null || shot.assetId() == null || shot.assetId().isBlank()) {
+                throw problem(HttpStatus.UNPROCESSABLE_ENTITY, "film_compile_invalid", "镜头 assetId 不能为空");
+            }
             if (shot.transition() != null && !TRANSITIONS.contains(shot.transition())) {
                 throw problem(HttpStatus.UNPROCESSABLE_ENTITY, "film_compile_invalid",
                         "transition 只支持 cut/dissolve");
             }
-            if (shot.durationSeconds() != null && shot.durationSeconds() <= 0) {
+            if (shot.durationSeconds() != null
+                    && (!Double.isFinite(shot.durationSeconds()) || shot.durationSeconds() <= 0)) {
                 throw problem(HttpStatus.UNPROCESSABLE_ENTITY, "film_compile_invalid",
                         "durationSeconds 必须为正数");
             }
@@ -257,19 +261,19 @@ public class FilmCompileCaseImpl implements IFilmCompileCase {
         return targets;
     }
 
-    private AssetEntity lookupOwnedAsset(String projectId, String assetId, String userId,
-                                         Map<String, AssetEntity> cache) {
+    private AssetEntity lookupProjectAsset(String projectId, String assetId,
+                                           Map<String, AssetEntity> cache) {
         if (cache.containsKey(assetId)) {
             return cache.get(assetId);
         }
-        AssetEntity asset = assets.findOwned(projectId, assetId, userId);
+        AssetEntity asset = assets.findByProject(projectId, assetId);
         cache.put(assetId, asset);
         return asset;
     }
 
-    private String resolveVideoUri(String projectId, String assetId, String userId,
+    private String resolveVideoUri(String projectId, String assetId,
                                    Map<String, AssetEntity> cache) {
-        AssetEntity asset = lookupOwnedAsset(projectId, assetId, userId, cache);
+        AssetEntity asset = lookupProjectAsset(projectId, assetId, cache);
         if (asset == null) {
             throw problem(HttpStatus.UNPROCESSABLE_ENTITY, "film_asset_not_found",
                     "镜头素材不存在或不属于该项目: " + assetId);
@@ -286,9 +290,9 @@ public class FilmCompileCaseImpl implements IFilmCompileCase {
     }
 
     /** 配音/BGM 资产解析：必须为 audio 类型（不存在/无文件复用 not_found 语义）。 */
-    private String resolveAudioUri(String projectId, String assetId, String userId,
+    private String resolveAudioUri(String projectId, String assetId,
                                    Map<String, AssetEntity> cache) {
-        AssetEntity asset = lookupOwnedAsset(projectId, assetId, userId, cache);
+        AssetEntity asset = lookupProjectAsset(projectId, assetId, cache);
         if (asset == null) {
             throw problem(HttpStatus.UNPROCESSABLE_ENTITY, "film_asset_not_found",
                     "音频素材不存在或不属于该项目: " + assetId);

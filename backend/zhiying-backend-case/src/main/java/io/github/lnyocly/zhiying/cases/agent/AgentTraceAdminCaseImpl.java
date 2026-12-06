@@ -38,10 +38,13 @@ public class AgentTraceAdminCaseImpl implements IAgentTraceAdminCase {
                                           boolean errorOnly, Instant from, Instant to, int page, int pageSize) {
         int size = pageSize <= 0 ? 20 : Math.min(pageSize, MAX_PAGE_SIZE);
         int current = page <= 0 ? 1 : page;
-        int offset = (current - 1) * size;
-        List<AgentTraceListItemResponseDTO> items = traces.listRoots(userId, sessionId, runId, status,
-                        errorOnly, from, to, offset, size).stream().map(this::toListItem).toList();
+        long rawOffset = (long) (current - 1) * size;
         long total = traces.countRoots(userId, sessionId, runId, status, errorOnly, from, to);
+        if (rawOffset > Integer.MAX_VALUE) {
+            return new AgentTracePageResponseDTO(List.of(), total, current, size);
+        }
+        List<AgentTraceListItemResponseDTO> items = traces.listRoots(userId, sessionId, runId, status,
+                        errorOnly, from, to, (int) rawOffset, size).stream().map(this::toListItem).toList();
         return new AgentTracePageResponseDTO(items, total, current, size);
     }
 

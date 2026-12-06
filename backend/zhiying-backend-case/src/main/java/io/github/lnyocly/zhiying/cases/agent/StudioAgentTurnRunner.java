@@ -92,9 +92,11 @@ class StudioAgentTurnRunner {
     void runAsyncResume(AgentSessionEntity session, AgentRunEntity run,
                         Map<String, Object> waitDelivery,
                         int chatCost, List<String> runtimeSkillNames) {
+        Object opId = waitDelivery.get("taskId") != null ? waitDelivery.get("taskId") : waitDelivery.get("batchId");
+        String target = opId == null ? "" : "「" + opId + "」";
         runInternal(session, run, null,
                 new ResumeTurn(null, waitDelivery, null,
-                        "生成任务「" + waitDelivery.get("taskId") + "」已结束，请基于结果继续。"),
+                        "生成任务" + target + "已结束，请基于结果继续。"),
                 chatCost, runtimeSkillNames);
     }
 

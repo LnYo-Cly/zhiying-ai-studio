@@ -421,27 +421,23 @@ final class StudioAgentApprovalSupport {
     }
 
     /** Transcript-visible text for the user's decision (also feeds fallback history). */
-    private static String decisionText(boolean approved, String toolName, Map<String, Object> arguments,
-                                       String note) {
-        String label = TOOL_REQUEST_GENERATION.equals(toolName)
-                ? "生成请求「" + textOrNull(arguments.get("modelId")) + "」"
-                : "画布操作「" + (arguments.get("summary") == null ? toolName
-                        : String.valueOf(arguments.get("summary"))) + "」";
-        if (approved) {
-            return "已批准 " + label;
-        }
+    private static String decisionText(boolean approved, String toolName, Map<String, Object> arguments, String note) {
+        String label = TOOL_REQUEST_GENERATION.equals(toolName) ? generationLabel(arguments)
+                : "画布操作「" + (arguments.get("summary") == null ? toolName : String.valueOf(arguments.get("summary"))) + "」";
+        if (approved) return "已批准 " + label;
         String reason = note == null || note.isBlank() ? null : note.strip();
         return reason == null ? "已拒绝 " + label : "已拒绝 " + label + "：" + reason;
     }
 
-    private AgentMessageEntity insertMessage(
-            AgentSessionEntity session,
-            String role,
-            Map<String, Object> content,
-            Integer tokenIn,
-            Integer tokenOut,
-            Instant createdAt
-    ) {
+    private static String generationLabel(Map<String, Object> arguments) {
+        String modelId = textOrNull(arguments.get("modelId"));
+        if (modelId != null) return "生成请求「" + modelId + "」";
+        return arguments.get("items") instanceof List<?> items && !items.isEmpty()
+                ? "批量生成请求（" + items.size() + " 项）" : "生成请求";
+    }
+
+    private AgentMessageEntity insertMessage(AgentSessionEntity session, String role, Map<String, Object> content,
+                                             Integer tokenIn, Integer tokenOut, Instant createdAt) {
         AgentMessageEntity entity = new AgentMessageEntity();
         entity.setId(payloads.id("msg"));
         entity.setSessionId(session.getId());
