@@ -62,7 +62,11 @@ describe("PanoramaNodeLeaf", () => {
     const host = render(<PanoramaNodeLeaf node={node} onTryAction={noop} />);
     expect(host.querySelector("[data-panorama-leaf]")).not.toBeNull();
     expect(host.querySelector("[data-panorama-leaf]")!.getAttribute("data-projection")).toBe("spherical");
-    expect(host.querySelector("input[type=range]")).not.toBeNull();
+    const controls = host.querySelector("[data-panorama-controls]")!;
+    expect(controls.className).toContain("from-black/75");
+    const slider = host.querySelector("input[type=range]")!;
+    expect(slider.className).toContain("accent-white");
+    expect(slider.className).not.toContain("accent-primary");
     expect(host.querySelector("button[title='截图回写为图片节点']")).not.toBeNull();
   });
 
@@ -135,11 +139,14 @@ describe("CompareNodeLeaf", () => {
     expect(host.textContent).toContain("再连一路图片");
   });
 
-  test("并排模式切换", () => {
-    const node = viewNode("compare", { sourceUrls: ["https://cdn/a.png", "https://cdn/b.png"] });
-    const host = render(<CompareNodeLeaf node={node} onTryAction={noop} />);
-    const btn = host.querySelector("button[title='并排对比']")!;
-    act(() => btn.dispatchEvent(new MouseEvent("click", { bubbles: true })));
-    expect(host.querySelector("[data-compare-side]")).not.toBeNull();
+  test("并排模式切换与亮色回退文案可读性", () => {
+    const single = viewNode("compare", { sourceUrls: ["https://cdn/a.png"] });
+    const singleHost = render(<CompareNodeLeaf node={single} onTryAction={noop} />);
+    act(() => singleHost.querySelector("button[title='并排对比']")!.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+    const side = singleHost.querySelector("[data-compare-side]")!;
+    expect(side.className).toContain("divide-x");
+    const fallback = singleHost.querySelector("[data-compare-slot-error='1']")!;
+    expect(fallback.className).toContain("text-ink-muted");
+    expect(fallback.className).not.toContain("text-white/40");
   });
 });

@@ -277,6 +277,30 @@ describe("K 节点 kind 卫生", () => {
     act(() => root.render(<WorkflowNodeCard node={failed} {...CARD_PROPS} />));
     expect(host.querySelector('[data-badge-track="top-right"]')?.className).toContain("right-10");
     expect(host.querySelector('[data-badge-track="bottom-left"]')?.className).toContain("bottom-10");
+
+    // 导演节点头内已有 3D 徽标，不再叠第二枚悬浮 kindTag；分镜节点顶栏已有镜数，底角不遮挡末行输入框
+    const director = makeNode("director");
+    act(() => root.render(<WorkflowNodeCard node={director} {...CARD_PROPS} />));
+    expect(host.querySelector('[data-badge="kind"]')).toBeNull();
+
+    const script = makeNode("script", {
+      content: {
+        kind: "script",
+        scenes: [{
+          id: "sc_1",
+          heading: "场 1",
+          synopsis: "",
+          body: "",
+          characterRefs: [],
+          shots: [{
+            id: "sh_1", number: 1, shotSize: "MS", cameraAngle: "eye", cameraMove: "static",
+            visual: "夜景", dialogue: "", sfx: "", durationSeconds: 5, characterRefs: [],
+          }],
+        }],
+      },
+    });
+    act(() => root.render(<WorkflowNodeCard node={script} {...CARD_PROPS} />));
+    expect(host.querySelector('[data-badge="metric"]')).toBeNull();
   });
 
   test("模板 kind 与白名单一致（组件侧负控：模板 ⇄ 白名单 ⇄ 渲染三者闭环）", () => {

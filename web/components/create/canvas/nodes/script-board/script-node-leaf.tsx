@@ -118,7 +118,7 @@ export function ScriptNodeLeaf({ node }: WorkflowNodeLeafProps) {
 
   return (
     <div className="flex size-full flex-col overflow-hidden bg-transparent" data-script-board>
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-line-soft px-3 py-1.5">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b border-line-soft px-3 py-1.5">
         <p className="text-[11px] font-semibold tabular-nums text-ink-muted">
           {progress.total} 镜 · {Math.round(totalSeconds)}s
           {progress.withFirstFrame > 0 ? <span className="ml-1.5 font-normal text-ink-floor">首帧 {progress.withFirstFrame}/{progress.total}</span> : null}
@@ -209,7 +209,7 @@ function SceneGroup({
 }) {
   return (
     <section aria-label={scene.heading || "未命名场"}>
-      <div className="flex items-center justify-between gap-2 bg-surface-node px-3 py-1">
+      <div className="flex items-center justify-between gap-2 border-b border-line-soft bg-surface-hover/55 px-3 py-1">
         <p className="truncate text-[11px] font-semibold text-ink-soft">
           {scene.heading || "未命名场"}
           <span className="ml-1.5 font-normal tabular-nums text-ink-floor">{scene.shots.length} 镜</span>

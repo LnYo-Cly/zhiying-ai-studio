@@ -106,6 +106,8 @@ describe("ImageContentPreview 多图折叠展开（NC-05）", () => {
     const cells = overlay!.querySelectorAll("[data-image-grid-cell]");
     const badgeOwner = [...cells].findIndex((c) => [...c.querySelectorAll("span")].some((s) => s.textContent?.trim() === "主图"));
     expect(badgeOwner).toBe(1);
+    expect(cells[1]!.className).toContain("ring-canvas-emphasis");
+    expect(cells[0]!.className).toContain("ring-line");
     expect(cells[1]!.querySelector('[aria-label="收起图片网格"]')).not.toBeNull();
     expect(overlay!.querySelectorAll('[aria-label^="设第"]')).toHaveLength(3);
   });

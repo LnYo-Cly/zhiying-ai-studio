@@ -24,7 +24,7 @@ export function CompareNodeLeaf({ node }: WorkflowNodeLeafProps) {
     sourceUrls[index] && !failed.includes(index) ? (
       <img src={sourceUrls[index]} alt="" className={className} draggable={false} onError={() => markFailed(index)} />
     ) : (
-      <div className={`grid place-items-center text-[11px] text-white/40 ${className}`} data-compare-slot-error={index}>
+      <div className={`grid place-items-center text-[11px] text-ink-muted ${className}`} data-compare-slot-error={index}>
         {sourceUrls[index] ? "图片加载失败" : "再连一路图片"}
       </div>
     );
@@ -64,7 +64,7 @@ export function CompareNodeLeaf({ node }: WorkflowNodeLeafProps) {
   return (
     <div className="relative size-full overflow-hidden bg-surface-deep" data-compare-leaf>
       {mode === "side" ? (
-        <div className="flex size-full" data-compare-side>
+        <div className="flex size-full divide-x divide-line-soft" data-compare-side>
           {[0, 1].map((index) => (
             <div key={index} className="relative min-w-0 flex-1 overflow-hidden">
               {slot(index, "size-full object-contain")}

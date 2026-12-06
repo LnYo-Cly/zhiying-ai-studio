@@ -65,7 +65,7 @@ function GridCell({ asset, index, isPrimary, assetId, projectId, onPick, onClose
   return (
     <div
       data-image-grid-cell
-      className={`relative aspect-square overflow-hidden rounded-lg ${isError ? "bg-accent-danger/10" : "bg-surface-deep"} ${isPrimary ? "ring-2 ring-white/85" : "ring-1 ring-white/15"}`}
+      className={`relative aspect-square overflow-hidden rounded-lg ${isError ? "bg-accent-danger/10" : "bg-surface-deep"} ${isPrimary ? "ring-2 ring-canvas-emphasis" : "ring-1 ring-line"}`}
     >
       {isLoading ? (
         <div className="grid size-full animate-pulse place-items-center bg-surface-toolbar" aria-label={`第 ${i + 1} 张生成中`}>
