@@ -49,20 +49,26 @@ public class OidcDiscoveryCache {
         if (cached != null && fresh(cached.fetchedAt())) {
             return cached.metadata();
         }
-        OidcProviderMetadata metadata = fetchMetadata(issuer);
-        metadataCache.put(issuer, new CachedMetadata(metadata, Instant.now()));
-        return metadata;
+        ReentrantLock lock = locks.computeIfAbsent(issuer, ignored -> new ReentrantLock());
+        lock.lock();
+        try {
+            CachedMetadata current = metadataCache.get(issuer);
+            if (current != null && fresh(current.fetchedAt())) {
+                return current.metadata();
+            }
+            OidcProviderMetadata metadata = fetchMetadata(issuer);
+            metadataCache.put(issuer, new CachedMetadata(metadata, Instant.now()));
+            return metadata;
+        } finally {
+            lock.unlock();
+        }
     }
 
     /**
-     * 按 kid 取验签公钥。kid 未命中 → 锁内重取一次；仍不命中 → 401（`OidcIdTokenInvalidException`）。
+     * 按 kid 取验签公钥。冷启动/过期与 kid 未命中均走 per-issuer 单飞锁；仍不命中 → 401（`OidcIdTokenInvalidException`）。
      */
     public JWK signingKey(String issuer, String kid) {
-        CachedJwks cached = jwksCache.get(issuer);
-        if (cached == null || !fresh(cached.fetchedAt())) {
-            cached = fetchJwks(issuer);
-            jwksCache.put(issuer, cached);
-        }
+        CachedJwks cached = currentJwks(issuer);
         JWK key = select(cached.keys(), kid);
         if (key != null) {
             return key;
@@ -71,8 +77,8 @@ public class OidcDiscoveryCache {
         lock.lock();
         try {
             CachedJwks current = jwksCache.get(issuer);
-            if (current == cached) {
-                // 单飞：拿到锁时还没有别的线程刷新过，才真正重取一次
+            if (current == null || current == cached) {
+                // 单飞：拿到锁时还没有别的线程刷新过（或刚被 invalidate），才真正重取一次
                 current = fetchJwks(issuer);
                 jwksCache.put(issuer, current);
             }
@@ -81,6 +87,26 @@ public class OidcDiscoveryCache {
                 throw new OidcIdTokenInvalidException("no signing key for kid");
             }
             return refreshed;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    private CachedJwks currentJwks(String issuer) {
+        CachedJwks cached = jwksCache.get(issuer);
+        if (cached != null && fresh(cached.fetchedAt())) {
+            return cached;
+        }
+        ReentrantLock lock = locks.computeIfAbsent(issuer, ignored -> new ReentrantLock());
+        lock.lock();
+        try {
+            CachedJwks current = jwksCache.get(issuer);
+            if (current != null && fresh(current.fetchedAt())) {
+                return current;
+            }
+            CachedJwks fetched = fetchJwks(issuer);
+            jwksCache.put(issuer, fetched);
+            return fetched;
         } finally {
             lock.unlock();
         }

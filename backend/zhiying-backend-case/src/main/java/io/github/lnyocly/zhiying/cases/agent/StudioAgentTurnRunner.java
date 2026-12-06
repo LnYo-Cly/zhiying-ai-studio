@@ -180,37 +180,29 @@ class StudioAgentTurnRunner {
             AgentRuntimePort.AgentResult agentResult = (zombieResume
                     ? reactGateway.resumeExecution(chatRequest, listener)
                     : reactGateway.chat(chatRequest, listener));
+            if (isCancelled(run.getId())) return;
             String text = payloads.normalizeAssistantText(agentResult.outputText());
             AgentTurnOutcome outcome = AgentTurnOutcome.of(agentResult.stopReason());
             Map<String, Object> assistantContent = turnMessages.assistantContent(
                     session, run, ai4jSessionId, agentResult, text, outcome);
-
             List<Map<String, Object>> parts = collector.parts();
-            // content.text is derived: prefer the folded text parts, fall back to the final output.
-            AgentMessageEntity assistant = turnMessages.insert(session, "assistant", assistantContent,
-                    parts.isEmpty() ? null : payloads.writeJson(parts),
-                    toInt(agentResult.inputTokens()),
-                    toInt(agentResult.outputTokens()),
-                    toInt(agentResult.cacheReadInputTokens()),
-                    toInt(agentResult.cacheCreationInputTokens()),
-                    toInt(agentResult.reasoningTokens()),
-                    Instant.now());
 
-            if (isCancelled(run.getId())) return;
             if (outcome.truncated()) {
-                finishTruncated(run, assistant, text, agentResult.stopReason(), outcome);
+                finishTruncated(session, run, assistantContent, parts, agentResult, text, outcome);
                 return;
             }
+            // 先 CAS 抢占 succeeded 终态，再落消息与扣费：避免并发 cancel 时扣费不退且残留幽灵回复。
             run.setStatus("succeeded");
-            int charged = 0;
-            if (chatCost > 0 && creditService.deduct(session.getUserId(), chatCost, "agent_turn", run.getId())) {
-                charged = chatCost;
-            }
             run.setResultJson(payloads.writeJson(Map.of(
                     "text", text, "live", true, "runtime", "react", "ai4jSessionId", ai4jSessionId)));
             run.setFinishedAt(Instant.now());
             if (runs.finish(run) == 0) return;
 
+            AgentMessageEntity assistant = insertAssistantMessage(session, assistantContent, parts, agentResult);
+            int charged = 0;
+            if (chatCost > 0 && creditService.deduct(session.getUserId(), chatCost, "agent_turn", run.getId())) {
+                charged = chatCost;
+            }
             AgentMemoryWriteback.dispatch(projectMemory, session, run, request, text, parts);
             bus.publish(run.getId(), "sources.message", Map.of("sources", List.of()));
             bus.publish(run.getId(), "assistant.message",
@@ -230,12 +222,29 @@ class StudioAgentTurnRunner {
         }
     }
 
+    private AgentMessageEntity insertAssistantMessage(AgentSessionEntity session,
+                                                      Map<String, Object> assistantContent,
+                                                      List<Map<String, Object>> parts,
+                                                      AgentRuntimePort.AgentResult agentResult) {
+        return turnMessages.insert(session, "assistant", assistantContent,
+                parts.isEmpty() ? null : payloads.writeJson(parts),
+                toInt(agentResult.inputTokens()),
+                toInt(agentResult.outputTokens()),
+                toInt(agentResult.cacheReadInputTokens()),
+                toInt(agentResult.cacheCreationInputTokens()),
+                toInt(agentResult.reasoningTokens()),
+                Instant.now());
+    }
+
     /**
      * 截断终态（E4）：走失败路径——不扣费、run 记 failed 并带截断码；已产出的正文先作为
      * assistant.message 下发，前端因此保留半截回复再显示提示，而不是丢掉整段。
      */
-    private void finishTruncated(AgentRunEntity run, AgentMessageEntity assistant, String text,
-                                 String stopReason, AgentTurnOutcome outcome) {
+    private void finishTruncated(AgentSessionEntity session, AgentRunEntity run,
+                                 Map<String, Object> assistantContent, List<Map<String, Object>> parts,
+                                 AgentRuntimePort.AgentResult agentResult, String text,
+                                 AgentTurnOutcome outcome) {
+        String stopReason = agentResult.stopReason();
         run.setStatus("failed");
         run.setErrorCode(outcome.errorCode());
         run.setErrorMessage(outcome.message());
@@ -244,6 +253,7 @@ class StudioAgentTurnRunner {
         run.setFinishedAt(Instant.now());
         if (runs.finish(run) == 0) return;
 
+        AgentMessageEntity assistant = insertAssistantMessage(session, assistantContent, parts, agentResult);
         bus.publish(run.getId(), "assistant.message",
                 StudioAgentTurnMessages.assistantMessageEvent(assistant, text, 0));
         bus.publish(run.getId(), "run.failed", Map.of("code", outcome.errorCode(), "message", outcome.message()));
@@ -337,6 +347,7 @@ class StudioAgentTurnRunner {
         for (String legacy : List.of("question", "reason", "choices", "defaultChoice", "options", "allowFreeText")) {
             askReq.remove(legacy);
         }
+        if (isCancelled(run.getId())) return;
         AgentAskUserEntity ask = new AgentAskUserEntity();
         ask.setId(payloads.id("ask"));
         ask.setRunId(run.getId());
@@ -346,8 +357,15 @@ class StudioAgentTurnRunner {
         ask.setAnswerJson(null);
         ask.setStatus("pending");
         ask.setCreatedAt(Instant.now());
-        asks.insert(ask);
 
+        run.setStatus("waiting_user");
+        run.setResultJson(payloads.writeJson(Map.of(
+                "askUserId", ask.getId(), "tool", ASK_USER_TOOL,
+                "callId", askEx.getCallId() == null ? "" : askEx.getCallId())));
+        run.setFinishedAt(null);
+        if (runs.finish(run) == 0) return;
+
+        asks.insert(ask);
         Map<String, Object> askMsg = new HashMap<>();
         askMsg.put("text", questions.stream()
                 .map((question) -> String.valueOf(question.get("question")))
@@ -358,13 +376,6 @@ class StudioAgentTurnRunner {
         askMsg.put("request", askReq);
         turnMessages.insert(session, "ask_user", askMsg, null, null, null, Instant.now());
 
-        run.setStatus("waiting_user");
-        run.setResultJson(payloads.writeJson(Map.of(
-                "askUserId", ask.getId(), "tool", ASK_USER_TOOL,
-                "callId", askEx.getCallId() == null ? "" : askEx.getCallId())));
-        run.setFinishedAt(null);
-        if (runs.finish(run) == 0) return;
-
         Map<String, Object> askUser = payloads.toAskUser(ask);
         bus.publish(run.getId(), "ask_user.requested", Map.of("askUser", askUser));
         bus.publish(run.getId(), "run.waiting_user", Map.of("askUserId", ask.getId()));
@@ -374,8 +385,16 @@ class StudioAgentTurnRunner {
     private void dialToneFallback(AgentSessionEntity session, AgentRunEntity run,
                                   String fallbackText, List<Map<String, String>> history,
                                   Exception reactError) {
+        if (isCancelled(run.getId())) return;
         try {
             AgentDialTonePort.ChatResult llm = dialTone.chat(session.getUserId(), session.getModelId(), fallbackText, history);
+            if (isCancelled(run.getId())) return;
+            run.setStatus("succeeded");
+            run.setResultJson(payloads.writeJson(Map.of("text", llm.text(), "live", true,
+                    "runtime", "dialtone-fallback")));
+            run.setFinishedAt(Instant.now());
+            if (runs.finish(run) == 0) return;
+
             Map<String, Object> assistantContent = new HashMap<>();
             assistantContent.put("text", llm.text());
             assistantContent.put("live", llm.live());
@@ -386,13 +405,6 @@ class StudioAgentTurnRunner {
             assistantContent.put("reactError", payloads.safeMessage(reactError));
             AgentMessageEntity assistant = turnMessages.insert(session, "assistant", assistantContent,
                     null, llm.inputTokens(), llm.outputTokens(), Instant.now());
-
-            if (isCancelled(run.getId())) return;
-            run.setStatus("succeeded");
-            run.setResultJson(payloads.writeJson(Map.of("text", llm.text(), "live", true,
-                    "runtime", "dialtone-fallback")));
-            run.setFinishedAt(Instant.now());
-            if (runs.finish(run) == 0) return;
 
             bus.publish(run.getId(), "assistant.message",
                     StudioAgentTurnMessages.assistantMessageEvent(assistant, llm.text(), 0));
@@ -406,6 +418,12 @@ class StudioAgentTurnRunner {
 
     private void failRun(AgentRunEntity run, String code, String message) {
         if (isCancelled(run.getId())) return;
+        run.setStatus("failed");
+        run.setErrorCode(code);
+        run.setErrorMessage(message);
+        run.setResultJson(payloads.writeJson(Map.of("error", message)));
+        run.setFinishedAt(Instant.now());
+        if (runs.finish(run) == 0) return;
         Map<String, Object> errContent = Map.of("text", "模型调用失败：" + message, "live", false);
         // Fail with a best-effort assistant note; message insert needs a session we may not have.
         if (run.getSessionId() != null && !run.getSessionId().isBlank()) {
@@ -414,12 +432,6 @@ class StudioAgentTurnRunner {
                 turnMessages.insert(session, "assistant", errContent, null, null, null, Instant.now());
             }
         }
-        run.setStatus("failed");
-        run.setErrorCode(code);
-        run.setErrorMessage(message);
-        run.setResultJson(payloads.writeJson(Map.of("error", message)));
-        run.setFinishedAt(Instant.now());
-        if (runs.finish(run) == 0) return;
         bus.publish(run.getId(), "run.failed", Map.of("code", code, "message", message));
     }
 
