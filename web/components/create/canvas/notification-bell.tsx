@@ -50,7 +50,7 @@ export function NotificationBell() {
       >
         <Bell className="size-4" />
         {unread > 0 ? (
-          <span className="absolute -right-0.5 -top-0.5 grid min-w-4 place-items-center rounded-full bg-accent-danger px-1 text-[9px] font-black text-white" data-notification-badge>
+          <span className="absolute -right-0.5 -top-0.5 grid min-w-4 place-items-center rounded-full bg-accent-danger px-1 text-[11px] font-bold leading-4 tabular-nums text-white" data-notification-badge>
             {unread > 9 ? "9+" : unread}
           </span>
         ) : null}
@@ -65,13 +65,13 @@ export function NotificationBell() {
               aria-pressed={completionSoundOn}
               title="完成提示音"
               onClick={toggleCompletionSound}
-              className={`flex h-6 items-center gap-1 rounded-md px-1.5 text-[10px] transition-colors ${completionSoundOn ? "bg-surface-hover text-ink" : "text-ink-floor hover:bg-surface-hover hover:text-ink-muted"}`}
+              className={`flex h-6 items-center gap-1 rounded-md px-1.5 text-[11px] transition-colors ${completionSoundOn ? "bg-surface-hover text-ink" : "text-ink-floor hover:bg-surface-hover hover:text-ink-muted"}`}
             >
               {completionSoundOn ? <Volume2 className="size-3" /> : <VolumeX className="size-3" />}
               完成提示音
             </button>
             {unread > 0 ? (
-              <Button type="button" size="sm" variant="ghost" className="h-6 gap-1 px-1.5 text-[10px]" onClick={() => void readAll()}>
+              <Button type="button" size="sm" variant="ghost" className="h-6 gap-1 px-1.5 text-[11px]" onClick={() => void readAll()}>
                 <CheckCheck className="size-3" /> 全部已读
               </Button>
             ) : null}
@@ -86,11 +86,12 @@ export function NotificationBell() {
           <div className="max-h-80 overflow-y-auto" data-notification-list>
             {items.map((item) => (
               <DropdownMenuItem key={item.id} className="flex-col items-start gap-0.5 px-3 py-2" onClick={() => { if (!item.read) void readOne(item.id); }}>
-                <span className={`line-clamp-1 text-xs ${item.read ? "text-ink-muted" : "font-bold text-ink"}`}>
-                  {item.read ? "" : "● "}{item.title}
+                <span className={`flex max-w-full items-center gap-1.5 text-xs ${item.read ? "text-ink-muted" : "font-bold text-ink"}`}>
+                  {item.read ? null : <span className="inline-block size-1.5 shrink-0 rounded-full bg-accent-info" aria-hidden="true" />}
+                  <span className="truncate">{item.title}</span>
                 </span>
-                {item.body ? <span className="line-clamp-2 text-[10px] leading-4 text-ink-floor">{item.body}</span> : null}
-                <span className="text-[9px] text-ink-floor/70">{formatTime(item.createdAt)}</span>
+                {item.body ? <span className="line-clamp-2 text-[11px] leading-4 text-ink-floor">{item.body}</span> : null}
+                <span className="text-[11px] text-ink-floor/70">{formatTime(item.createdAt)}</span>
               </DropdownMenuItem>
             ))}
           </div>

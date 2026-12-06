@@ -125,7 +125,7 @@ export function CanvasCommentsLayer({ projectId, currentUserId, commentMode, can
           aria-label="评论筛选"
           value={filter}
           onChange={(event) => setFilter(event.target.value as typeof filter)}
-          className="rounded bg-surface-input px-1 py-0.5 text-[10px] text-ink"
+          className="rounded bg-surface-input px-1 py-0.5 text-[11px] text-ink"
           data-comment-filter
         >
           <option value="all">全部</option>
@@ -173,13 +173,13 @@ export function CanvasCommentsLayer({ projectId, currentUserId, commentMode, can
               autoFocus
               className="min-h-16 w-full resize-none rounded bg-surface-input px-2 py-1.5 text-[11px] text-ink outline-none placeholder:text-ink-floor focus-visible:ring-2 focus-visible:ring-line-strong"
             />
-            <div className="mt-1 flex items-center gap-1 text-[10px] text-ink-muted">
+            <div className="mt-1 flex items-center gap-1 text-[11px] text-ink-muted">
               <label htmlFor="new-comment-assignee" className="shrink-0">指派给</label>
               <select
                 id="new-comment-assignee"
                 value={newAssignee ?? ""}
                 onChange={(event) => setNewAssignee(event.target.value || null)}
-                className="min-w-0 flex-1 rounded border border-line-soft bg-surface-input px-1 py-0.5 text-[10px] text-ink"
+                className="min-w-0 flex-1 rounded border border-line-soft bg-surface-input px-1 py-0.5 text-[11px] text-ink"
                 data-comment-new-assignee
               >
                 <option value="">未指派</option>
@@ -187,8 +187,8 @@ export function CanvasCommentsLayer({ projectId, currentUserId, commentMode, can
               </select>
             </div>
             <div className="mt-1 flex justify-end gap-1.5">
-              <button type="button" onClick={() => { setOpenId(null); onPendingConsumed(); }} className="rounded px-2 py-0.5 text-[10px] text-ink-muted hover:bg-surface-hover">取消</button>
-              <button type="button" onClick={() => void submit()} disabled={!draft.trim()} className="rounded bg-primary px-2 py-0.5 text-[10px] font-bold text-primary-foreground disabled:opacity-50">发送</button>
+              <button type="button" onClick={() => { setOpenId(null); onPendingConsumed(); }} className="rounded px-2 py-0.5 text-[11px] text-ink-muted hover:bg-surface-hover">取消</button>
+              <button type="button" onClick={() => void submit()} disabled={!draft.trim()} className="rounded bg-primary px-2 py-0.5 text-[11px] font-bold text-primary-foreground disabled:opacity-50">发送</button>
             </div>
           </div>
         </div>

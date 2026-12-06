@@ -65,20 +65,20 @@ export function CanvasRail({
           <Tip label={moveToolActive ? "选择工具 V" : "抓手工具 H"}><button type="button" onClick={onToggleMoveTool} aria-label={moveToolActive ? "切换到选择工具" : "切换到抓手工具"} aria-pressed={moveToolActive} className={`${item} ${moveToolActive ? active : ""}`}><Hand className="size-4" /></button></Tip>
           <Popover open={panel === "history"} onOpenChange={(open) => { if (open) onOpenPanel("history"); else onClosePanel(); }}>
             <Tip label="历史记录"><PopoverTrigger render={<button type="button" aria-label="历史记录" className={`${item} ${panel === "history" ? active : ""}`}><History className="size-4" /></button>} /></Tip>
-            <PopoverContent side="right" align="start" className="w-[280px] rounded-[12px] p-3 text-ink-soft">
-              <div className="mb-2 flex items-center justify-between"><span className="text-[13px] font-semibold">历史记录</span></div>
+            <PopoverContent side="right" align="start" className="w-[280px] rounded-xl p-3 text-ink-soft">
+              <div className="mb-2 flex items-center justify-between"><span className="text-xs font-semibold text-ink">历史记录</span></div>
               <div className="flex gap-2">
-                <button type="button" className="flex-1 rounded-lg border border-line-strong bg-surface-app px-3 py-2 text-[12px] transition hover:bg-surface-hover disabled:opacity-40" onClick={onUndo} disabled={!canUndo}>撤销 {formatShortcut("⌘Z")}</button>
-                <button type="button" className="flex-1 rounded-lg border border-line-strong bg-surface-app px-3 py-2 text-[12px] transition hover:bg-surface-hover disabled:opacity-40" onClick={onRedo} disabled={!canRedo}>重做 {formatShortcut("⇧⌘Z")}</button>
+                <button type="button" className="flex-1 rounded-lg border border-line-strong bg-surface-app px-3 py-2 text-xs transition hover:bg-surface-hover disabled:opacity-40" onClick={onUndo} disabled={!canUndo}>撤销 {formatShortcut("⌘Z")}</button>
+                <button type="button" className="flex-1 rounded-lg border border-line-strong bg-surface-app px-3 py-2 text-xs transition hover:bg-surface-hover disabled:opacity-40" onClick={onRedo} disabled={!canRedo}>重做 {formatShortcut("⇧⌘Z")}</button>
               </div>
               <p className="mt-2 text-[11px] text-ink-muted">画布级快照最多保留 20 步。</p>
             </PopoverContent>
           </Popover>
           <Popover open={panel === "shortcuts"} onOpenChange={(open) => { if (open) onOpenPanel("shortcuts"); else onClosePanel(); }}>
             <Tip label="快捷键"><PopoverTrigger render={<button type="button" aria-label="快捷键" className={`${item} ${panel === "shortcuts" ? active : ""}`}><Keyboard className="size-4" /></button>} /></Tip>
-            <PopoverContent side="right" align="start" className="w-[320px] rounded-[12px] p-3 text-ink-soft">
-              <div className="mb-2 flex items-center justify-between"><span className="text-[13px] font-semibold">快捷键</span></div>
-              <dl className="space-y-1 text-[12px]">
+            <PopoverContent side="right" align="start" className="w-[320px] rounded-xl p-3 text-ink-soft">
+              <div className="mb-2 flex items-center justify-between"><span className="text-xs font-semibold text-ink">快捷键</span></div>
+              <dl className="space-y-1 text-xs">
                 <div className="flex justify-between"><dt>添加节点</dt><dd className="text-ink-muted">双击画布</dd></div>
                 <div className="flex justify-between"><dt>选择 / 抓手工具</dt><dd className="text-ink-muted">V / H</dd></div>
                 <div className="flex justify-between"><dt>移动画布</dt><dd className="text-ink-muted">Space + 拖动 / 中键 / 抓手下拖动</dd></div>

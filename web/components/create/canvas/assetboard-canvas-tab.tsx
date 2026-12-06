@@ -128,7 +128,7 @@ export function AssetboardCanvasTab({
       <div className="shrink-0 border-b border-line-soft px-3 pb-2.5 pt-3">
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-xs font-bold tracking-wide text-ink">画布元素</h2>
-          <button type="button" onClick={collapseAll} disabled={!groups.length} className="text-[10px] font-medium text-ink-floor transition hover:text-ink disabled:pointer-events-none disabled:opacity-40" aria-label="收起全部分组">
+          <button type="button" onClick={collapseAll} disabled={!groups.length} className="text-[11px] font-medium text-ink-floor transition hover:text-ink disabled:pointer-events-none disabled:opacity-40" aria-label="收起全部分组">
             收起全部分组
           </button>
         </div>
@@ -160,8 +160,8 @@ export function AssetboardCanvasTab({
             <section key={group.kind} className="mb-2" data-canvas-node-group={group.kind}>
               <button type="button" onClick={() => toggleGroup(group.kind)} className="flex h-7 w-full items-center gap-1.5 rounded-md px-2 text-left transition hover:bg-surface-hover" aria-label={`${open ? "收起" : "展开"}${meta.label}分组`}>
                 {open ? <ChevronDown className="size-3 text-ink-floor" /> : <ChevronRight className="size-3 text-ink-floor" />}
-                <span className="text-[10px] font-bold tracking-wide text-ink-muted">{meta.label}</span>
-                <span className="text-[10px] tabular-nums text-ink-floor">{group.nodes.length}</span>
+                <span className="text-[11px] font-bold tracking-wide text-ink-muted">{meta.label}</span>
+                <span className="text-[11px] tabular-nums text-ink-floor">{group.nodes.length}</span>
               </button>
               {open ? group.nodes.map((node) => <CanvasNodeRow key={node.id} node={node} active={selectedNodeId === node.id} renaming={renamingNodeId === node.id} renameValue={renameValue} renameInputRef={renameInputRef} onLocate={() => onLocateNode(node.id)} onMenuRename={() => startRename(node)} onDuplicate={() => onDuplicateNode(node.id)} onSendToAgent={onSendToAgent ? () => onSendToAgent(node.id) : undefined} onRenameValueChange={setRenameValue} onCommitRename={commitRename} onCancelRename={cancelRename} />) : null}
             </section>
@@ -242,8 +242,8 @@ function CanvasNodeRow({
       ) : (
         <>
           <button type="button" onClick={handleLocateClick} className="flex min-w-0 flex-1 items-center gap-2.5 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-line-strong" aria-label={`定位到节点：${node.title}`} title={assetId ? "单击定位到节点，双击追加到剪辑时间线" : "定位到节点"}>
-            {thumbnail ? <span className="relative size-10 shrink-0 overflow-hidden rounded-[10px] bg-surface-deep"><Image src={thumbnail} alt="" fill sizes="40px" unoptimized className="object-cover" /></span> : <span className="grid size-10 shrink-0 place-items-center rounded-[10px] border border-line-soft bg-surface-hover text-ink-muted"><Icon className="size-4" /></span>}
-            <span className="min-w-0 flex-1"><span className={`block truncate text-xs ${active ? "font-bold text-ink" : "font-semibold text-ink-soft"}`}>{node.title}</span>{metadata ? <span className="mt-0.5 block text-[10px] tabular-nums text-ink-floor">{metadata}</span> : null}</span>
+            {thumbnail ? <span className="relative size-10 shrink-0 overflow-hidden rounded-lg bg-surface-deep"><Image src={thumbnail} alt="" fill sizes="40px" unoptimized className="object-cover" /></span> : <span className="grid size-10 shrink-0 place-items-center rounded-lg border border-line-soft bg-surface-hover text-ink-muted"><Icon className="size-4" /></span>}
+            <span className="min-w-0 flex-1"><span className={`block truncate text-xs ${active ? "font-bold text-ink" : "font-semibold text-ink-soft"}`}>{node.title}</span>{metadata ? <span className="mt-0.5 block text-[11px] tabular-nums text-ink-floor">{metadata}</span> : null}</span>
           </button>
           <DropdownMenu>
             <DropdownMenuTrigger render={<button type="button" className="grid size-7 shrink-0 place-items-center rounded-md text-ink-floor opacity-0 outline-none transition hover:bg-surface-card hover:text-ink focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-line-strong group-hover:opacity-100" aria-label={`更多操作：${node.title}`} title="更多操作" />}>

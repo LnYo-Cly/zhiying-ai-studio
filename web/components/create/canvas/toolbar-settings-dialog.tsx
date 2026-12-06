@@ -79,7 +79,7 @@ export function ToolbarSettingsDialog({ open, onClose, order, hidden, onOrderCha
       <DialogContent aria-label="工具栏设置" data-toolbar-settings className="max-w-[720px] p-0 sm:max-w-[720px]">
         <div className="flex items-start justify-between gap-4 px-5 pb-3 pt-5">
           <div className="min-w-0">
-            <DialogTitle className="text-[15px] font-semibold leading-none">工具栏设置</DialogTitle>
+            <DialogTitle className="text-sm font-semibold leading-none">工具栏设置</DialogTitle>
             <p className="mt-2 text-xs leading-none text-ink-muted">拖动调整顺序，关闭不常用入口</p>
           </div>
         </div>

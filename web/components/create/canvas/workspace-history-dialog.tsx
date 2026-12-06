@@ -89,7 +89,7 @@ export function WorkspaceHistoryDialog({ projectId, open, onOpenChange, onRestor
                       data-history-seq={entry.seq}
                     >
                       <span className="text-[11px] font-semibold text-ink">#{entry.seq} {entry.summary || "编辑"}</span>
-                      <span className="truncate text-[10px] text-ink-floor">{entry.actorId.slice(0, 12)}</span>
+                      <span className="truncate text-[11px] text-ink-floor">{entry.actorId.slice(0, 12)}</span>
                     </button>
                   ))
                 )}
@@ -105,14 +105,14 @@ export function WorkspaceHistoryDialog({ projectId, open, onOpenChange, onRestor
                     <ul className="flex flex-col gap-0.5">
                       {(snapshot.workflow?.nodes ?? []).map((node) => (
                         <li key={node.id} className="flex items-center gap-2 rounded px-1.5 py-1 text-[11px] hover:bg-surface-hover/50">
-                          <span className="shrink-0 rounded bg-surface-hover px-1 py-0.5 text-[10px] text-ink-muted">{node.kind}</span>
+                          <span className="shrink-0 rounded bg-surface-hover px-1 py-0.5 text-[11px] text-ink-muted">{node.kind}</span>
                           <span className="min-w-0 flex-1 truncate text-ink-soft">{node.title}</span>
                           {onRestoreNode ? (
                             <button
                               type="button"
                               disabled={!isRestorableHistoryNode(node)}
                               onClick={() => onRestoreNode(node)}
-                              className="shrink-0 rounded border border-line px-1.5 py-0.5 text-[10px] text-ink-muted transition hover:bg-surface-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
+                              className="shrink-0 rounded border border-line px-1.5 py-0.5 text-[11px] text-ink-muted transition hover:bg-surface-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
                             >
                               回画布
                             </button>
@@ -124,7 +124,7 @@ export function WorkspaceHistoryDialog({ projectId, open, onOpenChange, onRestor
                 )}
               </div>
             </div>
-            <p className="text-[10px] text-ink-floor">快照由操作日志重建（append-only，不删历史）。「回画布」把该时刻的节点副本插入当前画布，不覆盖现有内容。</p>
+            <p className="text-[11px] text-ink-floor">快照由操作日志重建（append-only，不删历史）。「回画布」把该时刻的节点副本插入当前画布，不覆盖现有内容。</p>
           </>
         )}
       </DialogContent>

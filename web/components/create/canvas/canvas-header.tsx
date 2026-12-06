@@ -106,7 +106,7 @@ export function CanvasHeader({
         <StudioBrand compact />
         <div className="flex min-w-0 items-center gap-2 rounded-lg px-2 py-1 transition-colors hover:bg-surface-hover">
           <EditableProjectTitle value={projectTitle} onCommit={onProjectTitleChange} />
-          <span className="flex shrink-0 items-center gap-1 text-[10px] leading-none text-ink-floor">
+          <span className="flex shrink-0 items-center gap-1 text-[11px] leading-none text-ink-floor">
             <span title={persistenceLabel === "保存失败" ? "云保存失败——本地副本仍在，检查网络后编辑会自动重试" : persistenceLabel} className={`size-1.5 rounded-full ${persistenceIndicatorClass(persistenceLabel)}`} />
             <span aria-label={persistenceLabel}>{persistenceLabel}</span>
           </span>
@@ -233,12 +233,12 @@ function ViewButton({ active, label, onClick, children }: { active: boolean; lab
 function EditableProjectTitle({ value, onCommit }: { value: string; onCommit: (title: string) => void }) {
   const [draft, setDraft] = useState(value);
   useEffect(() => setDraft(value), [value]);
-  return <input id="canvas-project-title" name="canvas-project-title" value={draft} onChange={(event) => setDraft(event.target.value)} onBlur={() => onCommit(draft.trim() || "未命名工作区")} onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); if (event.key === "Escape") { setDraft(value); event.currentTarget.blur(); } }} aria-label="项目名称" autoComplete="off" spellCheck={false} style={{ width: `${Math.min(280, Math.max(86, (draft.length || 6) * 13 + 18))}px` }} className="min-w-0 rounded border-b border-dashed border-transparent bg-transparent px-0.5 text-[13px] font-semibold tracking-[-0.01em] text-ink outline-none transition hover:border-current focus:border-solid focus:border-line-strong" />;
+  return <input id="canvas-project-title" name="canvas-project-title" value={draft} onChange={(event) => setDraft(event.target.value)} onBlur={() => onCommit(draft.trim() || "未命名工作区")} onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); if (event.key === "Escape") { setDraft(value); event.currentTarget.blur(); } }} aria-label="项目名称" autoComplete="off" spellCheck={false} style={{ width: `${Math.min(280, Math.max(86, (draft.length || 6) * 13 + 18))}px` }} className="min-w-0 rounded border-b border-dashed border-transparent bg-transparent px-0.5 text-xs font-semibold tracking-[-0.01em] text-ink outline-none transition hover:border-current focus:border-solid focus:border-line-strong" />;
 }
 
 function persistenceIndicatorClass(label: string) {
   if (label === "已保存") return "bg-accent-success";
   if (["读取中", "读取远端", "保存中"].includes(label)) return "bg-accent-warning";
-  if (label === "本地副本") return "bg-orange-400";
+  if (label === "本地副本") return "bg-accent-info";
   return "bg-accent-danger";
 }

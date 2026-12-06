@@ -1,5 +1,6 @@
 "use client";
 
+import { LocateFixed } from "lucide-react";
 import { useMemo } from "react";
 import { collapseTabs, type RemotePresence } from "@/lib/zhiying/collab/presence-store";
 
@@ -30,7 +31,7 @@ export function CollabPresenceLayer({ presences, canvasZoom, canvasPan }: {
               <path d="M4 2l16 7.5-7 2-2.5 7z" stroke="#0f1011" strokeWidth="1.2" />
             </svg>
             <span
-              className="max-w-32 truncate rounded-md px-1.5 py-0.5 text-[10px] font-bold text-[#0f1011]"
+              className="max-w-32 truncate rounded-md px-1.5 py-0.5 text-[11px] font-bold text-[#0f1011]"
               style={{ backgroundColor: presence.color }}
             >
               {presence.name}
@@ -61,7 +62,7 @@ export function CollabPresenceAvatars({ presences, followActorId, onFollow, onBr
           onClick={() => onFollow(followActorId === presence.actorId ? null : presence.actorId)}
           title={followActorId === presence.actorId ? `取消跟随 ${presence.name}` : `跟随 ${presence.name} 的视口`}
           aria-label={followActorId === presence.actorId ? `取消跟随 ${presence.name}` : `跟随 ${presence.name}`}
-          className={`grid size-7 place-items-center rounded-full border text-[10px] font-black text-[#0f1011] transition-transform hover:scale-110 ${followActorId === presence.actorId ? "border-ink-bright ring-2 ring-ink/40" : "border-transparent"}`}
+          className={`grid size-7 place-items-center rounded-full border text-[11px] font-black text-[#0f1011] transition-transform hover:scale-110 ${followActorId === presence.actorId ? "border-ink-bright ring-2 ring-ink/40" : "border-transparent"}`}
           style={{ backgroundColor: presence.color }}
         >
           {presence.name.slice(0, 1).toUpperCase()}
@@ -74,9 +75,9 @@ export function CollabPresenceAvatars({ presences, followActorId, onFollow, onBr
           title="把大家带到我这里（全员跟随你的视口，各自移动即退出）"
           aria-label="把大家带到我这里"
           data-collab-bring
-          className="grid size-7 place-items-center rounded-full border border-dashed border-ink-floor/50 text-[10px] text-ink-muted transition hover:border-ink-bright hover:text-ink"
+          className="grid size-7 place-items-center rounded-full border border-dashed border-ink-floor/50 text-ink-muted transition hover:border-ink-bright hover:text-ink"
         >
-          ⊕
+          <LocateFixed className="size-3.5" aria-hidden="true" />
         </button>
       ) : null}
     </div>

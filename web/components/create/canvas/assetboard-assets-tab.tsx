@@ -194,7 +194,7 @@ export function AssetboardAssetsTab({ library, query, onQueryChange, onCreateAss
                 {open ? <ChevronDown className="size-3 text-ink-floor" /> : <ChevronRight className="size-3 text-ink-floor" />}
                 <FolderIcon className="size-3.5 text-ink-muted" />
                 <span className="text-[11px] font-semibold text-ink-soft">{folder.label}</span>
-                <span className="ml-auto text-[10px] tabular-nums text-ink-floor">{folder.items.length}</span>
+                <span className="ml-auto text-[11px] tabular-nums text-ink-floor">{folder.items.length}</span>
               </button>
               {open ? folder.items.map((item) => <AssetEntryRow key={item.id} item={item} onCreateAssetNode={onCreateAssetNode} />) : null}
             </section>
@@ -228,10 +228,10 @@ function AssetEntryRow({ item, onCreateAssetNode }: { item: AssetEntry; onCreate
         event.dataTransfer.setData("text/plain", item.label);
       }}
     >
-      {item.thumbnail ? <span className="relative size-10 shrink-0 overflow-hidden rounded-[10px] bg-surface-deep"><Image src={item.thumbnail} alt="" fill sizes="40px" unoptimized className="object-cover" /></span> : <span className="grid size-10 shrink-0 place-items-center rounded-[10px] bg-surface-input"><item.icon className="size-4 text-ink-muted" /></span>}
+      {item.thumbnail ? <span className="relative size-10 shrink-0 overflow-hidden rounded-lg bg-surface-deep"><Image src={item.thumbnail} alt="" fill sizes="40px" unoptimized className="object-cover" /></span> : <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-surface-input"><item.icon className="size-4 text-ink-muted" /></span>}
       <span className="min-w-0 flex-1">
         <span className="block truncate text-xs font-semibold text-ink-soft">{item.label}</span>
-        <span className="mt-0.5 block truncate text-[10px] text-ink-floor">{item.summary || item.kindLabel}</span>
+        <span className="mt-0.5 block truncate text-[11px] text-ink-floor">{item.summary || item.kindLabel}</span>
       </span>
       {canCreate ? <button type="button" onClick={createNode} className="grid size-7 shrink-0 place-items-center rounded-md text-ink-floor opacity-0 transition hover:bg-surface-card hover:text-ink focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-line-strong group-hover:opacity-100" aria-label={`将 ${item.label} 放入画布`} title="放入画布"><ChevronRight className="size-3.5" /></button> : null}
     </div>

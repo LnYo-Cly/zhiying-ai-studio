@@ -124,13 +124,13 @@ export function CanvasQuickstartGuide({
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
           <div className="flex flex-wrap items-baseline gap-2.5">
-            <h2 className="text-[24px] font-semibold leading-tight tracking-[-0.025em] text-ink">从一个节点开始</h2>
+            <h2 className="text-2xl font-semibold leading-tight tracking-[-0.025em] text-ink">从一个节点开始</h2>
             <span className="inline-flex items-center gap-1 text-xs font-medium text-ink-muted">
               <Sparkles className="size-3 text-[var(--brand)]" aria-hidden="true" />
               3 分钟快速出片
             </span>
           </div>
-          <p className="mt-1.5 text-[13px] leading-5 text-ink-muted">
+          <p className="mt-1.5 text-xs leading-5 text-ink-muted">
             选用一套成熟起手模板直接展开节点流，或在画布上添加空白节点自由编排。
           </p>
         </div>
