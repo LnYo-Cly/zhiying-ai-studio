@@ -129,12 +129,55 @@ class AudioExtractCaseImplTest {
         ApiProblem unavailable = assertThrows(ApiProblem.class, () -> service.extractAudio("ast_video"));
         assertEquals(HttpStatus.SERVICE_UNAVAILABLE, unavailable.status());
         assertEquals("audio_extract_unavailable", unavailable.code());
+        assertEquals(0, storage.readCalls);
 
         audioExtract.available = true;
         audioExtract.failure = new IllegalStateException("no audio stream");
         ApiProblem failed = assertThrows(ApiProblem.class, () -> service.extractAudio("ast_video"));
         assertEquals(HttpStatus.BAD_REQUEST, failed.status());
         assertEquals("asset_not_extractable", failed.code());
+        assertEquals(1, storage.readCalls);
+    }
+
+    @Test
+    void extractAudioRunsStorageAndFfmpegOutsideTransaction() throws Exception {
+        RecordingTransactionManager tx = new RecordingTransactionManager();
+        boolean[] txDuringRead = { true };
+        boolean[] txDuringExtract = { true };
+        boolean[] txDuringStore = { true };
+        boolean[] txDuringAssetInsert = { false };
+        boolean[] txDuringFileInsert = { false };
+        storage.onRead = () -> txDuringRead[0] = tx.isActive();
+        storage.onStore = () -> txDuringStore[0] = tx.isActive();
+        audioExtract.onExtract = () -> txDuringExtract[0] = tx.isActive();
+        assets.onInsert = () -> txDuringAssetInsert[0] = tx.isActive();
+        files.onInsert = () -> txDuringFileInsert[0] = tx.isActive();
+        AssetDeliverySigner signer = new AssetDeliverySigner() {
+            @Override
+            public String sign(String projectId, String assetId, String fileId, String ownerUserId, long expires) {
+                return "sig";
+            }
+
+            @Override
+            public boolean verify(String projectId, String assetId, String fileId, String ownerUserId, long expires, String signature) {
+                return true;
+            }
+        };
+        AudioExtractCaseImpl txService = new AudioExtractCaseImpl(
+                assets, files, objects, currentUser, storage, audioExtract, signer,
+                new ObjectMapper(), new FeatureFlagCaseImpl(new FakeFlags(), true, true, true, false), audit(), tx);
+
+        txService.extractAudio("ast_video");
+
+        assertEquals(false, AudioExtractCaseImpl.class
+                .getMethod("extractAudio", String.class)
+                .isAnnotationPresent(org.springframework.transaction.annotation.Transactional.class));
+        assertEquals(false, txDuringRead[0]);
+        assertEquals(false, txDuringExtract[0]);
+        assertEquals(false, txDuringStore[0]);
+        assertEquals(true, txDuringAssetInsert[0]);
+        assertEquals(true, txDuringFileInsert[0]);
+        assertEquals(1, tx.commits());
     }
 
     private static AssetEntity asset(String id, String owner, String type, String storageUri) {
@@ -181,8 +224,13 @@ class AudioExtractCaseImplTest {
                     && ownerUserId.equals(asset.getOwnerUserId()) ? asset : null;
         }
 
+        private Runnable onInsert;
+
         @Override
         public int insert(AssetEntity asset) {
+            if (onInsert != null) {
+                onInsert.run();
+            }
             byId.put(asset.getId(), asset);
             return 1;
         }
@@ -201,6 +249,7 @@ class AudioExtractCaseImplTest {
 
     private static final class InMemoryFiles implements AssetFileRepository {
         private final Map<String, List<AssetFileEntity>> byAsset = new HashMap<>();
+        private Runnable onInsert;
 
         @Override
         public List<AssetFileEntity> listByAsset(String assetId) {
@@ -209,6 +258,9 @@ class AudioExtractCaseImplTest {
 
         @Override
         public int insert(AssetFileEntity file) {
+            if (onInsert != null) {
+                onInsert.run();
+            }
             byAsset.computeIfAbsent(file.getAssetId(), key -> new ArrayList<>()).add(file);
             return 1;
         }
@@ -276,6 +328,9 @@ class AudioExtractCaseImplTest {
 
     private static final class FakeStorage implements StorageService {
         private int stored;
+        private int readCalls;
+        private Runnable onStore;
+        private Runnable onRead;
 
         @Override
         public boolean exists(String storageUri) {
@@ -285,6 +340,9 @@ class AudioExtractCaseImplTest {
         @Override
         public StoredFile store(String projectId, String assetId, String kind, UploadFile file) {
             stored++;
+            if (onStore != null) {
+                onStore.run();
+            }
             try {
                 String sha = java.util.HexFormat.of().formatHex(
                         java.security.MessageDigest.getInstance("SHA-256").digest(file.content()));
@@ -307,6 +365,10 @@ class AudioExtractCaseImplTest {
 
         @Override
         public StoredContent read(String storageUri) {
+            readCalls++;
+            if (onRead != null) {
+                onRead.run();
+            }
             return new StoredContent("media-bytes".getBytes(), "video/mp4");
         }
 
@@ -318,6 +380,7 @@ class AudioExtractCaseImplTest {
     private static final class FakeAudioExtract implements AudioExtractPort {
         private boolean available = true;
         private RuntimeException failure;
+        private Runnable onExtract;
 
         @Override
         public boolean available() {
@@ -326,6 +389,9 @@ class AudioExtractCaseImplTest {
 
         @Override
         public byte[] extract(byte[] mediaBytes) {
+            if (onExtract != null) {
+                onExtract.run();
+            }
             if (failure != null) {
                 throw failure;
             }

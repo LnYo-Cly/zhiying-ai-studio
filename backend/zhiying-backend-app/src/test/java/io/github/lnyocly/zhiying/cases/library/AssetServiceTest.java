@@ -141,6 +141,30 @@ class AssetServiceTest {
     }
 
     @Test
+    void uploadRunsStorageWriteOutsideTransaction() throws Exception {
+        RecordingTransactionManager tx = new RecordingTransactionManager();
+        boolean[] txDuringStore = { true };
+        boolean[] txDuringFileInsert = { false };
+        storage.onStore = () -> txDuringStore[0] = tx.isActive();
+        files.onInsert = () -> txDuringFileInsert[0] = tx.isActive();
+        AssetCaseImpl txService = new AssetCaseImpl(
+                projects, assets, files, objects, currentUser, storage, deliverySigner, objectMapper,
+                featureFlags(), audit(), new io.github.lnyocly.zhiying.cases.studio.ProjectAccessGuard(projects, currentUser), tx);
+        AssetResponseDTO created = txService.create("prj_owner", new CreateAssetRequestDTO(
+                "reference_image", "参考图", null, null, objectMapper.createObjectNode()));
+
+        txService.upload("prj_owner", created.assetId(), "original",
+                new MockMultipartFile("file", "ref.png", "image/png", "img-bytes".getBytes()));
+
+        assertFalse(AssetCaseImpl.class
+                .getMethod("upload", String.class, String.class, String.class, org.springframework.web.multipart.MultipartFile.class)
+                .isAnnotationPresent(org.springframework.transaction.annotation.Transactional.class));
+        assertFalse(txDuringStore[0]);
+        assertTrue(txDuringFileInsert[0]);
+        assertEquals(1, tx.commits());
+    }
+
+    @Test
     void updatesAssetAndSoftDeletesIt() {
         AssetResponseDTO created = service.create("prj_owner", new CreateAssetRequestDTO("prop", "道具", List.of("foo"), null, objectMapper.createObjectNode().put("x", 1)));
 
@@ -395,14 +419,20 @@ class AssetServiceTest {
                     .toList();
         }
 
+        private Runnable onInsert;
+
         @Override
         public int insert(AssetFileEntity file) {
+            if (onInsert != null) {
+                onInsert.run();
+            }
             byId.put(file.getId(), file);
             return 1;
         }
     }
 
     private static class FakeStorage implements StorageService {
+        private Runnable onStore;
 
         /** 测试替身:默认视为对象存在,保持既有去重行为;需要模拟缺失时覆写本方法。 */
         @Override
@@ -412,6 +442,9 @@ class AssetServiceTest {
 
         @Override
         public StoredFile store(String projectId, String assetId, String kind, UploadFile file) {
+            if (onStore != null) {
+                onStore.run();
+            }
             return new StoredFile(
                     "storage://projects/" + projectId + "/assets/" + assetId + "/" + kind + "/" + file.originalFilename(),
                     "deadbeef",
