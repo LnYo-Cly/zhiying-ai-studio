@@ -127,4 +127,9 @@ test("点击音频波形区域可定位播放进度", async () => {
     scrubber.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 60 }));
   });
   expect(audio.currentTime).toBe(20);
+  const bars = [...host.querySelectorAll<HTMLSpanElement>("[data-audio-bars] span")];
+  expect(bars.length).toBeGreaterThan(2);
+  expect(bars[0]!.classList.contains("bg-canvas-emphasis")).toBe(true);
+  expect(bars.at(-1)!.classList.contains("bg-ink/30")).toBe(true);
+  expect(bars.at(-1)!.style.opacity).toBe("0.75");
 });

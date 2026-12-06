@@ -100,7 +100,9 @@ test("失败显示错误且不回填", async () => {
   click(buttonByLabel("开始优化"));
   await flush();
 
-  expect(document.body.textContent).toContain("优化服务暂时不可用");
+  const alert = document.querySelector('[role="alert"]');
+  expect(alert?.textContent).toContain("优化服务暂时不可用");
+  expect(alert?.classList.contains("text-accent-danger")).toBe(true);
   expect(buttonByLabel("重试")).toBeTruthy();
   expect(adopted).toEqual([]);
 });

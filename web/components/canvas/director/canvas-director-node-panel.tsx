@@ -31,7 +31,7 @@ export function CanvasDirectorNodePanel({ node, scene, readNodeContent, onOpen }
             <button
                 type="button"
                 data-canvas-no-zoom
-                className="group relative min-h-0 flex-1 cursor-pointer overflow-hidden rounded-lg border text-left focus-visible:outline-none focus-visible:ring-2"
+                className="group relative min-h-0 flex-1 cursor-pointer overflow-hidden rounded-lg border text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-canvas-emphasis"
                 style={{ background: "var(--color-surface-canvas)", borderColor: "var(--color-line)" }}
                 title="打开 3D 导演台"
                 onMouseDown={(event) => event.stopPropagation()}
@@ -41,7 +41,7 @@ export function CanvasDirectorNodePanel({ node, scene, readNodeContent, onOpen }
                 {preview.kind === "image"
                     ? <img src={preview.url} alt={`${node.workflowTitle || node.title} 已回写的导演台构图`} className="h-full w-full object-contain" draggable={false} onError={() => setFailedUrl(preview.url)} />
                     : <DirectorPreviewState kind={preview.kind} />}
-                <span className="absolute inset-x-0 bottom-0 flex h-10 items-center justify-center gap-1.5 text-xs font-semibold opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" style={{ background: "color-mix(in srgb, var(--color-surface-panel) 87%, transparent)", color: theme.node.text }}><Move3d className="size-3.5" />进入导演台</span>
+                <span className="absolute inset-x-0 bottom-0 flex h-10 items-center justify-center gap-1.5 text-xs font-semibold opacity-0 backdrop-blur-sm transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" style={{ background: "color-mix(in srgb, var(--color-surface-panel) 87%, transparent)", color: theme.node.text }}><Move3d className="size-3.5" />进入导演台</span>
             </button>
 
             <div className="mt-2 grid grid-cols-3 gap-1 text-[11px]" style={{ color: "var(--color-ink-muted)" }}>

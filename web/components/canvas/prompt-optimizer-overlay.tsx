@@ -238,7 +238,7 @@ export function PromptOptimizerOverlay({
           </div>
         ) : (
           <div className="flex h-full flex-col items-center justify-center gap-1.5 text-center">
-            {error ? <p className="text-[12px] text-ink-soft">{error}</p> : <p className="text-[12px] text-ink-floor">选择一种优化方式后开始。优化模型与生成模型分离，结果确认采用才会回填。</p>}
+            {error ? <p role="alert" className="text-[12px] text-accent-danger">{error}</p> : <p className="text-[12px] text-ink-floor">选择一种优化方式后开始。优化模型与生成模型分离，结果确认采用才会回填。</p>}
           </div>
         )}
       </div>

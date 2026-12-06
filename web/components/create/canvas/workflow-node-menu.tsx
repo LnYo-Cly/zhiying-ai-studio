@@ -150,7 +150,7 @@ export function WorkflowNodeMenu({
                     value="__rerender-new-node"
                     data-menu-action="rerender-new-node"
                     onSelect={handleRerender}
-                    className="group w-full items-center gap-2 rounded-lg px-2 py-2 text-xs transition hover:bg-surface-hover data-selected:bg-surface-card data-selected:text-ink [&>svg:last-child]:hidden"
+                    className="group w-full items-center gap-2 rounded-lg px-2 py-2 text-xs transition hover:bg-surface-hover data-selected:bg-surface-hover data-selected:text-ink [&>svg:last-child]:hidden"
                   >
                     <span className="grid size-6 shrink-0 place-items-center rounded-md bg-accent-info-tint text-accent-info">
                       <RefreshCw className="size-3.5" aria-hidden="true" />
@@ -179,12 +179,12 @@ export function WorkflowNodeMenu({
                             value={template.kind}
                             data-menu-item={template.kind}
                             onSelect={() => onPick(template.kind)}
-                            className="group w-full gap-2 rounded-md px-2 py-1.5 text-xs transition data-selected:bg-surface-card data-selected:text-ink-soft [&>svg:last-child]:hidden"
+                            className="group w-full gap-2 rounded-md px-2 py-1.5 text-xs transition data-selected:bg-surface-hover data-selected:text-ink [&>svg:last-child]:hidden"
                           >
-                            <span className="grid size-4 shrink-0 place-items-center rounded border border-line-soft bg-surface-hover text-ink-muted">
+                            <span className="grid size-4 shrink-0 place-items-center rounded border border-line-soft bg-surface-card text-ink-muted">
                               <Icon className="size-2.5" />
                             </span>
-                            <span className="min-w-0 flex-1 truncate font-medium text-ink-soft">{template.label}</span>
+                            <span className="min-w-0 flex-1 truncate font-medium text-ink-soft group-data-selected:text-ink">{template.label}</span>
                             {NODE_MENU_BADGES[template.kind] ? (
                               <span data-menu-badge className="shrink-0 text-[11px] font-medium leading-none text-ink-floor">
                                 {NODE_MENU_BADGES[template.kind]}
@@ -199,12 +199,12 @@ export function WorkflowNodeMenu({
                           value="__folder"
                           data-menu-item="folder"
                           onSelect={() => onPick("frame", { folder: true })}
-                          className="group w-full gap-2 rounded-md px-2 py-1.5 text-xs transition data-selected:bg-surface-card data-selected:text-ink-soft [&>svg:last-child]:hidden"
+                          className="group w-full gap-2 rounded-md px-2 py-1.5 text-xs transition data-selected:bg-surface-hover data-selected:text-ink [&>svg:last-child]:hidden"
                         >
-                          <span className="grid size-4 shrink-0 place-items-center rounded border border-line-soft bg-surface-hover text-ink-muted">
+                          <span className="grid size-4 shrink-0 place-items-center rounded border border-line-soft bg-surface-card text-ink-muted">
                             <Folder className="size-2.5" />
                           </span>
-                          <span className="min-w-0 flex-1 truncate font-medium text-ink-soft">文件夹</span>
+                          <span className="min-w-0 flex-1 truncate font-medium text-ink-soft group-data-selected:text-ink">文件夹</span>
                           <Plus className="size-3 shrink-0 text-ink-floor transition group-hover:text-ink" />
                         </CommandItem>
                       ) : null}
@@ -214,13 +214,13 @@ export function WorkflowNodeMenu({
               ) : null}
               <div className="mt-1 border-t border-line-soft py-1">
                 <div className="px-2 pb-1 pt-0.5 text-[11px] font-semibold text-ink-floor">添加资源</div>
-                <CommandItem value="__upload" className="w-full gap-2 rounded-md px-2 py-1.5 text-xs transition data-selected:bg-surface-card [&>svg:last-child]:hidden" onSelect={() => onPickResource("upload")}>
-                  <span className="grid size-4 shrink-0 place-items-center rounded bg-surface-hover text-ink-floor"><Upload className="size-2.5" /></span>
-                  <span className="min-w-0 flex-1 truncate font-medium text-ink-soft">上传</span>
+                <CommandItem value="__upload" className="group w-full gap-2 rounded-md px-2 py-1.5 text-xs transition data-selected:bg-surface-hover data-selected:text-ink [&>svg:last-child]:hidden" onSelect={() => onPickResource("upload")}>
+                  <span className="grid size-4 shrink-0 place-items-center rounded border border-line-soft bg-surface-card text-ink-floor"><Upload className="size-2.5" /></span>
+                  <span className="min-w-0 flex-1 truncate font-medium text-ink-soft group-data-selected:text-ink">上传</span>
                 </CommandItem>
-                <CommandItem value="__history" className="w-full gap-2 rounded-md px-2 py-1.5 text-xs transition data-selected:bg-surface-card [&>svg:last-child]:hidden" onSelect={() => onPickResource("history")}>
-                  <span className="grid size-4 shrink-0 place-items-center rounded bg-surface-hover text-ink-floor"><History className="size-2.5" /></span>
-                  <span className="min-w-0 flex-1 truncate font-medium text-ink-soft">从生成历史选择</span>
+                <CommandItem value="__history" className="group w-full gap-2 rounded-md px-2 py-1.5 text-xs transition data-selected:bg-surface-hover data-selected:text-ink [&>svg:last-child]:hidden" onSelect={() => onPickResource("history")}>
+                  <span className="grid size-4 shrink-0 place-items-center rounded border border-line-soft bg-surface-card text-ink-floor"><History className="size-2.5" /></span>
+                  <span className="min-w-0 flex-1 truncate font-medium text-ink-soft group-data-selected:text-ink">从生成历史选择</span>
                 </CommandItem>
               </div>
             </CommandList>

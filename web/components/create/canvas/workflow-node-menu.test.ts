@@ -197,6 +197,16 @@ test("搜索只过滤模板项；资源项（上传/历史）始终保留", () =
   assert.equal(resourceItems().length, 2, "无匹配时资源项仍在");
 });
 
+test("菜单项选中态使用 bg-surface-hover 避免浅色主题下与弹层底同色不可见", () => {
+  mountMenu();
+  const options = menuItems();
+  assert.ok(options.length > 0);
+  for (const option of options) {
+    assert.ok(option.classList.contains("data-selected:bg-surface-hover"), `菜单项缺少高亮底色：${option.textContent}`);
+    assert.equal(option.classList.contains("data-selected:bg-surface-card"), false, `菜单项不应回退 bg-surface-card：${option.textContent}`);
+  }
+});
+
 test("关闭按钮与资源项分别回调", () => {
   const { spies } = mountMenu();
   act(() => { (document.querySelector('[aria-label="关闭节点菜单"]') as HTMLElement).click(); });

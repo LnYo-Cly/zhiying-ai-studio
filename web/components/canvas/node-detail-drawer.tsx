@@ -112,13 +112,13 @@ export function NodeDetailDrawer({ node, workflow, shotQueue, worldbook, onClose
         className="flex h-1.5 cursor-row-resize touch-none items-center justify-center bg-transparent hover:bg-surface-hover"
         onPointerDown={onResizeStart}
       >
-        <div className="h-0.5 w-10 rounded-full bg-surface-hover" />
+        <div className="h-0.5 w-10 rounded-full bg-line-strong" />
       </div>
 
       {/* header: node title + close */}
       <div className="flex shrink-0 items-center justify-between px-4 py-2">
         <div className="flex items-center gap-2">
-          <span className="rounded bg-surface-card px-1.5 py-0.5 text-[10px] font-bold text-ink-muted">
+          <span className="rounded border border-line-soft bg-surface-hover px-1.5 py-0.5 text-[10px] font-bold text-ink-muted">
             {NODE_KIND_LABELS[node.kind] || node.kind}
           </span>
           <h3 className="truncate text-sm font-bold text-ink">{node.title}</h3>
@@ -143,7 +143,7 @@ export function NodeDetailDrawer({ node, workflow, shotQueue, worldbook, onClose
             <button
               key={up.id}
               type="button"
-              className="flex shrink-0 items-center gap-1 rounded bg-surface-card px-2 py-0.5 text-[11px] font-semibold text-ink-muted transition hover:bg-surface-hover hover:text-ink"
+              className="flex shrink-0 items-center gap-1 rounded border border-line-soft bg-surface-card px-2 py-0.5 text-[11px] font-semibold text-ink-muted transition hover:bg-surface-hover hover:text-ink"
               onClick={() => onLocateNode(up.id)}
             >
               {NODE_KIND_LABELS[up.kind] || up.kind} · {up.title}
