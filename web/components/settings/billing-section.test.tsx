@@ -100,7 +100,7 @@ test("未知流水类型回退显示原始 type", async () => {
 test("加载失败显示错误态且重试可恢复", async () => {
   mocks.getBalance.mockRejectedValueOnce(new Error("network down"));
   await renderSection();
-  expect(container?.textContent).toContain("network down");
+  expect(container?.querySelector('[role="alert"]')?.textContent).toContain("network down");
 
   const retry = container?.querySelector("button");
   expect(retry?.textContent).toContain("重试");

@@ -72,7 +72,7 @@ export function BillingSection() {
         </div>
       ) : null}
       {state.status === "error" ? (
-        <div className="mt-5 flex items-center justify-between gap-3 border-y border-destructive/30 py-4 text-xs text-destructive">
+        <div role="alert" className="mt-5 flex items-center justify-between gap-3 border-y border-destructive/30 py-4 text-xs text-destructive">
           <span className="inline-flex items-start gap-2">
             <AlertCircle className="mt-0.5 size-4 shrink-0" />
             {state.message}

@@ -19,6 +19,7 @@ const POLL_INTERVAL_MS = 3000;
 const POLL_TIMEOUT_MS = 3 * 60 * 1000;
 
 type Phase =
+  | { kind: "loading" }
   | { kind: "pick"; plans: PlanRow[] }
   | { kind: "creating"; plan: PlanRow }
   | { kind: "waiting"; orderId: string; payUrl: string; amountCents: number; credits: number }
@@ -36,13 +37,16 @@ export function RechargeDialog({
   onOpenChange: (v: boolean) => void;
   onPaid?: () => void;
 }) {
-  const [phase, setPhase] = useState<Phase>({ kind: "pick", plans: [] });
+  const [phase, setPhase] = useState<Phase>({ kind: "loading" });
   const [plansError, setPlansError] = useState("");
   const abortRef = useRef<AbortController | null>(null);
+  const openRef = useRef(open);
 
   useEffect(() => {
+    openRef.current = open;
     if (!open) return;
     let cancelled = false;
+    setPhase({ kind: "loading" });
     setPlansError("");
     getPlans()
       .then((plans) => {
@@ -50,16 +54,20 @@ export function RechargeDialog({
         setPhase({ kind: "pick", plans: plans.filter((p) => p.enabled) });
       })
       .catch((err: unknown) => {
-        if (!cancelled) setPlansError(err instanceof Error ? err.message : "加载套餐失败。");
+        if (cancelled) return;
+        setPhase({ kind: "pick", plans: [] });
+        setPlansError(err instanceof Error ? err.message : "加载套餐失败。");
       });
     return () => {
       cancelled = true;
+      openRef.current = false;
       abortRef.current?.abort();
       abortRef.current = null;
     };
   }, [open]);
 
   const pollUntilSettled = useCallback((orderId: string) => {
+    abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
     const deadline = Date.now() + POLL_TIMEOUT_MS;
@@ -68,6 +76,7 @@ export function RechargeDialog({
       while (!controller.signal.aborted && Date.now() < deadline) {
         try {
           const orders = await listMyOrders(1, 10, controller.signal);
+          if (controller.signal.aborted || !openRef.current) return;
           const order = orders.find((o) => o.id === orderId);
           if (order?.status === "paid") {
             setPhase({ kind: "paid", credits: order.credits });
@@ -80,10 +89,13 @@ export function RechargeDialog({
             return;
           }
         } catch {
-          if (controller.signal.aborted) return;
+          if (controller.signal.aborted || !openRef.current) return;
           // 单次轮询失败不中断，下个周期重试
         }
         await new Promise((r) => setTimeout(r, POLL_INTERVAL_MS));
+      }
+      if (!controller.signal.aborted && openRef.current) {
+        setPhase({ kind: "error", message: "等待支付确认超时，如已完成付款请刷新积分余额。" });
       }
     };
     void tick();
@@ -93,6 +105,7 @@ export function RechargeDialog({
     setPhase({ kind: "creating", plan });
     try {
       const res = await checkout(plan.id);
+      if (!openRef.current) return;
       if (res.gatewayPayUrl) {
         window.open(res.gatewayPayUrl, "_blank", "noopener");
       }
@@ -105,17 +118,26 @@ export function RechargeDialog({
       });
       pollUntilSettled(res.id);
     } catch (err: unknown) {
+      if (!openRef.current) return;
       setPhase({ kind: "error", message: err instanceof Error ? err.message : "下单失败，请重试。" });
     }
   }
 
   function reset() {
     abortRef.current?.abort();
-    setPhase({ kind: "pick", plans: phase.kind === "pick" ? phase.plans : [] });
+    abortRef.current = null;
+    setPhase({ kind: "loading" });
     setPlansError("");
     getPlans()
-      .then((plans) => setPhase({ kind: "pick", plans: plans.filter((p) => p.enabled) }))
-      .catch(() => undefined);
+      .then((plans) => {
+        if (!openRef.current) return;
+        setPhase({ kind: "pick", plans: plans.filter((p) => p.enabled) });
+      })
+      .catch((err: unknown) => {
+        if (!openRef.current) return;
+        setPhase({ kind: "pick", plans: [] });
+        setPlansError(err instanceof Error ? err.message : "加载套餐失败。");
+      });
   }
 
   return (
@@ -126,9 +148,16 @@ export function RechargeDialog({
           <DialogDescription>选择套餐后跳转支付，入账自动到账。</DialogDescription>
         </DialogHeader>
 
+        {phase.kind === "loading" ? (
+          <div role="status" className="flex items-center gap-2 py-6 text-xs text-muted-foreground">
+            <LoaderCircle className="size-4 animate-spin" />
+            正在加载可购套餐…
+          </div>
+        ) : null}
+
         {phase.kind === "pick" ? (
           plansError ? (
-            <div className="flex items-start gap-2 text-xs text-destructive">
+            <div role="alert" className="flex items-start gap-2 text-xs text-destructive">
               <AlertCircle className="mt-0.5 size-4 shrink-0" />
               {plansError}
             </div>
@@ -141,7 +170,7 @@ export function RechargeDialog({
                   <button
                     type="button"
                     onClick={() => handlePick(plan)}
-                    className="flex w-full items-center justify-between px-2 py-3 text-left transition-colors hover:bg-surface-hover/50"
+                    className="flex w-full items-center justify-between rounded-md px-2 py-3 text-left transition-colors hover:bg-surface-hover/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong"
                   >
                     <div>
                       <div className="text-sm font-bold text-ink">{plan.name}</div>
@@ -160,7 +189,7 @@ export function RechargeDialog({
         ) : null}
 
         {phase.kind === "creating" ? (
-          <div className="flex items-center gap-2 py-6 text-xs text-muted-foreground">
+          <div role="status" className="flex items-center gap-2 py-6 text-xs text-muted-foreground">
             <LoaderCircle className="size-4 animate-spin" />
             正在创建订单（{phase.plan.name}）…
           </div>
@@ -168,23 +197,25 @@ export function RechargeDialog({
 
         {phase.kind === "waiting" ? (
           <div className="space-y-3">
-            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+            <div role="status" className="flex items-center gap-2 text-xs text-muted-foreground">
               <LoaderCircle className="size-4 animate-spin" />
               等待支付入账（{phase.credits} 积分 · ¥{(phase.amountCents / 100).toFixed(2)}）
             </div>
-            <p className="text-xs text-muted-foreground">
-              已在新窗口打开支付页面；若未打开，
-              <a
-                href={phase.payUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-0.5 underline"
-              >
-                点此前往支付
-                <ExternalLink className="size-3" />
-              </a>
-              。
-            </p>
+            {phase.payUrl ? (
+              <p className="text-xs text-muted-foreground">
+                已在新窗口打开支付页面；若未打开，
+                <a
+                  href={phase.payUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-0.5 underline"
+                >
+                  点此前往支付
+                  <ExternalLink className="size-3" />
+                </a>
+                。
+              </p>
+            ) : null}
             <p className="font-mono text-[11px] text-muted-foreground">订单 {phase.orderId}</p>
             <Button variant="outline" size="sm" onClick={reset}>
               重新选择套餐
@@ -193,7 +224,7 @@ export function RechargeDialog({
         ) : null}
 
         {phase.kind === "paid" ? (
-          <div className="flex items-center gap-2 py-4 text-sm">
+          <div role="status" className="flex items-center gap-2 py-4 text-sm">
             <CheckCircle2 className="size-4 text-accent-success" />
             充值成功，{phase.credits} 积分已入账。
           </div>
@@ -201,7 +232,7 @@ export function RechargeDialog({
 
         {phase.kind === "failed" ? (
           <div className="space-y-3">
-            <div className="flex items-start gap-2 text-xs text-destructive">
+            <div role="alert" className="flex items-start gap-2 text-xs text-destructive">
               <AlertCircle className="mt-0.5 size-4 shrink-0" />
               订单 {phase.orderId} 未支付成功（已关闭或失败）。
             </div>
@@ -213,7 +244,7 @@ export function RechargeDialog({
 
         {phase.kind === "error" ? (
           <div className="space-y-3">
-            <div className="flex items-start gap-2 text-xs text-destructive">
+            <div role="alert" className="flex items-start gap-2 text-xs text-destructive">
               <AlertCircle className="mt-0.5 size-4 shrink-0" />
               {phase.message}
             </div>

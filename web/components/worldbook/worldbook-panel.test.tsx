@@ -92,6 +92,10 @@ describe("WorldbookEditor & WorldbookSidebar", () => {
     expect(onEntryChange).toHaveBeenCalledWith(expect.objectContaining({
       tags: entry.tags.slice(1),
     }));
+
+    const hardCheckbox = host.querySelector<HTMLInputElement>('input[type="checkbox"]');
+    expect(hardCheckbox?.className).toContain("accent-accent-danger");
+    expect(hardCheckbox?.className).not.toContain("accent-rose-400");
   });
 
   test("WorldbookSidebar filters entries and selects entry", () => {
@@ -104,7 +108,7 @@ describe("WorldbookEditor & WorldbookSidebar", () => {
     act(() => root?.render(
       <WorldbookSidebar
         document={doc}
-        selectedId={null}
+        selectedId="world_scene_rooftop"
         query="天台"
         kind="all"
         onSelect={onSelect}
@@ -116,7 +120,10 @@ describe("WorldbookEditor & WorldbookSidebar", () => {
 
     expect(host.textContent).toContain("雨夜天台");
     expect(host.textContent).not.toContain("林澈");
+    const allFilter = [...host.querySelectorAll("button")].find((btn) => btn.textContent === "全部");
+    expect(allFilter?.getAttribute("aria-pressed")).toBe("true");
     const entryButton = [...host.querySelectorAll("button")].find((btn) => btn.textContent?.includes("雨夜天台"));
+    expect(entryButton?.getAttribute("aria-current")).toBe("true");
     act(() => entryButton?.click());
     expect(onSelect).toHaveBeenCalledWith("world_scene_rooftop");
   });

@@ -92,7 +92,7 @@ export function SettingsPage({ linked = false }: { linked?: boolean }) {
         <Link
           href="/canvas"
           aria-label="返回工作台"
-          className="grid size-8 place-items-center rounded-lg text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink"
+          className="grid size-8 place-items-center rounded-lg text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong"
         >
           <ArrowLeft className="size-4" />
         </Link>
@@ -121,7 +121,7 @@ export function SettingsPage({ linked = false }: { linked?: boolean }) {
           </p>
 
           {actionError ? (
-            <div className="mt-4 flex items-start gap-2 border-y border-destructive/30 bg-destructive/8 px-3 py-2 text-xs text-destructive">
+            <div role="alert" className="mt-4 flex items-start gap-2 border-y border-destructive/30 bg-destructive/8 px-3 py-2 text-xs text-destructive">
               <AlertCircle className="mt-0.5 size-4 shrink-0" />
               {actionError}
             </div>
@@ -139,7 +139,7 @@ export function SettingsPage({ linked = false }: { linked?: boolean }) {
               </div>
             ) : null}
             {!byokDenied && state.status === "error" ? (
-              <div className="flex items-center justify-between gap-3 border-y border-destructive/30 py-4 text-xs text-destructive">
+              <div role="alert" className="flex items-center justify-between gap-3 border-y border-destructive/30 py-4 text-xs text-destructive">
                 <span>{state.message}</span>
                 <Button variant="outline" size="sm" onClick={load}>重试</Button>
               </div>
@@ -233,6 +233,7 @@ function CredentialRow({
             size="icon-sm"
             className="text-ink-muted hover:bg-destructive/10 hover:text-destructive"
             onClick={onDelete}
+            disabled={toggling}
             aria-label={`删除 ${row.platformName} 凭据`}
           >
             <Trash2 className="size-3.5" />

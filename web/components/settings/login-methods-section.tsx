@@ -96,7 +96,7 @@ export function LoginMethodsSection({
       ) : null}
 
       {actionError ? (
-        <div className="mt-4 flex items-start gap-2 border-y border-destructive/30 bg-destructive/8 px-3 py-2 text-xs text-destructive">
+        <div role="alert" className="mt-4 flex items-start gap-2 border-y border-destructive/30 bg-destructive/8 px-3 py-2 text-xs text-destructive">
           <AlertCircle className="mt-0.5 size-4 shrink-0" />
           {actionError}
         </div>
@@ -109,7 +109,7 @@ export function LoginMethodsSection({
       ) : null}
 
       {state.status === "error" ? (
-        <div className="mt-5 flex items-center justify-between gap-3 border-y border-destructive/30 py-4 text-xs text-destructive">
+        <div role="alert" className="mt-5 flex items-center justify-between gap-3 border-y border-destructive/30 py-4 text-xs text-destructive">
           <span>{state.message}</span>
           <Button variant="outline" size="sm" onClick={load}>重试</Button>
         </div>

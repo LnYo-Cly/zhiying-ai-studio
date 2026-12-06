@@ -149,7 +149,7 @@ export function ModelPicker({ models, currentModel, onSelect, disabled }: ModelP
                     data-provider={group.providerId}
                     className={cn(
                       "h-auto w-full justify-start gap-2.5 whitespace-normal rounded-xl px-2.5 py-2 text-left",
-                      group.key === activeGroup?.key ? "bg-surface-card ring-1 ring-line-strong hover:bg-surface-card" : "text-ink-muted",
+                      group.key === activeGroup?.key ? "bg-surface-hover ring-1 ring-line-strong hover:bg-surface-hover" : "text-ink-muted",
                     )}
                     onClick={() => { setActiveKey(group.key); setCompactView("models"); }}
                   >
@@ -177,7 +177,7 @@ export function ModelPicker({ models, currentModel, onSelect, disabled }: ModelP
                     variant="ghost"
                     size="sm"
                     data-model-back
-                    className="mb-1 justify-start gap-1 px-2 text-[13px] text-ink-muted"
+                    className="mb-1 justify-start gap-1 px-2 text-[13px] text-ink-muted hover:text-ink"
                     onClick={() => setCompactView("rail")}
                   >
                     <ChevronLeft className="size-4" />
