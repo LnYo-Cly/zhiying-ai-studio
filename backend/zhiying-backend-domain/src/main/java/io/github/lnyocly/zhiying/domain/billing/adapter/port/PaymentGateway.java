@@ -33,4 +33,9 @@ public interface PaymentGateway {
 
     /** 网关标识（epay / alipay / wxpay …），用于回调路由。 */
     String gatewayName();
+
+    /** 网关凭据与地址是否已配置完整，默认视为可用。 */
+    default boolean isConfigured() {
+        return true;
+    }
 }

@@ -242,6 +242,18 @@ public class CreditCaseImpl implements ICreditCase {
         appendLedger(userId, "grant", amount, "admin_grant", UUID.randomUUID().toString(), note);
     }
 
+    /** 幂等按外部引用入账（如 payment_order），重复回调不会重复加分。 */
+    @Transactional
+    public void grantForRef(String userId, int amount, String refType, String refId, String note) {
+        if (amount <= 0) return;
+        ensureAccount(userId);
+        if (refType != null && refId != null && ledger.countByRef(refType, refId) > 0) return;
+        accounts.findByIdForUpdate(userId);
+        if (refType != null && refId != null && ledger.countByRef(refType, refId) > 0) return;
+        accounts.grant(userId, amount, Instant.now());
+        appendLedger(userId, "grant", amount, refType, refId, note);
+    }
+
     @Transactional
     public void grantMonthly(String userId, int amount, String planId) {
         if (amount <= 0) return;

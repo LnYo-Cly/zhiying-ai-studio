@@ -28,5 +28,7 @@ public interface ICreditCase {
 
     void grant(String userId, int amount, String note);
 
+    void grantForRef(String userId, int amount, String refType, String refId, String note);
+
     void grantMonthly(String userId, int amount, String planId);
 }

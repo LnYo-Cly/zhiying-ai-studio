@@ -13,6 +13,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -69,6 +70,10 @@ public class PaymentCaseImpl implements IPaymentCase {
                 throw new ApiProblem(HttpStatus.NOT_FOUND, "PLAN_NOT_FOUND",
                         "未知套餐: " + planId, false);
             }
+            if (!plan.isEnabled()) {
+                throw new ApiProblem(HttpStatus.BAD_REQUEST, "PLAN_DISABLED",
+                        "套餐未启用: " + planId, false);
+            }
             amountCents = plan.getPriceCents();
             credits = plan.getCreditsMonthly();
         }
@@ -80,6 +85,10 @@ public class PaymentCaseImpl implements IPaymentCase {
         if (credits == null || credits <= 0) {
             throw new ApiProblem(HttpStatus.BAD_REQUEST, "INVALID_CREDITS",
                     "积分数量必须大于 0", false);
+        }
+        if (!paymentGateway.isConfigured()) {
+            throw new ApiProblem(HttpStatus.SERVICE_UNAVAILABLE, "PAYMENT_GATEWAY_NOT_CONFIGURED",
+                    "支付网关尚未配置，暂无法创建订单", false);
         }
 
         // 调用网关下单
@@ -111,6 +120,7 @@ public class PaymentCaseImpl implements IPaymentCase {
         return order;
     }
 
+    @Transactional
     public CheckoutResponseDTO createCheckoutResponse(String userId, String planId, Integer amountCents, Integer credits) {
         PaymentOrder order = createOrder(userId, planId, amountCents, credits);
         return new CheckoutResponseDTO(
@@ -254,12 +264,18 @@ public class PaymentCaseImpl implements IPaymentCase {
             return "success";  // 返回 success 避免网关重试
         }
 
-        // 4. 状态机推进：pending → paid
+        // 4. 状态机推进：pending → paid（支付成功回调必须核对实付金额）
         String tradeStatus = params.get("trade_status");
         String callbackData = params.toString();
         Instant now = Instant.now();
 
         boolean isSuccess = "TRADE_SUCCESS".equals(tradeStatus);
+        if (isSuccess && !matchesAmountCents(params.get("money"), order.amountCents())) {
+            log.warn("[Payment] 回调金额与订单不一致 orderId={}, expectedCents={}, actualMoney={}",
+                    order.id(), order.amountCents(), params.get("money"));
+            throw new ApiProblem(HttpStatus.BAD_REQUEST, "AMOUNT_MISMATCH",
+                    "回调金额与订单金额不一致", false);
+        }
         String newStatus = isSuccess ? "paid" : "failed";
 
         int updated = orders.updateStatus(order.id(), newStatus, callbackData, now,
@@ -270,9 +286,10 @@ public class PaymentCaseImpl implements IPaymentCase {
             return "success";
         }
 
-        // 5. 支付成功 → 发放积分
+        // 5. 支付成功 → 幂等发放积分
         if (isSuccess) {
-            creditService.grant(order.userId(), order.credits(), "支付订单 " + order.id());
+            creditService.grantForRef(order.userId(), order.credits(),
+                    "payment_order", order.id(), "支付订单 " + order.id());
             log.info("[Payment] 支付成功，积分已发放 orderId={}, userId={}, credits={}",
                     order.id(), order.userId(), order.credits());
 
@@ -286,5 +303,17 @@ public class PaymentCaseImpl implements IPaymentCase {
         }
 
         return "success";
+    }
+
+    private static boolean matchesAmountCents(String rawMoney, int expectedCents) {
+        if (rawMoney == null || rawMoney.isBlank()) {
+            return false;
+        }
+        try {
+            BigDecimal cents = new BigDecimal(rawMoney.trim()).movePointRight(2);
+            return cents.compareTo(BigDecimal.valueOf(expectedCents)) == 0;
+        } catch (NumberFormatException e) {
+            return false;
+        }
     }
 }
