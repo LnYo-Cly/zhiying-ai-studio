@@ -204,7 +204,7 @@ export function CanvasMemberMenu({ projectId, onRoleResolved }: {
               onKeyDown={(event) => { if (event.key === "Enter") void invite(); }}
               placeholder="队友邮箱（需已注册）"
               aria-label="邀请成员邮箱"
-              className="h-8 min-w-0 flex-1 rounded-lg bg-surface-input px-2 text-xs text-ink outline-none placeholder:text-ink-floor focus-visible:ring-2 focus-visible:ring-line-strong"
+              className="h-8 min-w-0 flex-1 rounded-lg border border-line bg-surface-input px-2 text-xs text-ink outline-none placeholder:text-ink-floor focus-visible:ring-2 focus-visible:ring-line-strong"
               data-member-invite-email
             />
             <Button

@@ -140,9 +140,16 @@ function AudioPlayerPreview({ src, projectId, assetId }: { src: string; projectI
           <AudioWaveform peaks={peaks} progress={progress} />
         ) : (
           <div className="flex h-14 w-full items-end gap-[3px]" data-audio-bars aria-hidden="true">
-            {bars.map((h, i) => (
-              <span key={i} className="min-w-[3px] flex-1 rounded-sm bg-ink/25" style={{ height: `${Math.max(18, h * 100)}%`, opacity: progress > 0 && progress >= i / bars.length ? 0.92 : 0.35 }} />
-            ))}
+            {bars.map((h, i) => {
+              const played = progress > 0 && progress >= i / bars.length;
+              return (
+                <span
+                  key={i}
+                  className={`min-w-[3px] flex-1 rounded-sm ${played ? "bg-canvas-emphasis" : "bg-ink/30"}`}
+                  style={{ height: `${Math.max(18, h * 100)}%`, opacity: played ? 0.92 : 0.75 }}
+                />
+              );
+            })}
           </div>
         )}
       </div>

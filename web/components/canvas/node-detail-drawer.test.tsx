@@ -47,5 +47,9 @@ test("data-node-detail-drawer 落在 DOM 上", async () => {
     );
   });
   hosts.push({ host, root });
-  assert.ok(document.querySelector("[data-node-detail-drawer]"), "抽屉 data 钩子应落在 DOM 上");
+  const drawer = document.querySelector("[data-node-detail-drawer]");
+  assert.ok(drawer, "抽屉 data 钩子应落在 DOM 上");
+  const badge = [...drawer!.querySelectorAll("span")].find((el) => el.textContent === "智能剪辑");
+  assert.ok(badge?.classList.contains("bg-surface-hover"), "浅色主题下节点类型徽标应与抽屉底色有对比");
+  assert.ok(badge?.classList.contains("border-line-soft"));
 });

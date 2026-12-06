@@ -127,6 +127,8 @@ test("邀请：邮箱为空时提交禁用，填写后提交并清空输入", as
   const submit = document.querySelector("[data-member-invite-submit]") as HTMLButtonElement;
   assert.equal(submit.disabled, true, "空邮箱不得提交");
   const input = byLabel("邀请成员邮箱") as HTMLInputElement;
+  assert.ok(input.classList.contains("border"), "浅色主题下邀请邮箱输入框应保留显式边框");
+  assert.ok(input.classList.contains("border-line"));
   const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
   act(() => {
     setter.call(input, "newbie@example.test");
