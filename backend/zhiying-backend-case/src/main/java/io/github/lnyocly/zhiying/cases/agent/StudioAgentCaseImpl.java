@@ -73,6 +73,7 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
     private final StudioAgentAsyncSupport asyncOps;
     private final AgentRunEventBus bus;
     private final StudioAgentSendAdmission sendAdmission;
+    private final ProjectAccessGuard accessGuard;
     // JDK 25 virtual threads: agent turns spend most time awaiting LLM/tool HTTP I/O,
     // removing the fixed 4-thread concurrency ceiling without OS thread overhead.
     private final ExecutorService turnExecutor = Executors.newThreadPerTaskExecutor(
@@ -104,6 +105,7 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
             ProjectAccessGuard accessGuard
     ) {
         this.currentUser = currentUser;
+        this.accessGuard = accessGuard;
         this.sendAdmission = new StudioAgentSendAdmission(sendRateLimit, currentUser,
                 reactGateway, modelCatalog, userCredentials, creditService);
         this.sessions = sessions;
@@ -193,17 +195,14 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
 
     @Transactional
     public AgentSessionResponseDTO openSession(OpenSessionRequestDTO request) {
+        String projectId = StudioAgentSendAdmission.validateSessionProject(request, accessGuard);
         String userId = currentUser.userId();
         List<String> requestedSkillIds = skillSelection == null ? List.of() : skillSelection.validate(request.selectedSkillIds());
         AgentPermissionMode permissionMode = AgentPermissionMode.fromWire(request.permissionMode());
         AgentSessionEntity existing = sessions.findActive(userId, request.workspaceId());
         if (existing != null) {
-            if (request.selectedSkillIds() != null) {
-                saveSelectedSkillIds(existing, requestedSkillIds);
-            }
-            if (request.permissionMode() != null) {
-                savePermissionMode(existing, permissionMode);
-            }
+            if (request.selectedSkillIds() != null) saveSelectedSkillIds(existing, requestedSkillIds);
+            if (request.permissionMode() != null) savePermissionMode(existing, permissionMode);
             return payloads.toSession(existing);
         }
 
@@ -234,7 +233,7 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
         entity.setId(payloads.id("ses"));
         entity.setUserId(userId);
         entity.setWorkspaceId(request.workspaceId());
-        entity.setProjectId(request.projectId());
+        entity.setProjectId(projectId);
         entity.setTitle(payloads.blankTo(request.title(), "创作会话"));
         entity.setStatus("active");
         entity.setProviderId(String.valueOf(model.get("providerId")));
@@ -316,6 +315,7 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
      */
     @Transactional
     public SendMessageResponseDTO sendMessage(String sessionId, SendMessageRequestDTO request) {
+        String text = StudioAgentSendAdmission.validateMessageText(request);
         sendAdmission.checkSendRate();
         AgentSessionEntity session = requireOwnedSession(sessionId);
         int chatCost = sendAdmission.checkSession(session);
@@ -326,12 +326,12 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
         Instant now = Instant.now();
 
         Map<String, Object> userContent = new HashMap<>();
-        userContent.put("text", request.text());
+        userContent.put("text", text);
         if (request.attachments() != null) {
             userContent.put("attachments", request.attachments());
         }
         AgentMessageEntity userEntity = insertMessage(session, "user", userContent, null, null, now);
-        maybeAutoTitle(session, request.text(), now);
+        maybeAutoTitle(session, text, now);
 
         AgentRunEntity run = new AgentRunEntity();
         run.setId(payloads.id("run"));
@@ -341,7 +341,7 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
         run.setTriggerKind(request.clientRequestId() != null && request.clientRequestId().startsWith("ask_user_")
                 ? "resume_ask_user" : "user_message");
         run.setRequestJson(payloads.writeJson(Map.of(
-                "text", request.text(),
+                "text", text,
                 "clientRequestId", request.clientRequestId() == null ? "" : request.clientRequestId()
         )));
         run.setResultJson("{}");
@@ -463,6 +463,9 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
     /** Host-mediated ask-user answer：落库后 resume 一条 user 消息进 sendMessage。 */
     @Transactional
     public SendMessageResponseDTO answerAskUser(String askUserId, AskUserAnswerRequestDTO request) {
+        if (request == null) {
+            throw new ApiProblem(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", "answer request required", false);
+        }
         String userId = currentUser.userId();
         AgentAskUserEntity ask = asks.findById(askUserId);
         if (ask == null || !userId.equals(ask.getUserId()) || !"pending".equals(ask.getStatus())) {
@@ -524,14 +527,8 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
         return run;
     }
 
-    private AgentMessageEntity insertMessage(
-            AgentSessionEntity session,
-            String role,
-            Map<String, Object> content,
-            Integer tokenIn,
-            Integer tokenOut,
-            Instant createdAt
-    ) {
+    private AgentMessageEntity insertMessage(AgentSessionEntity session, String role, Map<String, Object> content,
+                                             Integer tokenIn, Integer tokenOut, Instant createdAt) {
         AgentMessageEntity entity = new AgentMessageEntity();
         entity.setId(payloads.id("msg"));
         entity.setSessionId(session.getId());
