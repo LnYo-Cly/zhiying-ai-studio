@@ -24,8 +24,8 @@ function groupStatusLabel(tools: AgentToolPart[]): { text: string; tone: GroupTo
 }
 
 const toneClass: Record<GroupTone, string> = {
-  error: "text-red-600",
-  warning: "text-amber-600 dark:text-accent-warning",
+  error: "text-accent-danger",
+  warning: "text-accent-warning",
   running: "text-muted-foreground animate-pulse",
   muted: "text-muted-foreground",
 };
@@ -38,7 +38,7 @@ export function AgentToolGroup({ tools, canvasNodeIds, onLocateNode }: {
   const status = groupStatusLabel(tools);
   return (
     <Collapsible className="group not-prose mb-2 w-full rounded-md border" data-agent-tool-group>
-      <CollapsibleTrigger className="flex w-full items-center justify-between gap-4 p-2.5">
+      <CollapsibleTrigger className="flex w-full items-center justify-between gap-4 rounded-md p-2.5 transition-colors hover:bg-surface-hover/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong">
         <span className="flex items-center gap-2">
           <WrenchIcon className="size-4 text-muted-foreground" />
           <span className="text-sm font-medium">工具调用 × {tools.length}</span>

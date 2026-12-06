@@ -29,7 +29,7 @@ export function AgentDirectorBar({ personaId, onPersonaChange, onQuickAction, ac
         <PopoverTrigger
           render={<button type="button" className="flex h-6 items-center gap-1 rounded-full border border-line bg-surface-hover/40 py-0 pl-0.5 pr-1.5 text-[11px] font-bold text-ink-soft transition hover:bg-surface-hover" aria-label="导演角色" data-director-persona={persona.id} />}
         >
-          <span className="grid size-5 place-items-center rounded-full bg-surface-card text-[11px] leading-none">{persona.avatar}</span>
+          <span className="grid size-5 place-items-center rounded-full border border-line-soft bg-surface-card text-[11px] leading-none">{persona.avatar}</span>
           {persona.id === DIRECTOR_AUTO_ID ? "导演" : persona.name}
         </PopoverTrigger>
         <PopoverContent align="start" className="w-60 p-1.5">
@@ -38,11 +38,12 @@ export function AgentDirectorBar({ personaId, onPersonaChange, onQuickAction, ac
             <button
               key={item.id}
               type="button"
-              className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12px] transition hover:bg-surface-hover ${persona.id === item.id ? "text-ink" : "text-ink-soft"}`}
+              aria-pressed={persona.id === item.id}
+              className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12px] transition hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong ${persona.id === item.id ? "bg-surface-hover text-ink" : "text-ink-soft"}`}
               onClick={() => onPersonaChange(item.id)}
               data-persona-option={item.id}
             >
-              <span className="grid size-6 shrink-0 place-items-center rounded-full bg-surface-card text-[12px] leading-none">{item.avatar}</span>
+              <span className="grid size-6 shrink-0 place-items-center rounded-full border border-line-soft bg-surface-card text-[12px] leading-none">{item.avatar}</span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-bold">{item.name}</span>
                 <span className="block truncate text-[10px] font-normal text-ink-floor">{item.styleNote}</span>

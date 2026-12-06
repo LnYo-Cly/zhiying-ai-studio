@@ -106,7 +106,11 @@ test("已输入文本点快捷动作：带草稿+剧本 mention 前缀真实提�
 test("人格选择：换「视觉导演」后提交带人格前缀，写入 localStorage", async () => {
   const onSubmit = await render();
   await act(async () => { host!.querySelector<HTMLButtonElement>("[data-director-persona]")!.click(); });
-  await act(async () => { host!.ownerDocument!.body.querySelector<HTMLButtonElement>('[data-persona-option="visual"]')!.click(); });
+  const autoOpt = host!.ownerDocument!.body.querySelector<HTMLButtonElement>('[data-persona-option="auto"]')!;
+  const visualOpt = host!.ownerDocument!.body.querySelector<HTMLButtonElement>('[data-persona-option="visual"]')!;
+  assert.equal(autoOpt.getAttribute("aria-pressed"), "true");
+  assert.equal(visualOpt.getAttribute("aria-pressed"), "false");
+  await act(async () => { visualOpt.click(); });
   assert.equal(window.localStorage.getItem("zhiying.agent.director-persona"), "visual");
   await act(async () => typeDraft("拆镜"));
   await act(async () => { host!.querySelector<HTMLButtonElement>('button[aria-label="发送给 Agent"]')!.click(); });

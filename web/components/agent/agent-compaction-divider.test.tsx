@@ -60,6 +60,9 @@ test("失败时只给一条轻提示，不出现压缩条数也不暴露原因",
   const container = await render(
     <AgentCompactionDivider part={{ type: "compaction", summarizedItems: 0, keptItems: 0, failed: true, reason: "provider_error" }} />,
   );
+  const failed = container.querySelector('[data-compaction="failed"]');
+  expect(failed?.getAttribute("role")).toBe("status");
+  expect(failed?.className).toContain("text-accent-warning");
   expect(container.textContent).toContain("自动压缩未成功，建议新建会话");
   expect(container.textContent).not.toContain("已压缩");
   expect(container.textContent).not.toContain("provider_error");

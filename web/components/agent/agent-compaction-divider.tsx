@@ -19,8 +19,9 @@ export function AgentCompactionDivider({ part }: { part: CompactionPart }) {
   if (part.failed) {
     return (
       <div
+        role="status"
         data-compaction="failed"
-        className="flex items-center gap-2 py-2 text-[11px] text-muted-foreground"
+        className="flex items-center gap-2 py-2 text-[11px] text-accent-warning"
         title={part.reason}
       >
         <span className="h-px flex-1 bg-border" />
@@ -34,7 +35,7 @@ export function AgentCompactionDivider({ part }: { part: CompactionPart }) {
     <Collapsible open={open} onOpenChange={setOpen} className="py-2" data-compaction="done">
       <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
         <span className="h-px flex-1 bg-border" />
-        <CollapsibleTrigger className="flex items-center gap-1 rounded-full border px-2 py-0.5 hover:bg-muted">
+        <CollapsibleTrigger className="flex items-center gap-1 rounded-full border px-2 py-0.5 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong">
           <HistoryIcon className="size-3" />
           <span>
             已压缩 {part.summarizedItems} 条历史，保留最近 {part.keptItems} 条

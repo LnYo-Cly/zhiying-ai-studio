@@ -46,6 +46,7 @@ test("真失败优先：拒绝 + 失败 → 只报失败数", () => {
   const text = summary([tool("c1", { ok: true, result: denied }), tool("c2", { ok: false, result: { error: "boom" } })]);
   expect(text).toContain("1 失败");
   expect(text).not.toContain("已拒绝");
+  expect(host?.querySelector(".text-accent-danger")?.textContent).toContain("1 失败");
 });
 
 test("进行中优先于一切", () => {

@@ -73,7 +73,9 @@ test("G7：拉取失败 → 错误态 + 重试恢复", async () => {
   apiMock.mockRejectedValueOnce(new Error("network"));
   const el = mount();
   await settle();
-  expect(el.querySelector('[data-skill-cards="error"]')).toBeTruthy();
+  const errorBox = el.querySelector('[data-skill-cards="error"]');
+  expect(errorBox).toBeTruthy();
+  expect(errorBox?.getAttribute("role")).toBe("alert");
   apiMock.mockResolvedValueOnce({ items: [{ id: "sk9", name: "重试成功", category: "x" }], nextCursor: null, hasMore: false });
   act(() => { el.querySelector<HTMLElement>("[data-skill-retry]")!.click(); });
   await settle();

@@ -70,7 +70,7 @@ export function AgentToolCard({ part, compact = false, canvasNodeIds, onLocateNo
         {denialOf(part) ? (
           <p className="text-[11px] text-accent-warning">{denialText(part)}</p>
         ) : part.interrupted ? (
-          <p className="text-[11px] text-accent-danger">{toolErrorText(part)}</p>
+          <p role="alert" className="text-[11px] text-accent-danger">{toolErrorText(part)}</p>
         ) : part.result || part.ok === false ? (
           <ToolOutput
             output={part.result ?? { ok: part.ok }}
@@ -80,7 +80,7 @@ export function AgentToolCard({ part, compact = false, canvasNodeIds, onLocateNo
         {locateNodeId ? (
           <Button
             type="button" size="sm" variant="outline"
-            className="mt-1.5 h-6 gap-1 px-1.5 text-[10px] text-ink-muted"
+            className="mt-1.5 h-6 gap-1 px-1.5 text-[10px] text-ink-muted hover:text-ink"
             data-tool-locate-node={locateNodeId}
             onClick={() => onLocateNode?.(locateNodeId)}
           >

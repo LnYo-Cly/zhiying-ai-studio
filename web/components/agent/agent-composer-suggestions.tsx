@@ -32,7 +32,7 @@ export function SlashSkillPopover({ open, status, suggestions, activeIndex, onIn
               aria-selected={index === activeIndex}
               id={`skill-option-${index}`}
               data-skill-option={skill.id}
-              className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs transition-[background-color,transform] duration-150 active:scale-[0.96] ${index === activeIndex ? "bg-surface-card text-ink" : "text-ink-soft hover:bg-surface-card"}`}
+              className={`flex w-full items-center justify-between gap-2 rounded-md px-3 py-2 text-left text-xs transition-[background-color,transform] duration-150 active:scale-[0.96] ${index === activeIndex ? "bg-surface-hover font-medium text-ink" : "text-ink-soft hover:bg-surface-hover"}`}
               onMouseEnter={() => onIndexChange(index)}
               onClick={() => onPick(skill)}
             >

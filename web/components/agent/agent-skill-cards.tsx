@@ -93,7 +93,7 @@ export function AgentSkillCards({ onUse }: { onUse: (skill: PortalSkill) => void
 
   if (failed) {
     return (
-      <div className="flex flex-col items-center gap-1.5 py-6 text-center" data-skill-cards="error">
+      <div role="alert" className="flex flex-col items-center gap-1.5 py-6 text-center" data-skill-cards="error">
         <Clapperboard className="size-4 text-muted-foreground" />
         <p className="text-xs text-muted-foreground">Skill 目录暂时不可用，在输入框描述你的创意，Agent 会帮你落到画布。</p>
         <Button
