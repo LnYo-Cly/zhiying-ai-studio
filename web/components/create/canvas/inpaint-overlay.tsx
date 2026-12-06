@@ -151,7 +151,7 @@ export function InpaintOverlay({ node, onClose }: { node: WorkflowNode; onClose:
           <div className="flex items-center gap-2">
             <label className="flex items-center gap-2 text-xs text-ink-muted">
               <Brush className="size-3.5" />
-              <input type="range" min={12} max={96} step={4} value={brushSize} onChange={(e) => setBrushSize(Number(e.target.value))} className="h-1 w-28 accent-red-400" aria-label="笔刷大小" />
+              <input type="range" min={12} max={96} step={4} value={brushSize} onChange={(e) => setBrushSize(Number(e.target.value))} className="h-1 w-28 accent-accent-danger" aria-label="笔刷大小" />
               <span className="w-8 tabular-nums">{brushSize}</span>
             </label>
             <Button type="button" variant="ghost" size="icon-sm" aria-label="撤销一笔" disabled={!strokes.length || busy} onClick={() => setStrokes((c) => c.slice(0, -1))}><Undo2 className="size-4" /></Button>
@@ -198,7 +198,7 @@ export function InpaintOverlay({ node, onClose }: { node: WorkflowNode; onClose:
             生成重绘
           </Button>
         </div>
-        {error ? <p role="alert" className="px-4 pb-2 text-xs text-red-300">{error}</p> : null}
+        {error ? <p role="alert" className="px-4 pb-2 text-xs text-accent-danger">{error}</p> : null}
       </DialogContent>
     </Dialog>
   );

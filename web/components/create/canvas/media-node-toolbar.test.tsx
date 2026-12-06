@@ -201,6 +201,7 @@ test("重拍菜单续写：默认预填提示词可直接提交，清空后禁�
   await openSub("重拍");
   const area = byLabel("续写提示词") as HTMLTextAreaElement;
   assert.ok(area, "应有续写提示词输入");
+  assert.equal(area.classList.contains("bg-surface-input/80"), true, "弹窗内输入框应使用浅对比底色而非白底叠白底");
   const submit = () => buttonByText("提交续写生成")!;
   // 续写提示词有产品预填默认值，因此初始即可提交。
   assert.equal(area.value.trim().length > 0, true, "应预填默认续写提示词");
@@ -229,6 +230,7 @@ test("创意片头：片名为空不提交，回车派发 title-card:<片名>", 
   await openSub("创意片头");
   const title = byLabel("片名") as HTMLInputElement;
   assert.ok(title, "应有片名输入");
+  assert.equal(title.classList.contains("bg-surface-input/80"), true, "弹窗内片名输入应使用浅对比底色");
   act(() => { title.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); });
   assert.equal(onAction.mock.calls.length, 0, "空片名不得提交");
   setInputValue(title, "  雨夜  ");

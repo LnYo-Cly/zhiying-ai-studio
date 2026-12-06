@@ -34,7 +34,7 @@ export function FrameNodeLeaf({ node }: { node: WorkflowNode }) {
       {isFolder ? (
         <div
           data-folder-tab
-          className="absolute inset-x-0 top-0 flex h-7 items-center gap-1.5 rounded-t-[11px] border-b border-line-soft bg-surface-node px-2.5 text-[11px] font-medium text-ink-soft"
+          className="absolute inset-x-0 top-0 flex h-7 items-center gap-1.5 rounded-t-[11px] border-b border-line-soft bg-surface-hover/55 px-2.5 text-[11px] font-medium text-ink-soft"
         >
           <Folder className="size-3.5 shrink-0 text-ink-muted" />
           <span className="shrink-0">文件夹</span>
@@ -64,7 +64,7 @@ export function FrameNodeLeaf({ node }: { node: WorkflowNode }) {
                 event.stopPropagation();
                 dispatchNodeDataPatch(node.id, { color: color.id });
               }}
-              className={`size-4 rounded-full border transition ${colorId === color.id ? "ring-2 ring-ink-muted ring-offset-1" : ""}`}
+              className={`size-4 rounded-full border transition ${colorId === color.id ? "ring-2 ring-canvas-emphasis ring-offset-1 ring-offset-surface-node" : ""}`}
               style={color.id === "none"
                 ? { background: "transparent", borderColor: "var(--ln-strong)" }
                 : { backgroundColor: color.fill, borderColor: color.border }}

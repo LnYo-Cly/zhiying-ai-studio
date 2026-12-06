@@ -8,7 +8,8 @@ import { useCallback, useRef, useState } from "react";
 import { normalizeCropRect, type NormalizedRect } from "./image-transform";
 import type { AnnotateStroke } from "./image-transform-render";
 
-const editorBtn = "rounded-md bg-surface-node px-2 py-1 text-[11px] font-semibold text-ink transition hover:bg-surface-hover disabled:opacity-40";
+const editorBtn = "rounded-md border border-line bg-surface-input/80 px-2 py-1 text-[11px] font-semibold text-ink transition hover:bg-surface-hover disabled:opacity-40";
+const editorPrimaryBtn = "rounded-md bg-ink px-2 py-1 text-[11px] font-semibold text-surface-panel transition hover:opacity-90 disabled:opacity-40";
 
 /** 图片展示框：给编辑器一个稳定的归一化坐标系（渲染宽自适应，坐标始终 0..1）。 */
 function useEditorSurface() {
@@ -71,7 +72,7 @@ export function CropEditor({ src, onApply, onBack }: {
       </div>
       <div className="mt-1.5 flex items-center justify-between">
         <button type="button" className={editorBtn} onClick={onBack}>返回</button>
-        <button type="button" className={editorBtn} disabled={!normalized} onClick={() => normalized && onApply(normalized)}>应用裁剪</button>
+        <button type="button" className={editorPrimaryBtn} disabled={!normalized} onClick={() => normalized && onApply(normalized)}>应用裁剪</button>
       </div>
     </div>
   );
@@ -141,13 +142,14 @@ export function AnnotateEditor({ src, onApply, onBack }: {
         </svg>
       </div>
       <div className="mt-1.5 flex items-center justify-between">
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1.5">
           {ANNOTATE_COLORS.map((c) => (
             <button
               key={c}
               type="button"
               aria-label={`颜色 ${c}`}
-              className={`size-4 rounded-full border ${color === c ? "border-white ring-1 ring-white/60" : "border-black/30"}`}
+              aria-pressed={color === c}
+              className={`size-4 rounded-full border border-line-strong transition ${color === c ? "ring-2 ring-canvas-emphasis ring-offset-1 ring-offset-surface-popover" : "hover:scale-105"}`}
               style={{ backgroundColor: c }}
               onClick={() => setColor(c)}
             />
@@ -156,7 +158,7 @@ export function AnnotateEditor({ src, onApply, onBack }: {
         <div className="flex items-center gap-1">
           <button type="button" className={editorBtn} onClick={onBack}>返回</button>
           <button type="button" className={editorBtn} disabled={!strokes.length} onClick={() => setStrokes([])}>清除</button>
-          <button type="button" className={editorBtn} disabled={!strokes.length} onClick={() => onApply(strokes)}>应用标注</button>
+          <button type="button" className={editorPrimaryBtn} disabled={!strokes.length} onClick={() => onApply(strokes)}>应用标注</button>
         </div>
       </div>
     </div>
