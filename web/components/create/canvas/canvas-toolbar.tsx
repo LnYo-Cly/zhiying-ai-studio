@@ -130,7 +130,7 @@ export function CanvasToolbar(props: CanvasToolbarProps) {
         </div>
       ) : null}
 
-      <DockMagnifyBar ariaLabel="画布工具" className="absolute bottom-4 left-1/2 z-20 flex h-[50px] max-w-[calc(100%-2rem)] -translate-x-1/2 items-center gap-0.5 overflow-x-auto rounded-[12px] border border-line-soft bg-surface-toolbar/95 p-1 shadow-card backdrop-blur-xl">
+      <DockMagnifyBar ariaLabel="画布工具" className="absolute bottom-4 left-1/2 z-20 flex h-[50px] max-w-[calc(100%-2rem)] -translate-x-1/2 items-center gap-0.5 overflow-x-auto rounded-xl border border-line-soft bg-surface-toolbar/95 p-1 shadow-card backdrop-blur-xl">
         {organizeConfirm.open ? (
           <>
             <span className="flex shrink-0 items-center gap-1.5 whitespace-nowrap px-2 text-[11px] font-semibold text-ink-soft" data-organize-confirm>
@@ -144,7 +144,7 @@ export function CanvasToolbar(props: CanvasToolbarProps) {
           <>
             <span className="flex min-w-0 items-center gap-2 px-2 text-[11px] font-semibold text-ink-muted" role="status" aria-live="polite">
               <span className="max-w-[220px] truncate">{statusLine}</span>
-              {bannerAction ? <button type="button" onClick={onRedo} className="shrink-0 rounded bg-surface-hover px-2 py-0.5 text-[10px] font-bold text-ink transition hover:bg-line-soft" data-banner-redo>{bannerAction.label}</button> : null}
+              {bannerAction ? <button type="button" onClick={onRedo} className="shrink-0 rounded bg-surface-hover px-2 py-0.5 text-[11px] font-bold text-ink transition hover:bg-line-soft" data-banner-redo>{bannerAction.label}</button> : null}
             </span>
             <Divider />
           </>

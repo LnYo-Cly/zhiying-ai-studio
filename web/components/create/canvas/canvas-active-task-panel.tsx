@@ -49,13 +49,13 @@ export function CanvasActiveTaskPanel({ workflow, open, onOpenChange, onLocateNo
         <PopoverTrigger render={<button type="button" aria-label="进行中任务" className="relative grid size-full place-items-center rounded-lg text-ink-muted transition hover:bg-surface-hover" />}>
           <ListChecks className="size-4" aria-hidden="true" />
           {tasks.length ? (
-            <Badge data-active-task-count className="absolute -right-1 -top-1 h-4 min-w-4 justify-center rounded-full px-1 text-[9px] leading-none tabular-nums">{tasks.length}</Badge>
+            <Badge data-active-task-count className="absolute -right-1 -top-1 h-4 min-w-4 justify-center rounded-full px-1 text-[11px] leading-none tabular-nums">{tasks.length}</Badge>
           ) : null}
         </PopoverTrigger>
       </Tip>
-      <PopoverContent side="top" align="center" className="w-[340px] rounded-[12px] border border-line-strong bg-surface-toolbar p-3 text-ink-soft" data-active-task-panel>
+      <PopoverContent side="top" align="center" className="w-[340px] rounded-xl border border-line-strong bg-surface-toolbar p-3 text-ink-soft" data-active-task-panel>
         <div className="flex items-center justify-between px-1 pb-1.5">
-          <span className="text-[13px] font-semibold text-ink">进行中任务</span>
+          <span className="text-xs font-semibold text-ink">进行中任务</span>
           <span className="text-[11px] text-ink-muted">本画布 {tasks.length} 项</span>
         </div>
         {tasks.length ? (
@@ -70,10 +70,10 @@ export function CanvasActiveTaskPanel({ workflow, open, onOpenChange, onLocateNo
                   className="block w-full rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-line-strong"
                 >
                   <span className="flex items-center justify-between gap-2">
-                    <span className="truncate text-[12px] font-semibold text-ink">{task.title}</span>
-                    <span className="shrink-0 text-[10px] font-semibold text-ink-muted">{task.statusLabel} · {task.progress}%</span>
+                    <span className="truncate text-xs font-semibold text-ink">{task.title}</span>
+                    <span className="shrink-0 text-[11px] font-semibold tabular-nums text-ink-muted">{task.statusLabel} · {task.progress}%</span>
                   </span>
-                  <span className="mt-0.5 flex items-center gap-2 text-[10px] text-ink-muted">
+                  <span className="mt-0.5 flex items-center gap-2 text-[11px] text-ink-muted">
                     <span>{task.kindLabel}</span>
                     <span>已等待 {formatWaitDuration(task.waitedMs)}</span>
                   </span>
@@ -88,7 +88,7 @@ export function CanvasActiveTaskPanel({ workflow, open, onOpenChange, onLocateNo
                       if (task.cancelKind === "batch-table") dispatchBatchTableIntent(task.nodeId, { type: "cancel" });
                       else window.dispatchEvent(new CustomEvent("zhiying:canvas-cancel-generation", { detail: { nodeId: task.nodeId } }));
                     }}
-                    className="flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] text-ink-muted transition hover:bg-surface-hover hover:text-ink"
+                    className="flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-ink-muted transition hover:bg-surface-hover hover:text-ink"
                   >
                     <X className="size-3" aria-hidden="true" />取消
                   </button>

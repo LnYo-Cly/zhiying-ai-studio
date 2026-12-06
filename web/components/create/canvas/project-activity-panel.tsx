@@ -59,7 +59,7 @@ export function ProjectActivityPanel({ projectId }: { projectId: string }) {
             data-activity-filter={option.value}
             aria-pressed={filter === option.value}
             onClick={() => setFilter(option.value)}
-            className={`rounded border px-1.5 py-0.5 text-[10px] transition ${
+            className={`rounded border px-1.5 py-0.5 text-[11px] transition ${
               filter === option.value
                 ? "border-line-strong bg-surface-hover text-ink"
                 : "border-line-soft text-ink-muted hover:bg-surface-hover hover:text-ink"
@@ -92,20 +92,20 @@ export function ProjectActivityPanel({ projectId }: { projectId: string }) {
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="flex min-w-0 items-center gap-1.5">
-                    <span className="shrink-0 rounded bg-surface-hover px-1 py-0.5 text-[10px] text-ink-muted">
+                    <span className="shrink-0 rounded bg-surface-hover px-1 py-0.5 text-[11px] text-ink-muted">
                       {CATEGORY_LABELS[item.category]}
                     </span>
                     <span className="truncate text-[11px] font-semibold text-ink">
                       {item.actorName || "系统"}
                     </span>
                   </span>
-                  <time className="shrink-0 text-[10px] text-ink-floor" dateTime={item.occurredAt}>
+                  <time className="shrink-0 text-[11px] text-ink-floor" dateTime={item.occurredAt}>
                     {formatRelativeTime(item.occurredAt)}
                   </time>
                 </div>
                 <p className="mt-0.5 text-[11px] text-ink-soft">{item.summary}</p>
                 {item.detail ? (
-                  <p className="line-clamp-2 text-[10px] text-ink-floor">{item.detail}</p>
+                  <p className="line-clamp-2 text-[11px] text-ink-floor">{item.detail}</p>
                 ) : null}
               </li>
             ))}

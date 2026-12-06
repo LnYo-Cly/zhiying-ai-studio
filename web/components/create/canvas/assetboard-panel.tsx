@@ -31,8 +31,8 @@ export function AssetboardPanel({ workflow, library, selectedNodeId, onLocateNod
     <div className="flex size-full min-h-0 flex-col bg-surface-panel text-ink" data-assetboard-panel>
       <Tabs value={tab} onValueChange={(value) => { const next = value as "canvas" | "assets"; setTab(next); onTabChange?.(next); }} className="flex min-h-0 flex-1 flex-col gap-0">
         <TabsList variant="line" className="h-10 w-full shrink-0 justify-center gap-0 rounded-none border-b border-line-soft p-0">
-          <TabsTrigger value="canvas" className="flex-1 text-xs font-bold">画布 <span className="ml-1 text-[10px] font-medium text-ink-floor">{nodeCount}</span></TabsTrigger>
-          <TabsTrigger value="assets" className="flex-1 text-xs font-bold">资产 <span className="ml-1 text-[10px] font-medium text-ink-floor">{assetCount}</span></TabsTrigger>
+          <TabsTrigger value="canvas" className="flex-1 text-xs font-bold">画布 <span className="ml-1 text-[11px] font-medium tabular-nums text-ink-floor">{nodeCount}</span></TabsTrigger>
+          <TabsTrigger value="assets" className="flex-1 text-xs font-bold">资产 <span className="ml-1 text-[11px] font-medium tabular-nums text-ink-floor">{assetCount}</span></TabsTrigger>
         </TabsList>
         <TabsContent value="canvas" className="min-h-0 flex-1">
           <AssetboardCanvasTab workflow={workflow} selectedNodeId={selectedNodeId} query={canvasQuery} onQueryChange={setCanvasQuery} onLocateNode={onLocateNode} onRenameNode={onRenameNode} onDuplicateNode={onDuplicateNode} onSendToAgent={onSendToAgent} />
