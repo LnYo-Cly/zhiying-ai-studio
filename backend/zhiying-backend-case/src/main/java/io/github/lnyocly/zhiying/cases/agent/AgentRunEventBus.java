@@ -35,11 +35,18 @@ public class AgentRunEventBus {
     public record Entry(long id, String type, Map<String, Object> payload, Instant ts) {
     }
 
+    public record Subscription(boolean known, boolean terminal, Runnable unsubscribe) {
+    }
+
+    private static final Runnable NOOP = () -> {
+    };
+
     private static final class Channel {
         final Deque<Entry> entries = new ArrayDeque<>();
         final List<Consumer<Entry>> subscribers = new ArrayList<>();
-        long seq = 0;
+        volatile long seq = 0;
         volatile long closedSeq = 0;
+        boolean evicted = false;
     }
 
     private record ClosedSnapshot(String runId, Channel channel, long closedSeq) {
@@ -49,27 +56,34 @@ public class AgentRunEventBus {
     private final AtomicLong closeOrder = new AtomicLong(0);
 
     public void publish(String runId, String type, Map<String, Object> payload) {
-        Channel channel = channels.computeIfAbsent(runId, key -> new Channel());
-        synchronized (channel) {
-            channel.seq++;
-            Entry entry = new Entry(channel.seq, type, payload, Instant.now());
-            if (channel.entries.size() >= MAX_ENTRIES_PER_RUN) {
-                channel.entries.pollFirst();
-            }
-            channel.entries.addLast(entry);
-            for (Consumer<Entry> subscriber : channel.subscribers) {
-                subscriber.accept(entry);
-            }
-            if (TERMINAL_TYPES.contains(type) && channel.closedSeq == 0) {
-                channel.closedSeq = closeOrder.incrementAndGet();
+        while (true) {
+            Channel channel = channels.computeIfAbsent(runId, key -> new Channel());
+            synchronized (channel) {
+                if (channel.evicted) {
+                    continue;
+                }
+                channel.seq++;
+                Entry entry = new Entry(channel.seq, type, payload, Instant.now());
+                if (channel.entries.size() >= MAX_ENTRIES_PER_RUN) {
+                    channel.entries.pollFirst();
+                }
+                channel.entries.addLast(entry);
+                for (Consumer<Entry> subscriber : channel.subscribers) {
+                    subscriber.accept(entry);
+                }
+                if (TERMINAL_TYPES.contains(type) && channel.closedSeq == 0) {
+                    channel.closedSeq = closeOrder.incrementAndGet();
+                }
+                break;
             }
         }
         evictClosed();
     }
 
-    /** Whether any event was ever published for this run. */
+    /** Whether any event was ever published for this run (and still retained). */
     public boolean isKnown(String runId) {
-        return channels.containsKey(runId);
+        Channel channel = channels.get(runId);
+        return channel != null && channel.seq > 0;
     }
 
     /**
@@ -79,18 +93,53 @@ public class AgentRunEventBus {
      * @return unsubscribe handle
      */
     public Runnable subscribe(String runId, long afterId, Consumer<Entry> onEvent) {
-        Channel channel = channels.computeIfAbsent(runId, key -> new Channel());
-        synchronized (channel) {
-            for (Entry entry : channel.entries) {
-                if (entry.id() > afterId) onEvent.accept(entry);
+        return openSubscription(runId, afterId, true, onEvent).unsubscribe();
+    }
+
+    /**
+     * Atomically inspects channel state, replays entries with id &gt; afterId, and subscribes
+     * only when the channel is still open. When {@code createIfUnknown} is false and no events
+     * were published for {@code runId}, no empty channel is created.
+     */
+    public Subscription openSubscription(String runId, long afterId, boolean createIfUnknown, Consumer<Entry> onEvent) {
+        while (true) {
+            Channel channel = createIfUnknown
+                    ? channels.computeIfAbsent(runId, key -> new Channel())
+                    : channels.get(runId);
+            if (channel == null) {
+                return new Subscription(false, false, NOOP);
             }
-            channel.subscribers.add(onEvent);
-        }
-        return () -> {
             synchronized (channel) {
-                channel.subscribers.remove(onEvent);
+                if (channel.evicted) {
+                    continue;
+                }
+                boolean known = channel.seq > 0;
+                if (!known && !createIfUnknown) {
+                    return new Subscription(false, false, NOOP);
+                }
+                for (Entry entry : channel.entries) {
+                    if (entry.id() > afterId) onEvent.accept(entry);
+                }
+                if (channel.closedSeq > 0) {
+                    return new Subscription(known, true, NOOP);
+                }
+                channel.subscribers.add(onEvent);
+                Runnable unsubscribe = () -> {
+                    synchronized (channel) {
+                        channel.subscribers.remove(onEvent);
+                        if (channel.seq == 0 && channel.subscribers.isEmpty() && !channel.evicted) {
+                            channel.evicted = true;
+                            channels.remove(runId, channel);
+                        }
+                    }
+                };
+                return new Subscription(known, false, unsubscribe);
             }
-        };
+        }
+    }
+
+    int retainedChannelCount() {
+        return channels.size();
     }
 
     private void evictClosed() {
@@ -105,10 +154,18 @@ public class AgentRunEventBus {
         }
         if (closed.isEmpty()) return;
         closed.sort(Comparator.comparingLong(ClosedSnapshot::closedSeq));
-        int toRemove = Math.min(excess, closed.size());
-        for (int i = 0; i < toRemove; i++) {
-            ClosedSnapshot candidate = closed.get(i);
-            channels.remove(candidate.runId(), candidate.channel());
+        int removed = 0;
+        for (ClosedSnapshot candidate : closed) {
+            if (removed >= excess) break;
+            synchronized (candidate.channel()) {
+                if (!candidate.channel().subscribers.isEmpty() || candidate.channel().evicted) {
+                    continue;
+                }
+                candidate.channel().evicted = true;
+                if (channels.remove(candidate.runId(), candidate.channel())) {
+                    removed++;
+                }
+            }
         }
     }
 }
