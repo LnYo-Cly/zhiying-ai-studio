@@ -31,15 +31,15 @@ export function WorldbookSidebar({ document, selectedId, query, kind, onSelect, 
           <input value={query} onChange={(event) => onQueryChange(event.target.value)} placeholder="搜索条目" className="min-w-0 flex-1 bg-transparent text-xs text-ink-soft outline-none placeholder:text-ink-muted" />
         </label>
         <div className="mt-2 flex flex-wrap gap-1">
-          <button type="button" className={`rounded-md px-1.5 py-1 text-[11px] font-semibold transition-colors ${kind === "all" ? "bg-surface-hover text-ink" : "text-ink-floor hover:bg-surface-hover hover:text-ink"}`} onClick={() => onKindChange("all")}>全部</button>
+          <button type="button" aria-pressed={kind === "all"} className={`rounded-md px-1.5 py-1 text-[11px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong ${kind === "all" ? "bg-surface-hover text-ink" : "text-ink-floor hover:bg-surface-hover hover:text-ink"}`} onClick={() => onKindChange("all")}>全部</button>
           {worldbookEntryKinds.map((item) => (
-            <button key={item.kind} type="button" className={`rounded-md px-1.5 py-1 text-[11px] font-semibold transition-colors ${kind === item.kind ? "bg-surface-hover text-ink" : "text-ink-floor hover:bg-surface-hover hover:text-ink"}`} onClick={() => onKindChange(item.kind)}>{item.label}</button>
+            <button key={item.kind} type="button" aria-pressed={kind === item.kind} className={`rounded-md px-1.5 py-1 text-[11px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong ${kind === item.kind ? "bg-surface-hover text-ink" : "text-ink-floor hover:bg-surface-hover hover:text-ink"}`} onClick={() => onKindChange(item.kind)}>{item.label}</button>
           ))}
         </div>
       </div>
       <div className="min-h-0 flex-1 divide-y divide-line-soft/50 overflow-auto px-1.5 py-1">
         {entries.map((entry) => (
-          <button key={entry.id} type="button" className={`w-full rounded-md px-2.5 py-2 text-left transition-colors ${selectedId === entry.id ? "bg-surface-hover" : "hover:bg-surface-hover/60"}`} onClick={() => onSelect(entry.id)}>
+          <button key={entry.id} type="button" aria-current={selectedId === entry.id ? "true" : undefined} className={`w-full rounded-md px-2.5 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong ${selectedId === entry.id ? "bg-surface-hover" : "hover:bg-surface-hover/60"}`} onClick={() => onSelect(entry.id)}>
             <div className="flex items-center gap-2">
               <span className={`size-1.5 shrink-0 rounded-full ${entry.hard ? "bg-accent-danger" : "bg-ink-muted"}`} title={entry.hard ? "硬设定" : undefined} />
               <span className="min-w-0 flex-1 truncate text-xs font-semibold text-ink-soft">{entry.title}</span>
@@ -137,7 +137,7 @@ export function WorldbookEditor({ document, entry, onDocumentChange, onEntryChan
                       type="button"
                       onClick={() => removeHardRule(index)}
                       aria-label={`移除硬规则：${rule}`}
-                      className="grid size-4 place-items-center rounded hover:bg-accent-danger/20"
+                      className="grid size-4 place-items-center rounded hover:bg-accent-danger/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong"
                     >
                       <X className="size-3" />
                     </button>
@@ -166,7 +166,7 @@ export function WorldbookEditor({ document, entry, onDocumentChange, onEntryChan
             <div className="flex items-center justify-between gap-3">
               <div className="flex flex-wrap gap-1">
                 {worldbookEntryKinds.map((item) => (
-                  <button key={item.kind} type="button" className={`rounded-md px-2 py-1 text-[11px] font-semibold transition-colors ${entry.kind === item.kind ? "bg-surface-hover text-ink" : "text-ink-floor hover:bg-surface-hover hover:text-ink"}`} onClick={() => onEntryChange({ ...entry, kind: item.kind })}>{item.label}</button>
+                  <button key={item.kind} type="button" aria-pressed={entry.kind === item.kind} className={`rounded-md px-2 py-1 text-[11px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong ${entry.kind === item.kind ? "bg-surface-hover text-ink" : "text-ink-floor hover:bg-surface-hover hover:text-ink"}`} onClick={() => onEntryChange({ ...entry, kind: item.kind })}>{item.label}</button>
                 ))}
               </div>
               <Button type="button" variant="ghost" size="icon-sm" className="text-ink-floor hover:bg-accent-danger/15 hover:text-accent-danger" onClick={() => onDelete(entry.id)} aria-label="删除世界书条目" title="删除条目">
@@ -189,7 +189,7 @@ export function WorldbookEditor({ document, entry, onDocumentChange, onEntryChan
             </div>
             <div className="mt-4 flex flex-wrap items-center gap-2">
               <label className="flex items-center gap-1.5 text-xs font-semibold text-ink-muted">
-                <input type="checkbox" checked={entry.hard} onChange={(event) => onEntryChange({ ...entry, hard: event.target.checked })} className="size-3.5 accent-rose-400" />
+                <input type="checkbox" checked={entry.hard} onChange={(event) => onEntryChange({ ...entry, hard: event.target.checked })} className="size-3.5 accent-accent-danger" />
                 硬设定（始终注入生成提示词）
               </label>
               <span className="h-3.5 w-px bg-line-soft" aria-hidden="true" />
@@ -200,7 +200,7 @@ export function WorldbookEditor({ document, entry, onDocumentChange, onEntryChan
                     type="button"
                     aria-label={`移除标签：${tag}`}
                     onClick={() => onEntryChange({ ...entry, tags: entry.tags.filter((_, i) => i !== index) })}
-                    className="grid size-3.5 place-items-center rounded hover:bg-surface-card hover:text-ink"
+                    className="grid size-3.5 place-items-center rounded hover:bg-surface-card hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong"
                   >
                     <X className="size-2.5" />
                   </button>

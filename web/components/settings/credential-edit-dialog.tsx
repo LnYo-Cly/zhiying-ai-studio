@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { AlertCircle, Check, CheckCircle2, LoaderCircle } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -39,9 +39,12 @@ export function CredentialEditDialog({
   const [testing, setTesting] = useState(false);
   const [actionError, setActionError] = useState("");
   const [testResult, setTestResult] = useState<ProviderCredentialTestResult | null>(null);
+  const activeRowRef = useRef<string | null>(null);
 
   useEffect(() => {
+    activeRowRef.current = row?.platformCode ?? null;
     setForm(row ? { apiKey: "", baseUrl: row.baseUrl ?? "", enabled: row.enabled } : EMPTY_FORM);
+    setTesting(false);
     setActionError("");
     setTestResult(null);
   }, [row]);
@@ -76,18 +79,22 @@ export function CredentialEditDialog({
       setActionError("请先填写 API Key 再测试。");
       return;
     }
+    const targetCode = row.platformCode;
     setTesting(true);
     setActionError("");
     setTestResult(null);
     try {
-      setTestResult(await testProviderCredential(row.platformCode, {
+      const result = await testProviderCredential(targetCode, {
         apiKey: form.apiKey.trim() || undefined,
         baseUrl: form.baseUrl.trim() || undefined,
-      }));
+      });
+      if (activeRowRef.current !== targetCode) return;
+      setTestResult(result);
     } catch (err: unknown) {
+      if (activeRowRef.current !== targetCode) return;
       setActionError(err instanceof Error ? err.message : "测试失败，请重试。");
     } finally {
-      setTesting(false);
+      if (activeRowRef.current === targetCode) setTesting(false);
     }
   }
 
@@ -128,7 +135,7 @@ export function CredentialEditDialog({
           </div>
           {testResult ? (
             <div
-              role="status"
+              role={testResult.status === "ok" ? "status" : "alert"}
               className={
                 testResult.status === "ok"
                   ? "flex items-start gap-2 rounded-lg border border-accent-success/30 bg-accent-success/10 px-3.5 py-3 text-xs text-accent-success"
@@ -143,7 +150,7 @@ export function CredentialEditDialog({
             </div>
           ) : null}
           {actionError ? (
-            <div className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3.5 py-3 text-xs text-destructive">
+            <div role="alert" className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3.5 py-3 text-xs text-destructive">
               <AlertCircle className="mt-0.5 size-4 shrink-0" />
               {actionError}
             </div>

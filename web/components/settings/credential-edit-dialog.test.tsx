@@ -75,8 +75,9 @@ test("点击测试连接调用真实端点并展示成功结果", async () => {
   });
 
   expect(mocks.test).toHaveBeenCalledWith("chatfire", { apiKey: undefined, baseUrl: undefined });
-  expect(document.body.textContent).toContain("连接成功");
-  expect(document.body.textContent).toContain("42ms");
+  const status = document.body.querySelector('[role="status"]');
+  expect(status?.textContent).toContain("连接成功");
+  expect(status?.textContent).toContain("42ms");
 });
 
 test("未配置平台且未填 Key 时测试被拦截提示", async () => {
@@ -88,10 +89,11 @@ test("未配置平台且未填 Key 时测试被拦截提示", async () => {
   });
 
   expect(mocks.test).not.toHaveBeenCalled();
-  expect(document.body.textContent).toContain("请先填写 API Key 再测试");
+  const alert = document.body.querySelector('[role="alert"]');
+  expect(alert?.textContent).toContain("请先填写 API Key 再测试");
 });
 
-test("invalid_key 结果以错误样式展示", async () => {
+test("invalid_key 结果以 alert 语义与错误样式展示", async () => {
   mocks.test.mockResolvedValue({ status: "invalid_key", message: "密钥无效或权限不足（HTTP 401）", latencyMs: 88 });
   await renderDialog();
 
@@ -100,6 +102,36 @@ test("invalid_key 结果以错误样式展示", async () => {
     await Promise.resolve();
   });
 
-  const status = document.body.querySelector("[role=status]");
-  expect(status?.textContent).toContain("密钥无效");
+  const alert = document.body.querySelector('[role="alert"]');
+  expect(alert?.textContent).toContain("密钥无效");
+});
+
+test("切换编辑平台后丢弃旧平台的在途测试结果", async () => {
+  let resolveSlow!: (v: { status: string; message: string; latencyMs: number }) => void;
+  mocks.test.mockReturnValue(new Promise((resolve) => { resolveSlow = resolve; }));
+  await renderDialog(ROW);
+
+  await act(async () => {
+    findButton("测试连接")?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await Promise.resolve();
+  });
+
+  const otherRow: UserProviderCredentialRow = {
+    ...ROW,
+    platformCode: "kling",
+    platformName: "Kling",
+    secretLast4: "9999",
+  };
+  await act(async () => {
+    root?.render(<CredentialEditDialog row={otherRow} onClose={() => {}} onSaved={() => {}} />);
+    await Promise.resolve();
+  });
+
+  await act(async () => {
+    resolveSlow({ status: "ok", message: "旧平台延迟返回", latencyMs: 300 });
+    await Promise.resolve();
+  });
+
+  expect(document.body.textContent).toContain("配置 Kling");
+  expect(document.body.textContent).not.toContain("旧平台延迟返回");
 });
