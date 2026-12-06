@@ -81,7 +81,7 @@ function MessageRow({ message, canvasNodeIds, onLocateNode, onRetry, onRestore }
   return <Message from={isUser ? "user" : "assistant"}><MessageContent>
     {message.parts?.length ? <AgentMessageParts parts={message.parts} canvasNodeIds={canvasNodeIds} onLocateNode={onLocateNode} /> : message.text ? <div className="whitespace-pre-wrap text-xs leading-5">{message.text}</div> : null}
     {message.error ? <AgentErrorCard error={message.error} onRetry={onRetry} /> : null}
-    {message.warning ? <Badge variant="outline" className="mt-1.5 text-[10px] text-accent-warning" role="status">{message.warning}</Badge> : null}
+    {message.warning ? <Badge variant="outline" className="mt-1.5 text-[11px] text-accent-warning" role="status">{message.warning}</Badge> : null}
     {!isUser ? (
       <AgentMessageUsage
         tokenInput={message.tokenInput}
@@ -122,10 +122,10 @@ function AgentErrorCard({ error, onRetry }: { error: { code: string; message: st
           {error.message && error.message !== title ? (
             <details className="mt-1">
               <summary className="cursor-pointer text-[11px] text-muted-foreground">技术详情</summary>
-              <pre className="mt-1 max-h-28 overflow-auto whitespace-pre-wrap break-all font-mono text-[10px] text-muted-foreground">{error.code ? `[${error.code}] ` : ""}{error.message}</pre>
+              <pre className="mt-1 max-h-28 overflow-auto whitespace-pre-wrap break-all font-mono text-[11px] text-muted-foreground">{error.code ? `[${error.code}] ` : ""}{error.message}</pre>
             </details>
           ) : error.code ? (
-            <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">{error.code}</p>
+            <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">{error.code}</p>
           ) : null}
           {onRetry ? (
             <Button type="button" size="sm" variant="outline" className="mt-2 h-7 gap-1.5 text-[11px]" onClick={onRetry}>

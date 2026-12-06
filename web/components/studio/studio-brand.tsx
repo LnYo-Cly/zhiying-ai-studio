@@ -13,7 +13,7 @@ export function StudioBrand({ compact = false }: { compact?: boolean }) {
         <rect x="23" y="118" width="16" height="20" rx="2" fill="#17C7B1" />
         <rect x="118" y="216" width="20" height="16" rx="2" fill="#17C7B1" />
       </svg>
-      {!compact ? <span className="text-[17px] font-black tracking-[-0.04em]">知影</span> : null}
+      {!compact ? <span className="text-base font-black tracking-[-0.04em]">知影</span> : null}
     </Link>
   );
 }

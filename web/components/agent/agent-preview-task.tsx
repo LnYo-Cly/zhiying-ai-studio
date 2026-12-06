@@ -79,7 +79,7 @@ export function AgentPreviewTask({ preview, onApply, onCancel, onApproveSession,
           <TaskItem key={operation.id} className="rounded-md border border-line-soft bg-surface-panel p-2.5">
             <div className="flex items-center justify-between gap-2">
               <span className="truncate text-xs font-bold text-ink-soft">{operation.title}</span>
-              {operation.confirmRequired ? <Badge variant="outline" className="shrink-0 text-[10px]">需确认</Badge> : null}
+              {operation.confirmRequired ? <Badge variant="outline" className="shrink-0 text-[11px]">需确认</Badge> : null}
             </div>
             <div className="mt-1 text-[11px] leading-5 text-ink-muted">{operation.summary}</div>
           </TaskItem>
@@ -95,7 +95,7 @@ export function AgentPreviewTask({ preview, onApply, onCancel, onApproveSession,
             {params.length ? (
               <div className="flex flex-wrap gap-1" data-confirm-params>
                 {params.map((param, index) => (
-                  <span key={`${param.label}-${index}`} className="rounded-full border border-line bg-ink/5 px-2 py-0.5 text-[10px] text-ink-floor">
+                  <span key={`${param.label}-${index}`} className="rounded-full border border-line bg-ink/5 px-2 py-0.5 text-[11px] text-ink-floor">
                     {param.label} {param.value}
                   </span>
                 ))}

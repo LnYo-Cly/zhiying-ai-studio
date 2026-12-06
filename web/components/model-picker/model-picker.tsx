@@ -148,14 +148,14 @@ export function ModelPicker({ models, currentModel, onSelect, disabled }: ModelP
                     aria-pressed={group.key === activeGroup?.key}
                     data-provider={group.providerId}
                     className={cn(
-                      "h-auto w-full justify-start gap-2.5 whitespace-normal rounded-[13px] px-2.5 py-2 text-left",
+                      "h-auto w-full justify-start gap-2.5 whitespace-normal rounded-xl px-2.5 py-2 text-left",
                       group.key === activeGroup?.key ? "bg-surface-card ring-1 ring-line-strong hover:bg-surface-card" : "text-ink-muted",
                     )}
                     onClick={() => { setActiveKey(group.key); setCompactView("models"); }}
                   >
                     <ProviderIcon providerId={group.providerId} brandId={group.models[0]?.providerBrandId} />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[13px] font-semibold text-ink">{group.providerId}</span>
+                      <span className="block truncate text-xs font-semibold text-ink">{group.providerId}</span>
                       <span className="block text-[11px] text-ink-muted">{group.models.length} 个模型 · {scopeLabel(group.scope)}</span>
                     </span>
                     <ChevronRight className="size-3 shrink-0 text-ink-floor" />
@@ -177,7 +177,7 @@ export function ModelPicker({ models, currentModel, onSelect, disabled }: ModelP
                     variant="ghost"
                     size="sm"
                     data-model-back
-                    className="mb-1 justify-start gap-1 px-2 text-[13px] text-ink-muted"
+                    className="mb-1 justify-start gap-1 px-2 text-xs text-ink-muted"
                     onClick={() => setCompactView("rail")}
                   >
                     <ChevronLeft className="size-4" />
@@ -195,7 +195,7 @@ export function ModelPicker({ models, currentModel, onSelect, disabled }: ModelP
                       />
                     ))}
                   </ModelSelectorGroup>
-                  <ModelSelectorEmpty className="py-10 text-[13px] text-ink-muted">该分组暂无模型</ModelSelectorEmpty>
+                  <ModelSelectorEmpty className="py-10 text-xs text-ink-muted">该分组暂无模型</ModelSelectorEmpty>
                 </ModelSelectorList>
               </div>
             ) : null}
@@ -219,14 +219,14 @@ function ModelRow({ model, current, onSelect }: { model: ModelCatalogItem; curre
       disabled={!ready}
       onSelect={() => { if (ready) onSelect(model.id); }}
       className={cn(
-        "items-center gap-2.5 rounded-xl px-2.5 py-2 text-[13px] data-selected:bg-surface-hover data-selected:text-ink",
+        "items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs data-selected:bg-surface-hover data-selected:text-ink",
         !ready && "opacity-60 data-[disabled=true]:pointer-events-auto",
       )}
     >
       <ProviderIcon providerId={model.providerId} brandId={model.providerBrandId} className="size-8" />
       <span className="flex min-w-0 flex-1 flex-col gap-1">
         <span className="flex items-center justify-between gap-2">
-          <ModelSelectorName className="text-[13px] font-semibold text-ink">{model.displayName}</ModelSelectorName>
+          <ModelSelectorName className="text-xs font-semibold text-ink">{model.displayName}</ModelSelectorName>
           <span className="flex shrink-0 items-center gap-1">
             <ModelPricingBadge model={model} />
             <ModelCostBadge model={model} />

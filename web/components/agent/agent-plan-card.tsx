@@ -12,9 +12,9 @@ export type AgentTaskPart = Extract<AgentMessagePart, { type: "task" }>;
 const STATUS_LABEL: Record<string, string> = { created: "待开始", running: "进行中", done: "已完成", failed: "失败" };
 
 function statusIcon(status: string) {
-  if (status === "done") return <CheckCircleIcon className="size-3.5 shrink-0 text-green-600" />;
-  if (status === "failed") return <XCircleIcon className="size-3.5 shrink-0 text-red-600" />;
-  if (status === "running") return <CircleIcon className="size-3.5 shrink-0 animate-pulse text-blue-600" />;
+  if (status === "done") return <CheckCircleIcon className="size-3.5 shrink-0 text-accent-success" />;
+  if (status === "failed") return <XCircleIcon className="size-3.5 shrink-0 text-accent-danger" />;
+  if (status === "running") return <CircleIcon className="size-3.5 shrink-0 animate-pulse text-accent-info" />;
   return <CircleIcon className="size-3.5 shrink-0 text-muted-foreground" />;
 }
 
@@ -23,13 +23,13 @@ export function AgentPlanCard({ tasks }: { tasks: AgentTaskPart[] }) {
   const failed = tasks.filter((task) => task.status === "failed").length;
   const running = tasks.some((task) => task.status === "running");
   return (
-    <div className="mb-2 w-full rounded-md border p-2.5" data-agent-plan-card>
+    <div className="mb-2 w-full rounded-lg border p-2.5" data-agent-plan-card>
       <div className="flex items-center justify-between gap-2">
         <span className="flex items-center gap-2 text-sm font-medium">
           <ListChecksIcon className="size-4 text-muted-foreground" />
           执行计划
         </span>
-        <Badge variant={failed ? "destructive" : done === tasks.length ? "secondary" : "outline"} className="text-[10px]">
+        <Badge variant={failed ? "destructive" : done === tasks.length ? "secondary" : "outline"} className="text-[11px]">
           {failed ? `${failed} 失败` : running ? `进行中 ${done}/${tasks.length}` : `${done}/${tasks.length}`}
         </Badge>
       </div>
@@ -40,12 +40,12 @@ export function AgentPlanCard({ tasks }: { tasks: AgentTaskPart[] }) {
             <span className="min-w-0 flex-1">
               <span className={task.status === "done" ? "text-muted-foreground line-through" : "text-foreground"}>{task.title}</span>
               {task.detail ? (
-                <span className="mt-0.5 block truncate text-[10px] text-muted-foreground">
+                <span className="mt-0.5 block truncate text-[11px] text-muted-foreground">
                   {Object.entries(task.detail).slice(0, 4).map(([key, value]) => `${key}: ${String(value)}`).join(" · ")}
                 </span>
               ) : null}
             </span>
-            <span className="shrink-0 text-[10px] text-muted-foreground">{STATUS_LABEL[task.status] ?? task.status}</span>
+            <span className="shrink-0 text-[11px] text-muted-foreground">{STATUS_LABEL[task.status] ?? task.status}</span>
           </li>
         ))}
       </ul>

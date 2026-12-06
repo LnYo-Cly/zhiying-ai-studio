@@ -91,7 +91,7 @@ export function AgentPanelHeader({
         {presentation ? (
           <span className="flex shrink-0 items-center gap-1.5" role="status" aria-label={`Agent 状态：${statusLabel}`}>
             <span className={`size-1.5 rounded-full ${presentation.dot}`} />
-            <span className="text-[10px] text-ink-muted">{statusLabel}</span>
+            <span className="text-[11px] text-ink-muted">{statusLabel}</span>
           </span>
         ) : null}
       </div>

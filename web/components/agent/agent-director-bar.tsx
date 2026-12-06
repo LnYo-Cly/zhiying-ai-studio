@@ -33,19 +33,19 @@ export function AgentDirectorBar({ personaId, onPersonaChange, onQuickAction, ac
           {persona.id === DIRECTOR_AUTO_ID ? "导演" : persona.name}
         </PopoverTrigger>
         <PopoverContent align="start" className="w-60 p-1.5">
-          <p className="px-2 pb-1 pt-0.5 text-[10px] font-bold text-ink-floor">导演分身 · 人格预设</p>
+          <p className="px-2 pb-1 pt-0.5 text-[11px] font-bold text-ink-floor">导演分身 · 人格预设</p>
           {DIRECTOR_PERSONAS.map((item) => (
             <button
               key={item.id}
               type="button"
-              className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12px] transition hover:bg-surface-hover ${persona.id === item.id ? "text-ink" : "text-ink-soft"}`}
+              className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs transition hover:bg-surface-hover ${persona.id === item.id ? "text-ink" : "text-ink-soft"}`}
               onClick={() => onPersonaChange(item.id)}
               data-persona-option={item.id}
             >
-              <span className="grid size-6 shrink-0 place-items-center rounded-full bg-surface-card text-[12px] leading-none">{item.avatar}</span>
+              <span className="grid size-6 shrink-0 place-items-center rounded-full bg-surface-card text-xs leading-none">{item.avatar}</span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-bold">{item.name}</span>
-                <span className="block truncate text-[10px] font-normal text-ink-floor">{item.styleNote}</span>
+                <span className="block truncate text-[11px] font-normal text-ink-floor">{item.styleNote}</span>
               </span>
               {persona.id === item.id ? <Check className="size-3.5 shrink-0" /> : null}
             </button>
