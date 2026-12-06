@@ -83,4 +83,46 @@ class AgentRunEventBusTest {
         assertEquals(6, received.get(0).id());
         assertEquals(total, received.get(received.size() - 1).id());
     }
+
+    @Test
+    void unsubscribedEmptyChannelDoesNotPoisonIsKnownOrLeak() {
+        AgentRunEventBus bus = new AgentRunEventBus();
+        Runnable unsubscribe = bus.subscribe("run_ghost", 0, entry -> { });
+
+        assertFalse(bus.isKnown("run_ghost"), "subscribing before publish must not mark run known");
+        unsubscribe.run();
+        assertFalse(bus.isKnown("run_ghost"));
+        assertEquals(0, bus.retainedChannelCount(), "empty unsubscribed channel must be reclaimed");
+    }
+
+    @Test
+    void openSubscriptionWithoutCreateDoesNotAllocateChannel() {
+        AgentRunEventBus bus = new AgentRunEventBus();
+        AgentRunEventBus.Subscription sub = bus.openSubscription("run_absent", 0, false, entry -> { });
+
+        assertFalse(sub.known());
+        assertFalse(sub.terminal());
+        assertEquals(0, bus.retainedChannelCount());
+    }
+
+    @Test
+    void openSubscriptionOnTerminalRunMarksTerminalWithoutRetainingSubscriber() {
+        AgentRunEventBus bus = new AgentRunEventBus();
+        bus.publish("run_done", "run.started", Map.of());
+        bus.publish("run_done", "run.succeeded", Map.of());
+
+        List<AgentRunEventBus.Entry> received = new CopyOnWriteArrayList<>();
+        AgentRunEventBus.Subscription sub = bus.openSubscription("run_done", 2, true, received::add);
+
+        assertTrue(sub.known());
+        assertTrue(sub.terminal());
+        assertTrue(received.isEmpty());
+        // Channel has no active subscribers, so eviction can reclaim it when capacity fills.
+        for (int i = 0; i < AgentRunEventBus.MAX_CHANNELS; i++) {
+            String id = "run_fill_" + i;
+            bus.publish(id, "run.started", Map.of());
+            bus.publish(id, "run.succeeded", Map.of());
+        }
+        assertFalse(bus.isKnown("run_done"));
+    }
 }

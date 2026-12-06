@@ -30,6 +30,8 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.BooleanSupplier;
 
 @RestController
 @RequestMapping("/api/v1/studio")
@@ -185,68 +187,89 @@ public class StudioAgentController {
         AgentRunResponseDTO run = (AgentRunResponseDTO) bundle.get("run");
         long afterId = parseEventId(lastEventId);
         SseEmitter emitter = new SseEmitter(EMITTER_TIMEOUT_MILLIS);
+        boolean dbTerminal = TERMINAL_RUN_STATUSES.contains(run.status());
+        LinkedBlockingQueue<AgentRunEventBus.Entry> queue = new LinkedBlockingQueue<>();
+        AgentRunEventBus.Subscription subscription =
+                runEventBus.openSubscription(runId, afterId, !dbTerminal, queue::offer);
 
-        if (!runEventBus.isKnown(runId)) {
-            boolean terminal = TERMINAL_RUN_STATUSES.contains(run.status());
-            if (terminal) {
-                streamSyntheticHistory(emitter, run, bundle);
-                return emitter;
-            }
-            // queued/running but this process never saw an event (restart race): the fallback
-            // bundle has nothing to say; subscribe and wait for whatever comes.
+        if (!subscription.known() && dbTerminal) {
+            streamSyntheticHistory(emitter, run, bundle);
+            return emitter;
         }
 
         AtomicBoolean closed = new AtomicBoolean(false);
         AtomicReference<Thread> workerThread = new AtomicReference<>();
-        LinkedBlockingQueue<AgentRunEventBus.Entry> queue = new LinkedBlockingQueue<>();
-        Runnable unsubscribe = runEventBus.subscribe(runId, afterId, queue::offer);
-        Runnable closeStream = () -> {
-            if (closed.compareAndSet(false, true)) {
-                unsubscribe.run();
-                Thread worker = workerThread.get();
-                if (worker != null) {
-                    worker.interrupt();
-                }
+        ReentrantLock sendLock = new ReentrantLock();
+        BooleanSupplier markClosed = () -> {
+            if (!closed.compareAndSet(false, true)) {
+                return false;
             }
+            subscription.unsubscribe().run();
+            Thread worker = workerThread.get();
+            if (worker != null) {
+                worker.interrupt();
+            }
+            return true;
         };
-        emitter.onCompletion(closeStream);
-        emitter.onError(ex -> closeStream.run());
+        emitter.onCompletion(() -> markClosed.getAsBoolean());
+        emitter.onError(ex -> markClosed.getAsBoolean());
         emitter.onTimeout(() -> {
-            closeStream.run();
-            emitter.complete();
+            if (markClosed.getAsBoolean()) {
+                completeEmitter(emitter, sendLock);
+            }
         });
 
-        streamWorkers.execute(() -> {
-            workerThread.set(Thread.currentThread());
-            if (closed.get()) {
-                return;
-            }
-            try {
-                while (!closed.get()) {
-                    AgentRunEventBus.Entry entry = queue.poll(PING_INTERVAL_SECONDS, TimeUnit.SECONDS);
-                    if (closed.get()) {
+        try {
+            streamWorkers.execute(() -> {
+                workerThread.set(Thread.currentThread());
+                if (closed.get()) {
+                    return;
+                }
+                try {
+                    if (subscription.terminal()) {
+                        for (AgentRunEventBus.Entry entry = queue.poll();
+                             entry != null && !closed.get();
+                             entry = queue.poll()) {
+                            sendLocked(emitter, sendLock, closed, run, entry.type(),
+                                    entry.payload() == null ? Map.of() : entry.payload(), entry.id());
+                        }
+                        if (markClosed.getAsBoolean()) {
+                            completeEmitter(emitter, sendLock);
+                        }
                         return;
                     }
-                    if (entry == null) {
-                        send(emitter, run, "ping", Map.of(), null);
-                        continue;
+                    while (!closed.get()) {
+                        AgentRunEventBus.Entry entry = queue.poll(PING_INTERVAL_SECONDS, TimeUnit.SECONDS);
+                        if (closed.get()) {
+                            return;
+                        }
+                        if (entry == null) {
+                            sendLocked(emitter, sendLock, closed, run, "ping", Map.of(), null);
+                            continue;
+                        }
+                        sendLocked(emitter, sendLock, closed, run, entry.type(),
+                                entry.payload() == null ? Map.of() : entry.payload(), entry.id());
+                        if (AgentRunEventBus.TERMINAL_TYPES.contains(entry.type())) {
+                            if (markClosed.getAsBoolean()) {
+                                completeEmitter(emitter, sendLock);
+                            }
+                            return;
+                        }
                     }
-                    send(emitter, run, entry.type(), entry.payload() == null ? Map.of() : entry.payload(), entry.id());
-                    if (AgentRunEventBus.TERMINAL_TYPES.contains(entry.type())) {
-                        emitter.complete();
-                        return;
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                } catch (Exception ex) {
+                    if (markClosed.getAsBoolean()) {
+                        completeEmitterWithError(emitter, sendLock, ex);
                     }
+                } finally {
+                    markClosed.getAsBoolean();
                 }
-            } catch (InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
-            } catch (Exception ex) {
-                if (!closed.get()) {
-                    emitter.completeWithError(ex);
-                }
-            } finally {
-                closeStream.run();
-            }
-        });
+            });
+        } catch (RuntimeException ex) {
+            markClosed.getAsBoolean();
+            throw ex;
+        }
         return emitter;
     }
 
@@ -302,6 +325,38 @@ public class StudioAgentController {
             return Long.parseLong(lastEventId.trim());
         } catch (NumberFormatException exception) {
             return 0;
+        }
+    }
+
+    private static void sendLocked(SseEmitter emitter, ReentrantLock sendLock, AtomicBoolean closed,
+                                   AgentRunResponseDTO run, String type,
+                                   Map<String, Object> payload, Long eventId) throws IOException {
+        sendLock.lock();
+        try {
+            if (closed.get()) {
+                return;
+            }
+            send(emitter, run, type, payload, eventId);
+        } finally {
+            sendLock.unlock();
+        }
+    }
+
+    private static void completeEmitter(SseEmitter emitter, ReentrantLock sendLock) {
+        sendLock.lock();
+        try {
+            emitter.complete();
+        } finally {
+            sendLock.unlock();
+        }
+    }
+
+    private static void completeEmitterWithError(SseEmitter emitter, ReentrantLock sendLock, Exception ex) {
+        sendLock.lock();
+        try {
+            emitter.completeWithError(ex);
+        } finally {
+            sendLock.unlock();
         }
     }
 
