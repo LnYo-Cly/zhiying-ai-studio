@@ -4,6 +4,7 @@ import io.github.lnyocly.zhiying.api.error.ApiProblem;
 import io.github.lnyocly.zhiying.api.music.dto.MusicTaskResponseDTO;
 import io.github.lnyocly.zhiying.api.music.dto.SunoMusicRequestDTO;
 import io.github.lnyocly.zhiying.cases.library.GeneratedAssetRegistrar;
+import io.github.lnyocly.zhiying.cases.studio.ProjectAccessGuard;
 import io.github.lnyocly.zhiying.domain.library.adapter.port.StorageService;
 import io.github.lnyocly.zhiying.domain.library.adapter.repository.AssetFileRepository;
 import io.github.lnyocly.zhiying.domain.library.adapter.repository.AssetRepository;
@@ -13,9 +14,14 @@ import io.github.lnyocly.zhiying.domain.music.adapter.port.MusicGenerationPort;
 import io.github.lnyocly.zhiying.domain.music.adapter.repository.MusicTaskRepository;
 import io.github.lnyocly.zhiying.domain.music.model.MusicTask;
 import io.github.lnyocly.zhiying.domain.music.model.MusicTaskStatus;
+import io.github.lnyocly.zhiying.domain.studio.adapter.repository.ProjectRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
+
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.time.Instant;
 import java.util.List;
@@ -41,12 +47,16 @@ class MusicCaseImplTest {
     private final FakeStorage storage = new FakeStorage();
     private final FakeAssets assets = new FakeAssets();
     private final FakeAssetFiles assetFiles = new FakeAssetFiles();
+    private final ProjectRepository projects = mock(ProjectRepository.class);
     private MusicCaseImpl service;
 
     @BeforeEach
     void setUp() {
+        when(projects.findRole("p1", "user-1")).thenReturn(ProjectRepository.ROLE_OWNER);
         service = new MusicCaseImpl(tasks, music, storage,
-                new GeneratedAssetRegistrar(assets, assetFiles, new io.github.lnyocly.zhiying.cases.library.FakeLibraryObjects()), () -> "user-1");
+                new GeneratedAssetRegistrar(assets, assetFiles, new io.github.lnyocly.zhiying.cases.library.FakeLibraryObjects()),
+                () -> "user-1",
+                new ProjectAccessGuard(projects, () -> "user-1"));
         service.pollIntervalMs = 20;
     }
 
@@ -108,8 +118,30 @@ class MusicCaseImplTest {
         MusicTaskResponseDTO created = service.submit(new SunoMusicRequestDTO(
                 "p1", "x", null, null, null, null, null, null));
         MusicCaseImpl other = new MusicCaseImpl(tasks, music, storage,
-                new GeneratedAssetRegistrar(assets, assetFiles, new io.github.lnyocly.zhiying.cases.library.FakeLibraryObjects()), () -> "user-2");
+                new GeneratedAssetRegistrar(assets, assetFiles, new io.github.lnyocly.zhiying.cases.library.FakeLibraryObjects()),
+                () -> "user-2",
+                new ProjectAccessGuard(projects, () -> "user-2"));
         assertThrows(ApiProblem.class, () -> other.get(created.taskId()));
+    }
+
+    @Test
+    void submitRejectsNonMemberAndViewerBeforeCallingProvider() {
+        when(projects.findRole("p1", "viewer-1")).thenReturn(ProjectRepository.ROLE_VIEWER);
+        MusicCaseImpl outsider = new MusicCaseImpl(tasks, music, storage,
+                new GeneratedAssetRegistrar(assets, assetFiles, new io.github.lnyocly.zhiying.cases.library.FakeLibraryObjects()),
+                () -> "outsider",
+                new ProjectAccessGuard(projects, () -> "outsider"));
+        MusicCaseImpl viewer = new MusicCaseImpl(tasks, music, storage,
+                new GeneratedAssetRegistrar(assets, assetFiles, new io.github.lnyocly.zhiying.cases.library.FakeLibraryObjects()),
+                () -> "viewer-1",
+                new ProjectAccessGuard(projects, () -> "viewer-1"));
+
+        ApiProblem notFound = assertThrows(ApiProblem.class, () -> outsider.submit(request("未授权 BGM")));
+        assertEquals(HttpStatus.NOT_FOUND, notFound.status());
+        ApiProblem forbidden = assertThrows(ApiProblem.class, () -> viewer.submit(request("只读协作者 BGM")));
+        assertEquals(HttpStatus.FORBIDDEN, forbidden.status());
+        assertEquals(null, music.lastSubmission, "鉴权失败前不得调用上游 Suno 渠道");
+        assertEquals(0, tasks.latest.size());
     }
 
     @Test
