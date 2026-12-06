@@ -251,3 +251,15 @@ test("batch.completed 生命周期事件：再取一次最终快照后停止轮�
   await flush(10_000);
   expect(getGenerationBatch).toHaveBeenCalledTimes(2);
 });
+
+test("错误回退条与单任务失败消息都声明 role=alert", () => {
+  render(<BatchProductionBoard detail={null} error="拉取批进度失败" onCancel={() => {}} onRetry={() => {}} />);
+  expect(document.querySelector("[data-batch-board]")?.getAttribute("role")).toBe("alert");
+  act(() => root!.unmount());
+
+  const detail = detailOf("running", ["failed"]);
+  detail.items[0].task = { taskId: "gen_0", status: "failed", assetIds: [], error: { code: "UPSTREAM_ERR", message: "上游超时" } };
+  render(<BatchProductionBoard detail={detail} onCancel={() => {}} onRetry={() => {}} />);
+  const alert = document.querySelector('[data-batch-board-item="0"] [role="alert"]');
+  expect(alert?.textContent).toContain("上游超时");
+});

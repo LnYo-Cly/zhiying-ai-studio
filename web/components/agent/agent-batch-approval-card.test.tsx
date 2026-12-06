@@ -253,7 +253,9 @@ test("硬错误：模型不可用的项标出错误且整批不能提交，取�
   ));
   render();
   await flush(0);
-  expect(item(0).querySelector("[data-batch-item-error]")?.textContent).toContain("model is not enabled");
+  const itemError = item(0).querySelector("[data-batch-item-error]");
+  expect(itemError?.textContent).toContain("model is not enabled");
+  expect(itemError?.getAttribute("role")).toBe("alert");
   expect(submitButton().disabled).toBe(true);
   await click(item(0).querySelector<HTMLElement>("input[data-batch-select]")!);
   await flush(300);
@@ -267,4 +269,35 @@ test("积分不足只是 warning：给出提示但仍可提交", async () => {
   await flush(0);
   expect(document.querySelector("[data-batch-warning]")?.textContent).toContain("积分不足");
   expect(submitButton().disabled).toBe(false);
+});
+
+test("提交进行中锁定批准/拒绝/全选按钮防止重复提交，失败后以 alert 展示错误", async () => {
+  render();
+  await flush(0);
+  let rejectSubmit!: (reason?: unknown) => void;
+  onSubmit.mockImplementationOnce(() => new Promise<void>((_, reject) => { rejectSubmit = reject; }));
+
+  act(() => submitButton().click());
+  expect(submitButton().disabled).toBe(true);
+  expect(button("[data-batch-reject]").disabled).toBe(true);
+  expect(document.querySelector<HTMLInputElement>("[data-batch-select-all]")!.disabled).toBe(true);
+
+  await act(async () => { rejectSubmit(new Error("网络异常，请重试")); });
+  expect(submitButton().disabled).toBe(false);
+  expect(button("[data-batch-reject]").disabled).toBe(false);
+  const submitErr = document.querySelector("[data-batch-submit-error]");
+  expect(submitErr?.getAttribute("role")).toBe("alert");
+  expect(submitErr?.textContent).toContain("网络异常，请重试");
+});
+
+test("全部不选按拒绝提交失败时同样展示 submitError alert", async () => {
+  render();
+  await flush(0);
+  onSubmit.mockRejectedValueOnce(new Error("会话已失效"));
+  await click(document.querySelector<HTMLElement>("[data-batch-select-all]")!);
+  await flush(0);
+  await click(submitButton());
+  const submitErr = document.querySelector("[data-batch-submit-error]");
+  expect(submitErr?.getAttribute("role")).toBe("alert");
+  expect(submitErr?.textContent).toContain("会话已失效");
 });

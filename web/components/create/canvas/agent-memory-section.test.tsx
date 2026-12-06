@@ -94,6 +94,9 @@ test("打开区块加载开关与记忆列表", async () => {
   assert.equal(loadEnabledMock.mock.calls.length, 1);
   assert.equal(loadMemoriesMock.mock.calls.length, 1);
   assert.ok(document.querySelector("[data-agent-memory-list]"), "应渲染记忆列表");
+  assert.equal(byAttr("data-agent-memory-notice")?.getAttribute("role"), "status");
+  assert.match(byLabel("记忆类别")?.className ?? "", /\bborder-line\b/);
+  assert.match(byLabel("搜索记忆")?.className ?? "", /\bborder-line\b/);
   assert.match(text(), /林澈：雨夜侦探/);
   assert.match(text(), /角色/);
 });

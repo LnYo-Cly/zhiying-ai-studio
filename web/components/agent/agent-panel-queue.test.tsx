@@ -46,7 +46,9 @@ test("运行中可排队：输入区保持可编辑，排队消息可撤回", ()
 test("发送失败暂停时提示并可继续", () => {
   const onResumeQueue = vi.fn();
   render({ queuedMessages: [{ id: "q1", text: "下一条" }], onRemoveQueued: () => {}, queuePaused: true, onResumeQueue });
-  expect(document.body.textContent).toContain("已暂停 1 条排队消息");
+  const notice = document.querySelector('[aria-label="排队消息"] [role="alert"]');
+  expect(notice?.textContent).toContain("已暂停 1 条排队消息");
+  expect(notice?.className).toContain("text-accent-warning");
   const resume = [...document.querySelectorAll("button")].find((button) => button.textContent === "继续发送")!;
   act(() => resume.click());
   expect(onResumeQueue).toHaveBeenCalledOnce();
