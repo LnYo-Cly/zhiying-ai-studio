@@ -92,14 +92,19 @@ public interface ICreativeCatalogDao {
                    i.usage_count as "usageCount", i.status,
                    i.model_constraints::text as "modelConstraintsJson",
                    case when f.user_id is null then false else true end as favorited
-            from creative_catalog_usage u
+            from (
+              select item_id, max(created_at) as last_used_at
+              from creative_catalog_usage
+              where user_id = #{userId}
+              group by item_id
+            ) u
             join creative_catalog_item i on i.id = u.item_id
             left join creative_catalog_favorite f
               on f.item_id = i.id and f.user_id = #{userId}
-            where u.user_id = #{userId}
-              and i.status = 'active'
+            where i.status = 'active'
+              and (i.author_id = 'official' or i.author_id = #{userId})
               <if test="kind != null and kind != ''">and i.kind = #{kind}</if>
-            order by u.created_at desc
+            order by u.last_used_at desc, i.id asc
             limit #{limit}
             </script>
             """)

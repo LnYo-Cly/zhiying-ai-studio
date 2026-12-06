@@ -247,53 +247,60 @@ public class AssetCaseImpl implements IAssetCase {
         return LibraryObjects.isReusable(storage, object);
     }
 
-    @Transactional
     public InitiateUploadResponseDTO initiateUpload(
             String projectId, String assetId, InitiateUploadRequestDTO request) {
         requireProject(projectId, ProjectRepository.ROLE_EDITOR);
         requireAssetWrite(assetId);
-        AssetEntity asset = requireAsset(projectId, assetId);
+        requireAsset(projectId, assetId);
         String fileKind = supportedFileKind(request.kind());
         LibraryObjectEntity object = objects.findByHash(request.contentHash());
+        // 存储可达性探测（HTTP HEAD/磁盘 I/O）放在事务外，避免秒传握手期间长占数据库连接池。
         if (!reusableObject(object)) {
             // 未命中或对象已不可达:让客户端真的上传字节,由 upload 重新落盘并复活对象行。
             return InitiateUploadResponseDTO.uploadRequired();
         }
         // 判重命中（秒传）:只建幂等引用行,零物理写。
-        AssetFileEntity file = ensureFileRow(
-                assetId, fileKind, object, request.fileName(), request.contentType(), Instant.now());
+        InitiateUploadResponseDTO response = inTransaction(() -> {
+            AssetEntity asset = requireAsset(projectId, assetId);
+            AssetFileEntity file = ensureFileRow(
+                    assetId, fileKind, object, request.fileName(), request.contentType(), Instant.now());
+            return InitiateUploadResponseDTO.ready(file.getId(), deliveryUrl(asset, file));
+        });
         audit.record(currentUser.userId(), "asset.upload.dedup", assetId, "success");
-        return InitiateUploadResponseDTO.ready(file.getId(), deliveryUrl(asset, file));
+        return response;
     }
 
-    @Transactional
     public AssetFileResponseDTO completeUpload(
             String projectId, String assetId, CompleteUploadRequestDTO request) {
         requireProject(projectId, ProjectRepository.ROLE_EDITOR);
         requireAssetWrite(assetId);
-        AssetEntity asset = requireAsset(projectId, assetId);
+        requireAsset(projectId, assetId);
         String fileKind = supportedFileKind(request.kind());
         LibraryObjectEntity object = objects.findByHash(request.contentHash());
         if (!reusableObject(object)) {
             throw new ApiProblem(HttpStatus.CONFLICT, "asset_upload_required",
                     "对象未就绪,请先上传字节再 complete", true);
         }
-        Instant now = Instant.now();
-        AssetFileEntity file = ensureFileRow(
-                assetId, fileKind, object, request.fileName(), object.getContentType(), now);
-        mergeMediaMetadata(asset, request.metadata());
-        if (asset.getStorageUri() == null || asset.getStorageUri().isBlank()) {
-            asset.setStorageUri(object.getStorageUri());
-        }
-        if ("preview".equals(fileKind)) {
-            asset.setPreviewUri(object.getStorageUri());
-        }
-        asset.setUpdatedAt(now);
-        if (assets.updateOwned(asset) != 1) {
-            throw assetNotFound();
-        }
+        AssetFileResponseDTO response = inTransaction(() -> {
+            AssetEntity asset = requireAsset(projectId, assetId);
+            Instant now = Instant.now();
+            AssetFileEntity file = ensureFileRow(
+                    assetId, fileKind, object, request.fileName(), object.getContentType(), now);
+            mergeMediaMetadata(asset, request.metadata());
+            if (asset.getStorageUri() == null || asset.getStorageUri().isBlank()) {
+                asset.setStorageUri(object.getStorageUri());
+            }
+            if ("preview".equals(fileKind)) {
+                asset.setPreviewUri(object.getStorageUri());
+            }
+            asset.setUpdatedAt(now);
+            if (assets.updateOwned(asset) != 1) {
+                throw assetNotFound();
+            }
+            return toResponse(asset, file);
+        });
         audit.record(currentUser.userId(), "asset.upload.complete", assetId, "success");
-        return toResponse(asset, file);
+        return response;
     }
 
     /** 客户端提取的媒体元数据并入 asset.metadata 的 media 键（整体替换该键）。 */
