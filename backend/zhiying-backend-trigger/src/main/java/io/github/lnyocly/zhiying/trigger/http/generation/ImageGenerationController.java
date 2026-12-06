@@ -1,5 +1,6 @@
 package io.github.lnyocly.zhiying.trigger.http.generation;
 
+import io.github.lnyocly.zhiying.api.error.ApiProblem;
 import io.github.lnyocly.zhiying.cases.generation.IImageGenerationCase;
 import io.github.lnyocly.zhiying.api.generation.dto.*;
 import jakarta.validation.Valid;
@@ -41,6 +42,8 @@ public class ImageGenerationController {
                             .map(stored -> new ImageGenerationResponseDTO.ImageItem(stored.storageUri()))
                             .toList();
             return ResponseEntity.ok(new ImageGenerationResponseDTO(images, request.model(), request.prompt()));
+        } catch (ApiProblem problem) {
+            throw problem;
         } catch (Exception ex) {
             log.warn("image generation failed for model={}: {}", request.model(), ex.toString());
             return ResponseEntity.internalServerError().build();
@@ -61,6 +64,8 @@ public class ImageGenerationController {
             List<ImageGenerationResponseDTO.ImageItem> images =
                     List.of(new ImageGenerationResponseDTO.ImageItem(url));
             return ResponseEntity.ok(new ImageGenerationResponseDTO(images, request.model(), request.prompt()));
+        } catch (ApiProblem problem) {
+            throw problem;
         } catch (Exception ex) {
             log.warn("image edit failed for model={}: {}", request.model(), ex.toString());
             return ResponseEntity.internalServerError().build();

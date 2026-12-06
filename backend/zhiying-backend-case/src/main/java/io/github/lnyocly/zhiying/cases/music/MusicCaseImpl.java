@@ -4,6 +4,7 @@ import io.github.lnyocly.zhiying.api.error.ApiProblem;
 import io.github.lnyocly.zhiying.api.music.dto.MusicTaskResponseDTO;
 import io.github.lnyocly.zhiying.api.music.dto.SunoMusicRequestDTO;
 import io.github.lnyocly.zhiying.cases.library.GeneratedAssetRegistrar;
+import io.github.lnyocly.zhiying.cases.studio.ProjectAccessGuard;
 import io.github.lnyocly.zhiying.domain.identity.adapter.port.CurrentUserPort;
 import io.github.lnyocly.zhiying.domain.library.adapter.port.StorageService;
 import io.github.lnyocly.zhiying.domain.music.adapter.port.MusicGenerationPort;
@@ -40,6 +41,7 @@ public class MusicCaseImpl implements IMusicCase {
     private final StorageService storage;
     private final GeneratedAssetRegistrar assets;
     private final CurrentUserPort currentUser;
+    private final ProjectAccessGuard accessGuard;
 
     // ponytail: 轮询参数写死（5s/10min，Suno 一首歌通常 1-2 分钟）；
     // 渠道变慢或多并发时再外提配置/并发化。测试可缩短 interval。
@@ -50,12 +52,14 @@ public class MusicCaseImpl implements IMusicCase {
             Thread.ofVirtual().name("music-bgm-", 1).factory());
 
     public MusicCaseImpl(MusicTaskRepository tasks, MusicGenerationPort music, StorageService storage,
-                         GeneratedAssetRegistrar assets, CurrentUserPort currentUser) {
+                         GeneratedAssetRegistrar assets, CurrentUserPort currentUser,
+                         ProjectAccessGuard accessGuard) {
         this.tasks = tasks;
         this.music = music;
         this.storage = storage;
         this.assets = assets;
         this.currentUser = currentUser;
+        this.accessGuard = accessGuard;
     }
 
     @Override
@@ -67,6 +71,7 @@ public class MusicCaseImpl implements IMusicCase {
             throw problem(HttpStatus.UNPROCESSABLE_ENTITY, "music_invalid_request",
                     "prompt / gptDescriptionPrompt / tags 至少提供一项");
         }
+        accessGuard.requireAccess(request.projectId(), ProjectAccessGuard.ROLE_EDITOR);
         String userId = currentUser.userId();
         String providerTaskId;
         try {
