@@ -106,6 +106,7 @@ class PaymentCaseImplTest {
 
     static class FakeGateway implements PaymentGateway {
         boolean verify = true;
+        boolean configured = true;
         final AtomicInteger created = new AtomicInteger();
 
         public PaymentOrder createOrder(String userId, int amountCents, int credits, String planId) {
@@ -122,6 +123,11 @@ class PaymentCaseImplTest {
         public String gatewayName() {
             return "epay";
         }
+
+        @Override
+        public boolean isConfigured() {
+            return configured;
+        }
     }
 
     static class Rig {
@@ -129,6 +135,8 @@ class PaymentCaseImplTest {
         final FakeGateway gateway = new FakeGateway();
         final AtomicInteger grants = new AtomicInteger();
         final List<Integer> grantAmounts = new ArrayList<>();
+        final List<String> grantRefTypes = new ArrayList<>();
+        final List<String> grantRefIds = new ArrayList<>();
         final AtomicInteger assignCalls = new AtomicInteger();
         final Map<String, PlanEntity> plans = new LinkedHashMap<>();
         final PaymentCaseImpl service;
@@ -136,9 +144,11 @@ class PaymentCaseImplTest {
         Rig() {
             CreditCaseImpl credits = new CreditCaseImpl(null, null) {
                 @Override
-                public void grant(String userId, int amount, String note) {
+                public void grantForRef(String userId, int amount, String refType, String refId, String note) {
                     grants.incrementAndGet();
                     grantAmounts.add(amount);
+                    grantRefTypes.add(refType);
+                    grantRefIds.add(refId);
                 }
             };
             SubscriptionCaseImpl subscriptions = new SubscriptionCaseImpl(null) {
@@ -158,7 +168,9 @@ class PaymentCaseImplTest {
         PaymentOrder newPaidOrder() {
             PaymentOrder o = service.createOrder("u1", null, 500, 100);
             service.handleCallback("epay", Map.of(
-                    "out_trade_no", o.gatewayOrderId(), "trade_status", "TRADE_SUCCESS"));
+                    "out_trade_no", o.gatewayOrderId(),
+                    "trade_status", "TRADE_SUCCESS",
+                    "money", "5.00"));
             return orders.findById(o.id());
         }
     }
@@ -191,13 +203,17 @@ class PaymentCaseImplTest {
         Rig r = rig();
         PaymentOrder o = r.service.createOrder("u1", null, 500, 100);
         Map<String, String> params = Map.of(
-                "out_trade_no", o.gatewayOrderId(), "trade_status", "TRADE_SUCCESS");
+                "out_trade_no", o.gatewayOrderId(),
+                "trade_status", "TRADE_SUCCESS",
+                "money", "5.00");
 
         assertEquals("success", r.service.handleCallback("epay", params));
         assertEquals("paid", r.orders.findById(o.id()).status());
         assertNotNull(r.orders.findById(o.id()).completedAt());
         assertEquals(1, r.grants.get());
         assertEquals(List.of(100), r.grantAmounts);
+        assertEquals(List.of("payment_order"), r.grantRefTypes);
+        assertEquals(List.of(o.id()), r.grantRefIds);
 
         // 重复回调：直接返回 success，不重复入账
         assertEquals("success", r.service.handleCallback("epay", params));
@@ -211,6 +227,7 @@ class PaymentCaseImplTest {
         pro.setId("pro");
         pro.setPriceCents(2900);
         pro.setCreditsMonthly(1000);
+        pro.setEnabled(true);
         r.plans.put("pro", pro);
 
         PaymentOrder o = r.service.createOrder("u1", "pro", null, null);
@@ -218,9 +235,51 @@ class PaymentCaseImplTest {
         assertEquals(1000, o.credits());
 
         r.service.handleCallback("epay", Map.of(
-                "out_trade_no", o.gatewayOrderId(), "trade_status", "TRADE_SUCCESS"));
+                "out_trade_no", o.gatewayOrderId(),
+                "trade_status", "TRADE_SUCCESS",
+                "money", "29"));
         assertEquals(1, r.grants.get());
         assertEquals(1, r.assignCalls.get());
+    }
+
+    @Test
+    void amountMismatchOrMissingMoneyRejectsSuccessCallbackWithoutGrant() {
+        Rig r = rig();
+        PaymentOrder o = r.service.createOrder("u1", null, 500, 100);
+
+        for (Map<String, String> badParams : List.of(
+                Map.of("out_trade_no", o.gatewayOrderId(), "trade_status", "TRADE_SUCCESS"),
+                Map.of("out_trade_no", o.gatewayOrderId(), "trade_status", "TRADE_SUCCESS", "money", "0.01"),
+                Map.of("out_trade_no", o.gatewayOrderId(), "trade_status", "TRADE_SUCCESS", "money", "5.001"),
+                Map.of("out_trade_no", o.gatewayOrderId(), "trade_status", "TRADE_SUCCESS", "money", "abc"))) {
+            ApiProblem problem = assertThrows(ApiProblem.class,
+                    () -> r.service.handleCallback("epay", badParams));
+            assertEquals(HttpStatus.BAD_REQUEST, problem.status());
+            assertEquals("AMOUNT_MISMATCH", problem.code());
+        }
+        assertEquals("pending", r.orders.findById(o.id()).status());
+        assertEquals(0, r.grants.get());
+    }
+
+    @Test
+    void disabledPlanAndUnconfiguredGatewayAreRejected() {
+        Rig r = rig();
+        PlanEntity disabled = new PlanEntity();
+        disabled.setId("legacy");
+        disabled.setPriceCents(1900);
+        disabled.setCreditsMonthly(500);
+        disabled.setEnabled(false);
+        r.plans.put("legacy", disabled);
+
+        ApiProblem disabledErr = assertThrows(ApiProblem.class,
+                () -> r.service.createOrder("u1", "legacy", null, null));
+        assertEquals("PLAN_DISABLED", disabledErr.code());
+
+        r.gateway.configured = false;
+        ApiProblem gwErr = assertThrows(ApiProblem.class,
+                () -> r.service.createOrder("u1", null, 500, 100));
+        assertEquals(HttpStatus.SERVICE_UNAVAILABLE, gwErr.status());
+        assertEquals("PAYMENT_GATEWAY_NOT_CONFIGURED", gwErr.code());
     }
 
     @Test
@@ -251,7 +310,9 @@ class PaymentCaseImplTest {
 
         // 已关单订单收到延迟回调：CAS 失败 -> 返回 success 但不入账
         assertEquals("success", r.service.handleCallback("epay", Map.of(
-                "out_trade_no", o.gatewayOrderId(), "trade_status", "TRADE_SUCCESS")));
+                "out_trade_no", o.gatewayOrderId(),
+                "trade_status", "TRADE_SUCCESS",
+                "money", "5.00")));
         assertEquals("closed", r.orders.findById(o.id()).status());
         assertEquals(0, r.grants.get());
     }

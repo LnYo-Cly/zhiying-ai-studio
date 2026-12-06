@@ -105,6 +105,19 @@ class CreditCaseImplTest {
         assertEquals(94, accounts.balance);
     }
 
+    @Test
+    void grantForRefIsIdempotentByExternalReference() {
+        Accounts accounts = new Accounts(100);
+        Ledger ledger = new Ledger();
+        CreditCaseImpl service = new CreditCaseImpl(accounts, ledger, new Reservations());
+
+        service.grantForRef("user-1", 500, "payment_order", "pay_order_1", "支付订单 pay_order_1");
+        service.grantForRef("user-1", 500, "payment_order", "pay_order_1", "重复回调");
+
+        assertEquals(600, accounts.balance);
+        assertEquals(1, ledger.countByRef("payment_order", "pay_order_1"));
+    }
+
     private static final class Accounts implements CreditAccountRepository {
         private int balance;
         private int frozen;
