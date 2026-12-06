@@ -81,6 +81,24 @@ public interface IAssetDao {
     );
 
     @Select("""
+            select exists (
+              select 1
+              from library_asset a
+              join v_project_access pa on pa.project_id = a.project_id
+              left join library_asset_file f on f.asset_id = a.id
+              where pa.user_id = #{userId}
+                and a.deleted_at is null
+                and (a.storage_uri = #{storageUri}
+                     or a.preview_uri = #{storageUri}
+                     or f.storage_uri = #{storageUri})
+            )
+            """)
+    boolean canReadStorageUri(
+            @Param("userId") String userId,
+            @Param("storageUri") String storageUri
+    );
+
+    @Select("""
             select id, project_id, owner_user_id, type, name, status, tags, metadata,
                    storage_uri, preview_uri, deleted_at, created_at, updated_at
             from library_asset

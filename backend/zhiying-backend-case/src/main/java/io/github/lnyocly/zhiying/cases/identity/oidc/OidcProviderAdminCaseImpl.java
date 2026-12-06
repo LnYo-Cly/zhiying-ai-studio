@@ -14,6 +14,7 @@ import io.github.lnyocly.zhiying.domain.identity.model.entity.ExternalAccountEnt
 import io.github.lnyocly.zhiying.domain.identity.model.entity.OidcProviderEntity;
 import io.github.lnyocly.zhiying.domain.identity.model.entity.UserEntity;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -127,7 +128,11 @@ public class OidcProviderAdminCaseImpl {
             // 删除配置却留下外部身份指向不存在的东西是最坏的组合（§4.1）
             throw problem(HttpStatus.CONFLICT, "oidc_provider_in_use", "该提供方仍有外部身份关联，只能停用");
         }
-        providers.deleteById(id);
+        try {
+            providers.deleteById(id);
+        } catch (DataIntegrityViolationException inUse) {
+            throw problem(HttpStatus.CONFLICT, "oidc_provider_in_use", "该提供方仍有外部身份关联，只能停用");
+        }
         client.invalidate(existing.getIssuer());
         audit.record(actor(), "admin.oidc_provider.delete", existing.getCode(), "success");
     }

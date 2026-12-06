@@ -284,6 +284,21 @@ class OidcAuthControllerTest {
         assertEquals("usr_2", accounts.findByIssuerAndSubject(ISSUER, "subject-1").getUserId());
     }
 
+    /** link 流程：回调期间账号被停用 → 拒绝绑定并跳回 auth_forbidden。 */
+    @Test
+    void linkRejectsAccountDisabledBeforeCallback() throws Exception {
+        org.mockito.Mockito.when(currentUser.userId()).thenReturn("usr_1");
+        String state = link();
+        users.put(new UserEntity("usr_1", "creator@example.test", "creator@example.test", "Creator",
+                "disabled", "user", Instant.now(), Instant.now()));
+
+        mvc.perform(get("/api/v1/auth/oidc/" + CODE + "/callback")
+                        .param("code", "auth-code").param("state", state)
+                        .cookie(new Cookie("zhiying_oidc_state", state)))
+                .andExpect(redirectedUrl("/login?oidcError=auth_forbidden"));
+        assertNull(accounts.findByIssuerAndSubject(ISSUER, "subject-1"));
+    }
+
     @Test
     void idpErrorRedirectsWithFixedEnumOnly() throws Exception {
         String state = authorize();

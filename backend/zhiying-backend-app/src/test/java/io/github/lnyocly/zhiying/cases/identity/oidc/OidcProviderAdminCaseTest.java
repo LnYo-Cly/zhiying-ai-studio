@@ -108,6 +108,17 @@ class OidcProviderAdminCaseTest {
     }
 
     @Test
+    void concurrentBindDuringDeleteTranslatesFkViolationTo409() {
+        OidcProviderResponseDTO created = providerCase.create(request("corp", "s"));
+        providers.failDeleteWithFk = true;
+
+        ApiProblem conflict = assertThrows(ApiProblem.class, () -> providerCase.delete(created.id()));
+
+        assertEquals(HttpStatus.CONFLICT, conflict.status());
+        assertEquals("oidc_provider_in_use", conflict.code());
+    }
+
+    @Test
     void adminDefaultRoleIsRejected() {
         OidcProviderRequestDTO request = new OidcProviderRequestDTO("corp", "Corp", "https://idp.example.test",
                 "client", "s", null, "RS256", null, null, false, "manual", "admin", false, true);
@@ -277,7 +288,12 @@ class OidcProviderAdminCaseTest {
             return 1;
         }
 
+        boolean failDeleteWithFk;
+
         public int deleteById(String id) {
+            if (failDeleteWithFk) {
+                throw new org.springframework.dao.DataIntegrityViolationException("identity_external_account_provider_id_fkey");
+            }
             return byId.remove(id) == null ? 0 : 1;
         }
     }

@@ -257,6 +257,11 @@ public class OidcLoginCaseImpl {
     }
 
     private CallbackResult linkIdentity(OidcProviderEntity provider, OidcLoginAttempt attempt, OidcIdTokenClaims claims) {
+        UserEntity target = users.findById(attempt.linkUserId());
+        if (target == null || !"active".equals(target.getStatus())) {
+            audit.record(attempt.linkUserId(), "auth.oidc.link", provider.getCode(), "forbidden");
+            throw problem(HttpStatus.FORBIDDEN, "auth_forbidden", "账号不可用");
+        }
         ExternalAccountEntity existing = externalAccounts.findByIssuerAndSubject(provider.getIssuer(), claims.subject());
         if (existing != null && !existing.getUserId().equals(attempt.linkUserId())) {
             audit.record(attempt.linkUserId(), "auth.oidc.link", provider.getCode(), "identity_taken",

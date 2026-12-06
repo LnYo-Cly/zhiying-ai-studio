@@ -2,8 +2,10 @@ package io.github.lnyocly.zhiying.cases.studio;
 
 import io.github.lnyocly.zhiying.domain.identity.adapter.repository.UserRepository;
 import io.github.lnyocly.zhiying.domain.identity.model.entity.UserEntity;
+import io.github.lnyocly.zhiying.domain.library.adapter.repository.AssetFileRepository;
 import io.github.lnyocly.zhiying.domain.library.adapter.repository.AssetRepository;
 import io.github.lnyocly.zhiying.domain.library.model.entity.AssetEntity;
+import io.github.lnyocly.zhiying.domain.library.model.entity.AssetFileEntity;
 import io.github.lnyocly.zhiying.domain.studio.adapter.repository.ProjectMemberRepository;
 import io.github.lnyocly.zhiying.domain.studio.adapter.repository.ProjectRepository;
 import io.github.lnyocly.zhiying.domain.studio.adapter.repository.ProjectWorkspaceRepository;
@@ -60,6 +62,9 @@ class CollaborativeMutationDbTest {
     AssetRepository assets;
 
     @Autowired
+    AssetFileRepository assetFiles;
+
+    @Autowired
     JdbcTemplate jdbc;
 
     @Autowired
@@ -67,6 +72,7 @@ class CollaborativeMutationDbTest {
 
     @AfterEach
     void cleanup() {
+        jdbc.update("delete from library_asset_file where asset_id in (?, ?)", ASSET_BY_EDITOR, ASSET_BY_OWNER);
         jdbc.update("delete from library_asset where project_id = ?", PROJECT);
         jdbc.update("delete from studio_project_workspace where project_id = ?", PROJECT);
         jdbc.update("delete from studio_project_member where project_id = ?", PROJECT);
@@ -123,5 +129,31 @@ class CollaborativeMutationDbTest {
             assertEquals(0, workspaces.insert(first));
             assertNotNull(workspaces.find(PROJECT));
         });
+    }
+
+    @Test
+    void canReadStorageUriEnforcesProjectAccessAcrossAssetAndFiles() {
+        seedProjectAndCollaborators();
+        Instant now = Instant.now();
+        String mainUri = "rustfs://col/" + SUFFIX + "/main.mp4";
+        String previewUri = "rustfs://col/" + SUFFIX + "/preview.jpg";
+        String fileUri = "rustfs://col/" + SUFFIX + "/extra.png";
+        assets.insert(new AssetEntity(ASSET_BY_OWNER, PROJECT, OWNER, "video", "clip.mp4",
+                "active", "[]", "{}", mainUri, previewUri, null, now, now));
+        assetFiles.insert(new AssetFileEntity("asf_" + SUFFIX, ASSET_BY_OWNER, "other", fileUri,
+                "0".repeat(64), 12L, "extra.png", "image/png", now));
+
+        String outsider = "usr_out_" + SUFFIX;
+        for (String uri : new String[]{mainUri, previewUri, fileUri}) {
+            assertEquals(true, assets.canReadStorageUri(OWNER, uri));
+            assertEquals(true, assets.canReadStorageUri(EDITOR, uri));
+            assertEquals(true, assets.canReadStorageUri(VIEWER, uri));
+            assertEquals(false, assets.canReadStorageUri(outsider, uri));
+        }
+
+        // 软删后即使原成员也不得再读取该 storageUri
+        assertEquals(1, assets.softDeleteOwned(PROJECT, ASSET_BY_OWNER, OWNER, Instant.now(), Instant.now()));
+        assertEquals(false, assets.canReadStorageUri(OWNER, mainUri));
+        assertEquals(false, assets.canReadStorageUri(OWNER, fileUri));
     }
 }
