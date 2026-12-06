@@ -351,6 +351,102 @@ class AuthServiceTest {
         assertNotNull(session.accessToken());
     }
 
+    @Test
+    void resetPasswordRevokesAllPendingTokensAndKicksActiveSessions() {
+        service.register(register("creator@example.com", "A"));
+        service.verifyEmail(mailer.lastToken);
+        String userId = users.findByEmailNormalized("creator@example.com").getId();
+
+        service.forgotPassword("creator@example.com");
+        String firstToken = resetMailer.lastToken;
+        service.forgotPassword("creator@example.com");
+        String secondToken = resetMailer.lastToken;
+
+        assertTrue(service.resetPassword(secondToken, "brand-new-password-ok").ok());
+        assertEquals(List.of(userId), tokens.kickedUserIds);
+
+        // 先前签发的另一枚重置 token 也被一并吊销，不能再改密
+        ApiProblem revoked = assertThrows(ApiProblem.class,
+                () -> service.resetPassword(firstToken, "hijacked-password-ok"));
+        assertEquals(HttpStatus.UNAUTHORIZED, revoked.status());
+        assertEquals("auth_password_reset_invalid", revoked.code());
+    }
+
+    @Test
+    void resetPasswordRejectsConcurrentCasLossWithoutChangingPassword() {
+        service.register(register("creator@example.com", "A"));
+        service.verifyEmail(mailer.lastToken);
+        String userId = users.findByEmailNormalized("creator@example.com").getId();
+        String beforeHash = credentials.findByUserId(userId).getPasswordHash();
+        service.forgotPassword("creator@example.com");
+        String token = resetMailer.lastToken;
+
+        resets.failNextMarkUsed = true;
+        ApiProblem lostCas = assertThrows(ApiProblem.class,
+                () -> service.resetPassword(token, "raced-new-password-ok"));
+
+        assertEquals(HttpStatus.UNAUTHORIZED, lostCas.status());
+        assertEquals("auth_password_reset_invalid", lostCas.code());
+        assertEquals(beforeHash, credentials.findByUserId(userId).getPasswordHash());
+        assertTrue(tokens.kickedUserIds.isEmpty());
+    }
+
+    @Test
+    void disabledUserCannotVerifyEmailResetPasswordOrReceiveResetMail() {
+        service.register(register("banned@example.com", "B"));
+        String verifyToken = mailer.lastToken;
+        UserEntity user = users.findByEmailNormalized("banned@example.com");
+        users.updateStatus(user.getId(), "disabled", Instant.now());
+
+        // 禁用账号点旧邮箱验证链接不得被重新激活
+        ApiProblem verifyBlocked = assertThrows(ApiProblem.class, () -> service.verifyEmail(verifyToken));
+        assertEquals(HttpStatus.FORBIDDEN, verifyBlocked.status());
+        assertEquals("auth_forbidden", verifyBlocked.code());
+        assertEquals("disabled", users.findById(user.getId()).getStatus());
+
+        // 禁用账号发起密码找回：静默不发信，响应形状不变
+        var sent = service.forgotPassword("banned@example.com");
+        assertEquals("banned@example.com", sent.email());
+        assertNull(resetMailer.lastToken);
+
+        // 已有历史重置 token 在账号被禁用后亦不得生效
+        resets.insert(new PasswordResetTokenEntity("rst_banned", user.getId(), sha256("pre-ban-token"),
+                Instant.now().plusSeconds(600), null, Instant.now()));
+        ApiProblem resetBlocked = assertThrows(ApiProblem.class,
+                () -> service.resetPassword("pre-ban-token", "brand-new-password-ok"));
+        assertEquals(HttpStatus.FORBIDDEN, resetBlocked.status());
+        assertEquals("auth_forbidden", resetBlocked.code());
+    }
+
+    @Test
+    void refreshForDisabledUserRevokesFreshlyMintedSessionAndToken() {
+        service.register(register("creator@example.com", "A"));
+        AuthSessionResponseDTO session = service.verifyEmail(mailer.lastToken);
+        String userId = session.user().userId();
+        users.updateStatus(userId, "disabled", Instant.now());
+
+        ApiProblem err = assertThrows(ApiProblem.class, () -> service.refresh(session.refreshToken()));
+        assertEquals(HttpStatus.UNAUTHORIZED, err.status());
+        assertEquals("auth_token_invalid", err.code());
+        assertTrue(tokens.loggedOut);
+        assertNotNull(tokens.deletedRefreshToken);
+        assertEquals(List.of(userId), tokens.kickedUserIds);
+    }
+
+    @Test
+    void forgotPasswordDoesNotHoldTransactionAcrossSmtpSend() throws NoSuchMethodException {
+        assertNull(AuthCaseImpl.class
+                .getMethod("forgotPassword", String.class)
+                .getAnnotation(org.springframework.transaction.annotation.Transactional.class));
+        service.register(register("creator@example.com", "A"));
+        service.verifyEmail(mailer.lastToken);
+        resetMailer.failNext = true;
+
+        var response = service.forgotPassword("creator@example.com");
+        assertEquals("creator@example.com", response.email());
+        assertTrue(audits.stream().anyMatch(a -> "auth.forgot_password".equals(a.getAction()) && "mail_failed".equals(a.getResult())));
+    }
+
     private static String sha256(String value) {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
@@ -542,6 +638,7 @@ class AuthServiceTest {
 
     private static class InMemoryPasswordResets implements io.github.lnyocly.zhiying.domain.identity.adapter.repository.PasswordResetTokenRepository {
         private final Map<String, io.github.lnyocly.zhiying.domain.identity.model.entity.PasswordResetTokenEntity> byHash = new HashMap<>();
+        private boolean failNextMarkUsed;
 
         @Override
         public io.github.lnyocly.zhiying.domain.identity.model.entity.PasswordResetTokenEntity findValid(String tokenHash, Instant now) {
@@ -560,11 +657,30 @@ class AuthServiceTest {
 
         @Override
         public int markUsed(String id, Instant usedAt) {
-            byHash.values().stream()
-                    .filter(token -> token.getId().equals(id))
-                    .findFirst()
-                    .ifPresent(token -> token.setUsedAt(usedAt));
+            if (failNextMarkUsed) {
+                failNextMarkUsed = false;
+                return 0;
+            }
+            var found = byHash.values().stream()
+                    .filter(token -> token.getId().equals(id) && token.getUsedAt() == null)
+                    .findFirst();
+            if (found.isEmpty()) {
+                return 0;
+            }
+            found.get().setUsedAt(usedAt);
             return 1;
+        }
+
+        @Override
+        public int revokeAllByUser(String userId, Instant usedAt) {
+            int count = 0;
+            for (var token : byHash.values()) {
+                if (userId.equals(token.getUserId()) && token.getUsedAt() == null) {
+                    token.setUsedAt(usedAt);
+                    count++;
+                }
+            }
+            return count;
         }
     }
 
@@ -601,12 +717,13 @@ class AuthServiceTest {
         private String lastUserId;
         private boolean loggedOut;
         private String deletedRefreshToken;
+        private final List<String> kickedUserIds = new ArrayList<>();
 
         @Override
         public SessionTokenPort.TokenPair create(String userId) {
             lastUserId = userId;
             sequence++;
-            return new SessionTokenPort.TokenPair(userId, "access-" + sequence, "refresh-" + userId, 900, 604800);
+            return new SessionTokenPort.TokenPair(userId, "access-" + sequence, "refresh-" + sequence, 900, 604800);
         }
 
         @Override
@@ -622,7 +739,7 @@ class AuthServiceTest {
 
         @Override
         public void kickout(String userId) {
-            // unused in auth unit tests
+            kickedUserIds.add(userId);
         }
     }
 
@@ -651,9 +768,14 @@ class AuthServiceTest {
     private static class FakeResetMailer implements io.github.lnyocly.zhiying.domain.identity.adapter.port.PasswordResetMailPort {
         private String lastTo;
         private String lastToken;
+        private boolean failNext;
 
         @Override
         public void send(String to, String displayName, String token, long expiresInSeconds) {
+            if (failNext) {
+                failNext = false;
+                throw new IllegalStateException("smtp timeout");
+            }
             lastTo = to;
             lastToken = token;
         }

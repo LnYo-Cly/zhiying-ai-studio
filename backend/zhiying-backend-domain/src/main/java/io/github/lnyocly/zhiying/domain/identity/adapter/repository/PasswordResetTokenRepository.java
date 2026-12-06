@@ -7,4 +7,5 @@ public interface PasswordResetTokenRepository {
     PasswordResetTokenEntity findValid(String tokenHash, Instant now);
     int insert(PasswordResetTokenEntity token);
     int markUsed(String id, Instant usedAt);
+    int revokeAllByUser(String userId, Instant usedAt);
 }

@@ -34,4 +34,12 @@ public interface IPasswordResetTokenDao {
               and used_at is null
             """)
     int markUsed(@Param("id") String id, @Param("usedAt") Instant usedAt);
+
+    @Update("""
+            update identity_password_reset
+            set used_at = #{usedAt}
+            where user_id = #{userId}
+              and used_at is null
+            """)
+    int revokeAllByUser(@Param("userId") String userId, @Param("usedAt") Instant usedAt);
 }

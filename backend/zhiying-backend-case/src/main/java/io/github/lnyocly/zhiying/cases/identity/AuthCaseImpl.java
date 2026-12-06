@@ -95,8 +95,7 @@ public class AuthCaseImpl implements IAuthCase {
         this.passwordResetTimeoutSeconds = passwordResetTimeoutSeconds;
     }
 
-    /** 密码找回：无论邮箱是否注册都返回同一形状（防账号枚举）；命中才发信。 */
-    @Transactional
+    /** 密码找回：无论邮箱是否注册都返回同一形状（防账号枚举）；命中且未禁用才发信，不跨 SMTP 持有 DB 事务。 */
     public io.github.lnyocly.zhiying.api.identity.dto.ForgotPasswordSentResponseDTO forgotPassword(String email) {
         if (ssoEnforcement.requiredFor(email)) {
             // 强制 SSO 的域：静默不发信，响应形状与未命中完全一致（§5.3、裁决 #13）
@@ -104,7 +103,7 @@ public class AuthCaseImpl implements IAuthCase {
         }
         String normalized = normalizeEmail(email);
         io.github.lnyocly.zhiying.domain.identity.model.entity.UserEntity user = users.findByEmailNormalized(normalized);
-        if (user != null) {
+        if (user != null && !"disabled".equals(user.getStatus())) {
             Instant now = Instant.now();
             String token = randomToken();
             resets.insert(new io.github.lnyocly.zhiying.domain.identity.model.entity.PasswordResetTokenEntity(
@@ -121,7 +120,7 @@ public class AuthCaseImpl implements IAuthCase {
         return new io.github.lnyocly.zhiying.api.identity.dto.ForgotPasswordSentResponseDTO(email, passwordResetTimeoutSeconds);
     }
 
-    /** 重置密码：token 一次性、30 分钟有效；成功后更新凭证并吊销全部重置 token。 */
+    /** 重置密码：token 一次性 CAS 消费、30 分钟有效；成功后更新凭证、吊销全部重置 token 并踢出旧会话。 */
     @Transactional
     public io.github.lnyocly.zhiying.api.identity.dto.ResetPasswordResponseDTO resetPassword(String token, String newPassword) {
         Instant now = Instant.now();
@@ -134,17 +133,26 @@ public class AuthCaseImpl implements IAuthCase {
         if (user == null) {
             throw problem(HttpStatus.NOT_FOUND, "auth_password_reset_user_missing", "账号不存在");
         }
+        if ("disabled".equals(user.getStatus())) {
+            audit.record(user.getId(), "auth.reset_password", user.getId(), "forbidden");
+            throw problem(HttpStatus.FORBIDDEN, "auth_forbidden", "账号不可用");
+        }
         if (ssoEnforcement.requiredFor(user.getEmail())) {
             // 强制 SSO 的域禁止「凭邮件重置设密码」，否则等于绕过只用 SSO（裁决 #13）
             audit.record(user.getId(), "auth.reset_password", user.getId(), "sso_required");
             throw problem(HttpStatus.FORBIDDEN, "auth_sso_required", "该邮箱域必须使用企业 SSO 登录");
+        }
+        if (resets.markUsed(reset.getId(), now) != 1) {
+            audit.record(user.getId(), "auth.reset_password", user.getId(), "denied");
+            throw problem(HttpStatus.UNAUTHORIZED, "auth_password_reset_invalid", "重置链接无效或已过期");
         }
         // 无凭证行 = OIDC 建号用户没有密码（§4.4）：凭邮箱所有权设置第一个密码，不是 404
         String passwordHash = passwordHasher.encode(newPassword);
         if (credentials.updatePasswordHash(user.getId(), passwordHash, now) == 0) {
             credentials.insert(new UserCredentialEntity(user.getId(), passwordHash, now));
         }
-        resets.markUsed(reset.getId(), now);
+        resets.revokeAllByUser(user.getId(), now);
+        tokens.kickout(user.getId());
         audit.record(reset.getUserId(), "auth.reset_password", reset.getUserId(), "success");
         return new io.github.lnyocly.zhiying.api.identity.dto.ResetPasswordResponseDTO(true);
     }
@@ -208,6 +216,10 @@ public class AuthCaseImpl implements IAuthCase {
         if (user == null) {
             throw problem(HttpStatus.UNAUTHORIZED, "auth_email_verification_invalid", "邮箱验证链接无效或已过期");
         }
+        if ("disabled".equals(user.getStatus())) {
+            audit.record(user.getId(), "auth.verify_email", user.getId(), "forbidden");
+            throw problem(HttpStatus.FORBIDDEN, "auth_forbidden", "账号不可用");
+        }
         if (verifications.markUsed(verification.getId(), now) != 1) {
             throw problem(HttpStatus.UNAUTHORIZED, "auth_email_verification_invalid", "邮箱验证链接无效或已过期");
         }
@@ -253,6 +265,9 @@ public class AuthCaseImpl implements IAuthCase {
         SessionTokenPort.TokenPair pair = tokens.refresh(refreshToken);
         UserEntity user = users.findById(pair.userId());
         if (user == null || !"active".equals(user.getStatus())) {
+            // refresh 已经签发新 access/refresh 对，发现账号已禁用或不存在时立即撤销，防止泄漏活跃会话
+            tokens.logout(pair.refreshToken());
+            tokens.kickout(pair.userId());
             throw problem(HttpStatus.UNAUTHORIZED, "auth_token_invalid", "登录态无效或已过期");
         }
         audit.record(user.getId(), "auth.refresh", user.getId(), "success");
