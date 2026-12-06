@@ -24,11 +24,14 @@ import io.github.lnyocly.zhiying.domain.studio.adapter.repository.ProjectReposit
 import io.github.lnyocly.zhiying.api.error.ApiProblem;
 import io.github.lnyocly.zhiying.cases.operations.AuditLogCaseImpl;
 import io.github.lnyocly.zhiying.cases.operations.FeatureFlagCaseImpl;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
@@ -66,20 +69,24 @@ public class AssetCaseImpl implements IAssetCase {
     private final FeatureFlagCaseImpl featureFlags;
     private final AuditLogCaseImpl audit;
     private final io.github.lnyocly.zhiying.cases.studio.ProjectAccessGuard accessGuard;
+    private final TransactionTemplate transactions;
 
     public AssetCaseImpl(
-            ProjectRepository projects,
-            AssetRepository assets,
-            AssetFileRepository files,
-            LibraryObjectRepository objects,
-            CurrentUserPort currentUser,
-            StorageService storage,
-            AssetDeliverySigner deliverySigner,
-            ObjectMapper objectMapper,
-            FeatureFlagCaseImpl featureFlags,
-            AuditLogCaseImpl audit,
-            io.github.lnyocly.zhiying.cases.studio.ProjectAccessGuard accessGuard
-    ) {
+            ProjectRepository projects, AssetRepository assets, AssetFileRepository files,
+            LibraryObjectRepository objects, CurrentUserPort currentUser, StorageService storage,
+            AssetDeliverySigner deliverySigner, ObjectMapper objectMapper, FeatureFlagCaseImpl featureFlags,
+            AuditLogCaseImpl audit, io.github.lnyocly.zhiying.cases.studio.ProjectAccessGuard accessGuard) {
+        this(projects, assets, files, objects, currentUser, storage, deliverySigner,
+                objectMapper, featureFlags, audit, accessGuard, null);
+    }
+
+    @Autowired
+    public AssetCaseImpl(
+            ProjectRepository projects, AssetRepository assets, AssetFileRepository files,
+            LibraryObjectRepository objects, CurrentUserPort currentUser, StorageService storage,
+            AssetDeliverySigner deliverySigner, ObjectMapper objectMapper, FeatureFlagCaseImpl featureFlags,
+            AuditLogCaseImpl audit, io.github.lnyocly.zhiying.cases.studio.ProjectAccessGuard accessGuard,
+            PlatformTransactionManager transactionManager) {
         this.projects = projects;
         this.assets = assets;
         this.accessGuard = accessGuard;
@@ -91,6 +98,7 @@ public class AssetCaseImpl implements IAssetCase {
         this.objectMapper = objectMapper;
         this.featureFlags = featureFlags;
         this.audit = audit;
+        this.transactions = transactionManager == null ? null : new TransactionTemplate(transactionManager);
     }
 
     public AssetListResponseDTO list(String projectId, String type, String status) {
@@ -159,11 +167,10 @@ public class AssetCaseImpl implements IAssetCase {
         return toResponse(asset);
     }
 
-    @Transactional
     public AssetFileResponseDTO upload(String projectId, String assetId, String kind, MultipartFile file) {
         requireProject(projectId, ProjectRepository.ROLE_EDITOR);
         requireAssetWrite(assetId);
-        AssetEntity asset = requireAsset(projectId, assetId);
+        requireAsset(projectId, assetId);
         String fileKind = supportedFileKind(kind);
         byte[] bytes;
         try {
@@ -171,26 +178,35 @@ public class AssetCaseImpl implements IAssetCase {
         } catch (IOException exception) {
             throw new ApiProblem(HttpStatus.BAD_REQUEST, "asset_file_read_failed", "文件读取失败", false);
         }
+        // 大文件读取与内容寻址落盘放在事务外，避免上传网络/磁盘 I/O 长占数据库连接池。
         LibraryObjects.StoredObject saved = LibraryObjects.storeDeduped(
                 objects, storage, projectId, assetId, fileKind,
                 bytes, file.getOriginalFilename(), file.getContentType());
         LibraryObjectEntity object = saved.object();
         StorageService.StoredFile stored = saved.stored();
-        Instant now = Instant.now();
-        AssetFileEntity assetFile = ensureFileRow(
-                assetId, fileKind, object, stored.originalFilename(), stored.contentType(), now);
-        if (asset.getStorageUri() == null || asset.getStorageUri().isBlank()) {
-            asset.setStorageUri(object.getStorageUri());
-        }
-        if ("preview".equals(fileKind)) {
-            asset.setPreviewUri(object.getStorageUri());
-        }
-        asset.setUpdatedAt(now);
-        if (assets.updateOwned(asset) != 1) {
-            throw assetNotFound();
-        }
+        AssetFileResponseDTO response = inTransaction(() -> {
+            AssetEntity asset = requireAsset(projectId, assetId);
+            Instant now = Instant.now();
+            AssetFileEntity assetFile = ensureFileRow(
+                    assetId, fileKind, object, stored.originalFilename(), stored.contentType(), now);
+            if (asset.getStorageUri() == null || asset.getStorageUri().isBlank()) {
+                asset.setStorageUri(object.getStorageUri());
+            }
+            if ("preview".equals(fileKind)) {
+                asset.setPreviewUri(object.getStorageUri());
+            }
+            asset.setUpdatedAt(now);
+            if (assets.updateOwned(asset) != 1) {
+                throw assetNotFound();
+            }
+            return toResponse(asset, assetFile);
+        });
         audit.record(currentUser.userId(), "asset.upload", assetId, "success");
-        return toResponse(asset, assetFile);
+        return response;
+    }
+
+    private <T> T inTransaction(java.util.function.Supplier<T> action) {
+        return transactions == null ? action.get() : transactions.execute(status -> action.get());
     }
 
     /**

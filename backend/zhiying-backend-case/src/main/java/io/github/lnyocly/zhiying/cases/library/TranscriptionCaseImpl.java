@@ -15,9 +15,12 @@ import io.github.lnyocly.zhiying.domain.library.adapter.repository.AssetTranscri
 import io.github.lnyocly.zhiying.domain.library.model.entity.AssetEntity;
 import io.github.lnyocly.zhiying.domain.library.model.entity.AssetTranscriptEntity;
 import io.github.lnyocly.zhiying.domain.library.model.entity.TranscriptSegment;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
 import java.util.List;
@@ -42,6 +45,7 @@ public class TranscriptionCaseImpl implements ITranscriptionCase {
     private final AsrTranscriptionPort asr;
     private final AuditLogCaseImpl audit;
     private final IEntitlementCase entitlements;
+    private final TransactionTemplate transactions;
 
     public TranscriptionCaseImpl(
             AssetRepository assets,
@@ -53,6 +57,21 @@ public class TranscriptionCaseImpl implements ITranscriptionCase {
             AuditLogCaseImpl audit,
             IEntitlementCase entitlements
     ) {
+        this(assets, transcripts, currentUser, storage, audioExtract, asr, audit, entitlements, null);
+    }
+
+    @Autowired
+    public TranscriptionCaseImpl(
+            AssetRepository assets,
+            AssetTranscriptRepository transcripts,
+            CurrentUserPort currentUser,
+            StorageService storage,
+            AudioExtractPort audioExtract,
+            AsrTranscriptionPort asr,
+            AuditLogCaseImpl audit,
+            IEntitlementCase entitlements,
+            PlatformTransactionManager transactionManager
+    ) {
         this.assets = assets;
         this.transcripts = transcripts;
         this.currentUser = currentUser;
@@ -61,10 +80,10 @@ public class TranscriptionCaseImpl implements ITranscriptionCase {
         this.asr = asr;
         this.audit = audit;
         this.entitlements = entitlements;
+        this.transactions = transactionManager == null ? null : new TransactionTemplate(transactionManager);
     }
 
     @Override
-    @Transactional
     public TranscriptResponseDTO transcribe(String assetId) {
         String userId = currentUser.userId();
         // entitlements-v1：粗粒度功能门先行——在资产查找/存储读/FFmpeg/ASR 之前统一拒绝。
@@ -72,7 +91,9 @@ public class TranscriptionCaseImpl implements ITranscriptionCase {
         AssetEntity asset = requireReadable(assetId, userId);
         requireOwner(asset, userId);
         requireTranscribable(asset);
+        requireAudioExtractAvailable();
 
+        // 存储读取、FFmpeg 抽音轨与外部 ASR HTTP 均在事务外执行，避免长耗时 I/O 占死连接池。
         byte[] mediaBytes = storage.read(asset.getStorageUri()).content();
         byte[] audioBytes = extractAudioTrack(mediaBytes);
         AsrTranscriptionPort.AsrResult result = transcribeViaProvider(userId, audioBytes);
@@ -86,7 +107,7 @@ public class TranscriptionCaseImpl implements ITranscriptionCase {
                 result.segments(),
                 now,
                 now);
-        transcripts.upsert(entity);
+        inTransaction(() -> transcripts.upsert(entity));
         audit.record(userId, "asset.transcribe", assetId, "success");
         return toResponse(entity);
     }
@@ -136,17 +157,28 @@ public class TranscriptionCaseImpl implements ITranscriptionCase {
         }
     }
 
-    private byte[] extractAudioTrack(byte[] mediaBytes) {
+    private void requireAudioExtractAvailable() {
         if (!audioExtract.available()) {
             throw new ApiProblem(HttpStatus.SERVICE_UNAVAILABLE, "asr_provider_unavailable",
                     "ffmpeg 不可用，无法抽取音轨", true);
         }
+    }
+
+    private byte[] extractAudioTrack(byte[] mediaBytes) {
         try {
             return audioExtract.extract(mediaBytes);
         } catch (Exception exception) {
             throw new ApiProblem(HttpStatus.BAD_REQUEST, "asset_not_transcribable",
                     "音轨抽取失败：" + exception.getMessage(), false);
         }
+    }
+
+    private void inTransaction(Runnable action) {
+        if (transactions == null) {
+            action.run();
+            return;
+        }
+        transactions.executeWithoutResult(status -> action.run());
     }
 
     private AsrTranscriptionPort.AsrResult transcribeViaProvider(String userId, byte[] audioBytes) {

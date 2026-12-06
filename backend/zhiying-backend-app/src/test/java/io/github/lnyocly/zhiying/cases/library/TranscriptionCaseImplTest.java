@@ -142,11 +142,39 @@ class TranscriptionCaseImplTest {
         ApiProblem problem = assertThrows(ApiProblem.class, () -> service.transcribe("ast_video"));
         assertEquals("asr_provider_unavailable", problem.code());
         assertEquals(HttpStatus.SERVICE_UNAVAILABLE, problem.status());
+        assertEquals(0, storage.readCalls);
 
         audioExtract.available = true;
         audioExtract.failure = new IllegalStateException("ffmpeg audio extraction failed (exit=1): no audio stream");
         problem = assertThrows(ApiProblem.class, () -> service.transcribe("ast_video"));
         assertEquals("asset_not_transcribable", problem.code());
+        assertEquals(1, storage.readCalls);
+    }
+
+    @Test
+    void transcribeRunsStorageFfmpegAndAsrOutsideTransaction() throws Exception {
+        RecordingTransactionManager tx = new RecordingTransactionManager();
+        boolean[] txDuringRead = { true };
+        boolean[] txDuringExtract = { true };
+        boolean[] txDuringAsr = { true };
+        boolean[] txDuringUpsert = { false };
+        storage.onRead = () -> txDuringRead[0] = tx.isActive();
+        audioExtract.onExtract = () -> txDuringExtract[0] = tx.isActive();
+        asr.onTranscribe = () -> txDuringAsr[0] = tx.isActive();
+        transcripts.onUpsert = () -> txDuringUpsert[0] = tx.isActive();
+        TranscriptionCaseImpl txService = new TranscriptionCaseImpl(
+                assets, transcripts, currentUser, storage, audioExtract, asr, audit(), entitlements, tx);
+
+        txService.transcribe("ast_video");
+
+        assertEquals(false, TranscriptionCaseImpl.class
+                .getMethod("transcribe", String.class)
+                .isAnnotationPresent(org.springframework.transaction.annotation.Transactional.class));
+        assertEquals(false, txDuringRead[0]);
+        assertEquals(false, txDuringExtract[0]);
+        assertEquals(false, txDuringAsr[0]);
+        assertEquals(true, txDuringUpsert[0]);
+        assertEquals(1, tx.commits());
     }
 
     @Test
@@ -236,6 +264,7 @@ class TranscriptionCaseImplTest {
 
     private static final class InMemoryTranscripts implements AssetTranscriptRepository {
         private final Map<String, AssetTranscriptEntity> byId = new HashMap<>();
+        private Runnable onUpsert;
 
         @Override
         public AssetTranscriptEntity findByAsset(String assetId) {
@@ -244,6 +273,9 @@ class TranscriptionCaseImplTest {
 
         @Override
         public void upsert(AssetTranscriptEntity transcript) {
+            if (onUpsert != null) {
+                onUpsert.run();
+            }
             byId.put(transcript.assetId(), transcript);
         }
 
@@ -263,6 +295,8 @@ class TranscriptionCaseImplTest {
     }
 
     private static final class FakeStorage implements StorageService {
+        private int readCalls;
+        private Runnable onRead;
 
         /** 测试替身:默认视为对象存在,保持既有去重行为;需要模拟缺失时覆写本方法。 */
         @Override
@@ -287,6 +321,10 @@ class TranscriptionCaseImplTest {
 
         @Override
         public StoredContent read(String storageUri) {
+            readCalls++;
+            if (onRead != null) {
+                onRead.run();
+            }
             return new StoredContent("media-bytes".getBytes(), "video/mp4");
         }
 
@@ -298,6 +336,7 @@ class TranscriptionCaseImplTest {
     private static final class FakeAudioExtract implements AudioExtractPort {
         private boolean available = true;
         private RuntimeException failure;
+        private Runnable onExtract;
 
         @Override
         public boolean available() {
@@ -306,6 +345,9 @@ class TranscriptionCaseImplTest {
 
         @Override
         public byte[] extract(byte[] mediaBytes) {
+            if (onExtract != null) {
+                onExtract.run();
+            }
             if (failure != null) {
                 throw failure;
             }
@@ -337,6 +379,7 @@ class TranscriptionCaseImplTest {
     private static final class FakeAsr implements AsrTranscriptionPort {
         private RuntimeException failure;
         private String lastUserId;
+        private Runnable onTranscribe;
         private List<TranscriptSegment> nextSegments =
                 List.of(new TranscriptSegment("0", 0.08, 6.8, "欢迎来到知影。", "1"));
 
@@ -348,6 +391,9 @@ class TranscriptionCaseImplTest {
         @Override
         public AsrResult transcribe(String userId, byte[] audioBytes) {
             this.lastUserId = userId;
+            if (onTranscribe != null) {
+                onTranscribe.run();
+            }
             if (failure != null) {
                 throw failure;
             }
