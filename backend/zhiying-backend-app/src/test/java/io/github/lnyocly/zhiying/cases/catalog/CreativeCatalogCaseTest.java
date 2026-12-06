@@ -140,6 +140,21 @@ class CreativeCatalogCaseTest {
         }
     }
 
+    @Test
+    void extremePageNumberDoesNotOverflowAndBlankDeleteReturnsNotFound() {
+        FakeCatalog repo = new FakeCatalog();
+        CreativeCatalogCaseImpl useCase = new CreativeCatalogCaseImpl(repo, () -> "usr_1", new ObjectMapper());
+        var page = useCase.list(null, null, null, false, Integer.MAX_VALUE, 20);
+        assertTrue(page.items().isEmpty());
+        assertEquals(1L, page.total());
+        var mine = useCase.listMine(null, Integer.MAX_VALUE, 20);
+        assertTrue(mine.items().isEmpty());
+        assertEquals(1L, mine.total());
+        var err = org.junit.jupiter.api.Assertions.assertThrows(
+                io.github.lnyocly.zhiying.api.error.ApiProblem.class, () -> useCase.deleteMine("   "));
+        assertEquals(org.springframework.http.HttpStatus.NOT_FOUND, err.status());
+    }
+
     private static void assertInvalidField(CreativeCatalogCaseImpl useCase,
                                            com.fasterxml.jackson.databind.node.ObjectNode payload,
                                            String field) {

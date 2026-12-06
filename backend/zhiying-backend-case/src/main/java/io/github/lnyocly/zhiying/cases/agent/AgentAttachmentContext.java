@@ -62,6 +62,7 @@ final class AgentAttachmentContext {
                 }
             }
             for (SendMessageRequestDTO.Attachment attachment : request.attachments()) {
+                if (attachment == null) continue;
                 if (sb.isEmpty()) sb.append("\n\n[用户引用]\n");
                 if ("node".equals(attachment.kind()) && attachment.nodeId() != null) {
                     sb.append("- 画布节点「").append(nodeTitles.getOrDefault(attachment.nodeId(), attachment.nodeId()))
@@ -72,7 +73,8 @@ final class AgentAttachmentContext {
             }
         }
         appendWorldbookContext(request, sb);
-        return sb.isEmpty() ? request.text() : request.text() + sb;
+        String base = request.text() == null ? "" : request.text();
+        return sb.isEmpty() ? base : base + sb;
     }
 
     /** 世界书设定段：快照 worldbookEntries 整段拼入；条目数超快照上限时注明截断。 */
@@ -111,7 +113,7 @@ final class AgentAttachmentContext {
         }
         List<String> uris = new ArrayList<>();
         for (SendMessageRequestDTO.Attachment attachment : request.attachments()) {
-            if (!"asset".equals(attachment.kind()) || attachment.assetId() == null) continue;
+            if (attachment == null || !"asset".equals(attachment.kind()) || attachment.assetId() == null) continue;
             String dataUri = imageDataUri(attachment.assetId(), userId);
             if (dataUri != null) uris.add(dataUri);
         }

@@ -93,4 +93,19 @@ class ComposerSubmissionAdminCaseTest {
                 org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
                 org.mockito.ArgumentMatchers.any(), anyInt(), anyInt());
     }
+
+    @Test
+    void extremePageNumberDoesNotOverflowIntoNegativeOffset() {
+        ComposerSubmissionRepository repository = mock(ComposerSubmissionRepository.class);
+        when(repository.countForAdmin(null, null, null)).thenReturn(7L);
+        IComposerSubmissionAdminCase adminCase = new ComposerSubmissionAdminCaseImpl(repository);
+
+        ComposerSubmissionAdminPageResponseDTO page = adminCase.list(null, null, null, Integer.MAX_VALUE, 20);
+
+        assertTrue(page.items().isEmpty());
+        assertEquals(7L, page.total());
+        verify(repository, org.mockito.Mockito.never()).listForAdmin(
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any(), anyInt(), anyInt());
+    }
 }
