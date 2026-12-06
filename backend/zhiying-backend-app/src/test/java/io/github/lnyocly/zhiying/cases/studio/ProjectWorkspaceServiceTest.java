@@ -110,6 +110,16 @@ class ProjectWorkspaceServiceTest {
     }
 
     @Test
+    void concurrentInitialInsertWithSameContentReplaysCommittedSnapshot() {
+        workspaces.raceInitialInsertWithSameDoc = true;
+
+        ProjectWorkspaceResponseDTO replayed = service.save(PROJECT_ID, request(PROJECT_ID, 0, "首次并发保存"));
+
+        assertEquals(1, replayed.revision());
+        assertEquals("首次并发保存", replayed.workflow().path("title").asText());
+    }
+
+    @Test
     void doesNotMaskStorageFailuresAsWorkspaceConflicts() {
         workspaces.failNextInsert(new IllegalStateException("database unavailable"));
 
@@ -223,6 +233,7 @@ class ProjectWorkspaceServiceTest {
     private static class InMemoryWorkspaces implements ProjectWorkspaceRepository {
         private final Map<String, ProjectWorkspaceEntity> values = new ConcurrentHashMap<>();
         private RuntimeException nextInsertFailure;
+        private boolean raceInitialInsertWithSameDoc;
 
         void failNextInsert(RuntimeException exception) {
             nextInsertFailure = exception;
@@ -240,8 +251,13 @@ class ProjectWorkspaceServiceTest {
                 nextInsertFailure = null;
                 throw failure;
             }
+            if (raceInitialInsertWithSameDoc) {
+                raceInitialInsertWithSameDoc = false;
+                values.put(workspace.getProjectId(), workspace);
+                return 0;
+            }
             if (values.putIfAbsent(workspace.getProjectId(), workspace) != null) {
-                throw new IllegalStateException("duplicate workspace");
+                return 0;
             }
             return 1;
         }

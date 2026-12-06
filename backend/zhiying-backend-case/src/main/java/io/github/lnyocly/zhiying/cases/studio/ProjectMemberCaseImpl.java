@@ -96,7 +96,11 @@ public class ProjectMemberCaseImpl implements IProjectMemberCase {
             return toItem(existing);
         }
         ProjectMemberEntity member = new ProjectMemberEntity(projectId, user.getId(), role, null);
-        members.insert(member, currentUser.userId());
+        if (members.insert(member, currentUser.userId()) == 0) {
+            // 并发重复邀请（on conflict do nothing）：回退为幂等更新角色，不重复发通知
+            members.updateRole(projectId, user.getId(), role);
+            return toItem(members.find(projectId, user.getId()));
+        }
         if (notifications != null) notifications.trySend(user.getId(), "member_added", "你已被邀请加入协作项目",
                 String.format("角色：%s。打开项目即可与团队共同编辑画布。", "editor".equals(role) ? "可编辑" : "只读"), projectId);
         return toItem(members.find(projectId, user.getId()));

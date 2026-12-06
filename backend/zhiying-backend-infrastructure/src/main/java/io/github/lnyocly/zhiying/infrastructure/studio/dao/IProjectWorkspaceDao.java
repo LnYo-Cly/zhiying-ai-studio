@@ -53,6 +53,7 @@ public interface IProjectWorkspaceDao {
                 (project_id, document_json, revision, last_applied_seq, updated_at, updated_by)
             values (#{projectId}, cast(#{documentJson} as jsonb), #{revision}, #{lastAppliedSeq},
                     #{updatedAt}, #{updatedBy})
+            on conflict (project_id) do nothing
             """)
     int insert(ProjectWorkspaceEntity workspace);
 

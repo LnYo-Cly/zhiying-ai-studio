@@ -80,6 +80,15 @@ class ProjectMemberCaseTest {
     }
 
     @Test
+    void concurrentDuplicateInviteFallsBackToRoleUpdate() {
+        members.raceInsertOnce = true;
+        Item added = service.add(PROJECT, new AddProjectMemberRequestDTO(TEAMMATE_EMAIL, "editor"));
+        assertEquals("usr_mate", added.userId());
+        assertEquals("editor", added.role());
+        assertEquals(1, members.rows.size());
+    }
+
+    @Test
     void editorCannotManageMembers() {
         actingUser = "usr_mate";
         projects.roles.put("usr_mate", ProjectRepository.ROLE_EDITOR);
@@ -184,6 +193,7 @@ class ProjectMemberCaseTest {
 
     private static final class FakeMembers implements ProjectMemberRepository {
         private final List<ProjectMemberEntity> rows = new ArrayList<>();
+        private boolean raceInsertOnce;
 
         public List<ProjectMemberEntity> listByProject(String projectId) {
             List<ProjectMemberEntity> all = new ArrayList<>();
@@ -197,6 +207,11 @@ class ProjectMemberCaseTest {
         }
 
         public int insert(ProjectMemberEntity member, String invitedBy) {
+            if (raceInsertOnce) {
+                raceInsertOnce = false;
+                rows.add(new ProjectMemberEntity(member.getProjectId(), member.getUserId(), ProjectRepository.ROLE_VIEWER, Instant.now()));
+                return 0;
+            }
             rows.add(member);
             return 1;
         }

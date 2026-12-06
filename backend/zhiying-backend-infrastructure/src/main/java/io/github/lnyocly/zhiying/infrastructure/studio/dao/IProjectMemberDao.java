@@ -42,6 +42,7 @@ public interface IProjectMemberDao {
     @Insert("""
             insert into studio_project_member (id, project_id, user_id, role, invited_by, created_at)
             values (#{id}, #{projectId}, #{userId}, #{role}, #{invitedBy}, now())
+            on conflict (project_id, user_id) do nothing
             """)
     int insert(@Param("id") String id,
                @Param("projectId") String projectId,
