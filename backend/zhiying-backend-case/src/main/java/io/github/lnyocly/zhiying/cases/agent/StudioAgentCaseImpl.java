@@ -129,7 +129,7 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
                 generationTaskService, creditService, modelCatalog, userCredentials, skillSelection, payloads,
                 this.turnRunner, this::submitTurn, batchCase, new StudioAgentActionPolicy(accessGuard));
         this.asyncOps = new StudioAgentAsyncSupport(sessions, runs, reactGateway, modelCatalog,
-                payloads, this.turnRunner, this.bus, this::submitTurn);
+                userCredentials, payloads, this.turnRunner, this.bus, this::submitTurn);
     }
 
     public StudioAgentCaseImpl(

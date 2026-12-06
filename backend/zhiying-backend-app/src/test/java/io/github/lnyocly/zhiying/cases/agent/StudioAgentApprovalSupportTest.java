@@ -259,6 +259,32 @@ class StudioAgentApprovalSupportTest {
     }
 
     @Test
+    void batchApprovalTranscriptShowsItemCountInsteadOfNull() {
+        List<AgentMessageEntity> recorded = new ArrayList<>();
+        AgentMessageRepository recordingMessages = (AgentMessageRepository) Proxy.newProxyInstance(
+                StudioAgentApprovalSupportTest.class.getClassLoader(),
+                new Class<?>[] { AgentMessageRepository.class },
+                (proxy, method, args) -> {
+                    if ("insert".equals(method.getName())) {
+                        recorded.add((AgentMessageEntity) args[0]);
+                        return 1;
+                    }
+                    return List.of();
+                });
+        StudioAgentApprovalSupport batchSupport = new StudioAgentApprovalSupport(recordingMessages, runs, resolutions,
+                gateway, null, null, zeroCostCatalog(), null, null,
+                new StudioAgentPayloadMapper(new ObjectMapper()), null, submitted::add);
+
+        batchSupport.deliverApproval(session(), "w_batch",
+                new ApprovalDecisionRequestDTO("reject", "换个模型", null, null, null, null));
+
+        assertEquals(1, recorded.size());
+        String contentJson = recorded.get(0).getContentJson();
+        assertTrue(contentJson.contains("批量生成请求（2 项）"), contentJson);
+        assertTrue(!contentJson.contains("「null」"), "batch approval transcript must never render literal null: " + contentJson);
+    }
+
+    @Test
     void repeatedDeliveryReplaysWithoutDuplicatingResolution() {
         parkedApprovalRun();
         var support = support();

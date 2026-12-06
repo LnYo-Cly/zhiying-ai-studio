@@ -233,7 +233,7 @@ class FilmCompileCaseImplTest {
         assertEquals(FilmCompileStatus.SUCCEEDED, done.status());
         assertTrue(sawVirtualThread.get(), "multi-asset downloads should run on JDK 25 virtual threads");
         assertTrue(maxInFlight.get() >= 2, "distinct assets should download concurrently, maxInFlight=" + maxInFlight.get());
-        assertEquals(5, assets.findOwnedCalls.get(), "reused assetIds should only hit AssetRepository once each");
+        assertEquals(5, assets.findProjectCalls.get(), "reused assetIds should only hit AssetRepository once each");
         assertEquals(5, storage.readCalls.get(), "reused storage URIs should only download once each");
         assertEquals(List.of("one", "two", "three", "one"), compiler.lastClipContents);
         assertEquals(List.of("dub", "", "dub", ""), compiler.lastClipAudios.stream().map(a -> a == null ? "" : a).toList());
@@ -252,6 +252,49 @@ class FilmCompileCaseImplTest {
         assertEquals(FilmCompileStatus.FAILED, done.status());
         assertEquals("film_compile_failed", done.errorCode());
         assertTrue(done.errorMessage().contains("not stored"), done.errorMessage());
+    }
+
+    @Test
+    void collaboratorEditorCompilesTeammatesProjectAssetsAndRejectsCrossProjectAssets() {
+        assets.add("ast_owner_vid", "video", "rustfs://p/owner_vid.mp4");
+        assets.add("ast_owner_bgm", "audio", "rustfs://p/owner_bgm.mp3");
+        assets.owned.put("ast_foreign", new AssetEntity("ast_foreign", "p_other", "u2", "video", "n", "active",
+                "[]", "{}", "rustfs://other/v.mp4", null, null, Instant.now(), Instant.now()));
+        storage.files.put("rustfs://p/owner_vid.mp4", "owner-v".getBytes());
+        storage.files.put("rustfs://p/owner_bgm.mp3", "owner-b".getBytes());
+
+        FilmCompileCaseImpl editorCompile = new FilmCompileCaseImpl(
+                tasks, compiler, storage, assets, (CurrentUserPort) () -> "u2",
+                new GeneratedAssetRegistrar(assets, files, new io.github.lnyocly.zhiying.cases.library.FakeLibraryObjects()),
+                new ProjectAccessGuard(new AlwaysOwnerProjects(), () -> "u2"));
+
+        FilmCompileStatusResponseDTO response = editorCompile.create(new FilmCompileRequestDTO(
+                "p1", List.of(new FilmCompileRequestDTO.Shot("ast_owner_vid", "cut", null, null)),
+                "16:9", "ast_owner_bgm"));
+        assertEquals(FilmCompileStatus.SUCCEEDED, awaitTerminal(response.taskId()).status());
+
+        ApiProblem crossProject = assertThrows(ApiProblem.class, () -> editorCompile.create(request("ast_foreign")));
+        assertEquals("film_asset_not_found", crossProject.code());
+    }
+
+    @Test
+    void nullShotOrNonFiniteDurationRejectedWithUnprocessableEntity() {
+        List<FilmCompileRequestDTO.Shot> nullShotList = new ArrayList<>();
+        nullShotList.add(null);
+        ApiProblem nullShot = assertThrows(ApiProblem.class, () -> filmCompile.create(
+                new FilmCompileRequestDTO("p1", nullShotList, null, null)));
+        assertEquals("film_compile_invalid", nullShot.code());
+
+        ApiProblem nanDuration = assertThrows(ApiProblem.class, () -> filmCompile.create(
+                new FilmCompileRequestDTO("p1",
+                        List.of(new FilmCompileRequestDTO.Shot("ast_1", "cut", Double.NaN, null)), null, null)));
+        assertEquals("film_compile_invalid", nanDuration.code());
+
+        ApiProblem infDuration = assertThrows(ApiProblem.class, () -> filmCompile.create(
+                new FilmCompileRequestDTO("p1",
+                        List.of(new FilmCompileRequestDTO.Shot("ast_1", "cut", Double.POSITIVE_INFINITY, null)),
+                        null, null)));
+        assertEquals("film_compile_invalid", infDuration.code());
     }
 
     private static FilmCompileRequestDTO request(String... assetIds) {
@@ -354,7 +397,7 @@ class FilmCompileCaseImplTest {
     private static class FakeAssets implements AssetRepository {
         final Map<String, AssetEntity> owned = new ConcurrentHashMap<>();
         final List<AssetEntity> inserted = new CopyOnWriteArrayList<>();
-        final AtomicInteger findOwnedCalls = new AtomicInteger();
+        final AtomicInteger findProjectCalls = new AtomicInteger();
 
         void add(String assetId, String type, String storageUri) {
             owned.put(assetId, new AssetEntity(assetId, "p1", "u1", type, "n", "active",
@@ -368,8 +411,16 @@ class FilmCompileCaseImplTest {
 
         @Override
         public AssetEntity findOwned(String projectId, String assetId, String ownerUserId) {
-            findOwnedCalls.incrementAndGet();
-            return owned.get(assetId);
+            AssetEntity entity = owned.get(assetId);
+            return entity != null && projectId.equals(entity.getProjectId())
+                    && ownerUserId.equals(entity.getOwnerUserId()) ? entity : null;
+        }
+
+        @Override
+        public AssetEntity findByProject(String projectId, String assetId) {
+            findProjectCalls.incrementAndGet();
+            AssetEntity entity = owned.get(assetId);
+            return entity != null && projectId.equals(entity.getProjectId()) ? entity : null;
         }
 
         @Override

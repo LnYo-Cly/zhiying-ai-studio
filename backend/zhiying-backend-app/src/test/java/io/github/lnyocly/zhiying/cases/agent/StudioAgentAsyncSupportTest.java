@@ -7,6 +7,7 @@ import io.github.lnyocly.zhiying.domain.agent.adapter.repository.AgentSessionRep
 import io.github.lnyocly.zhiying.domain.agent.adapter.repository.ModelCatalogRepository;
 import io.github.lnyocly.zhiying.domain.agent.model.entity.AgentRunEntity;
 import io.github.lnyocly.zhiying.domain.agent.model.entity.AgentSessionEntity;
+import io.github.lnyocly.zhiying.domain.billing.adapter.repository.UserProviderCredentialRepository;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Proxy;
@@ -15,6 +16,8 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -61,7 +64,7 @@ class StudioAgentAsyncSupportTest {
             });
 
     private StudioAgentAsyncSupport support() {
-        return new StudioAgentAsyncSupport(sessions, runs, gateway, modelCatalog(),
+        return new StudioAgentAsyncSupport(sessions, runs, gateway, modelCatalog(), null,
                 new StudioAgentPayloadMapper(new ObjectMapper()), null, bus, submitted::add);
     }
 
@@ -69,8 +72,11 @@ class StudioAgentAsyncSupportTest {
         return (ModelCatalogRepository) Proxy.newProxyInstance(
                 StudioAgentAsyncSupportTest.class.getClassLoader(),
                 new Class<?>[] { ModelCatalogRepository.class },
-                (proxy, method, args) -> "findById".equals(method.getName())
-                        ? Map.of("creditCost", 1) : null);
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "findById" -> Map.of("creditCost", 5);
+                    case "enabledRoutePlatformCodes" -> Map.of("model_a", Set.of("openai"));
+                    default -> null;
+                });
     }
 
     private AgentRunEntity parkedRun() {
@@ -134,6 +140,30 @@ class StudioAgentAsyncSupportTest {
         List<String> events = new ArrayList<>();
         bus.subscribe(resume.getId(), 0, entry -> events.add(entry.type()));
         assertEquals(List.of("batch.completed"), events);
+    }
+
+    @Test
+    void byokUserScopedModelChargesZeroOnAsyncResume() {
+        sessions.session = session();
+        parkedRun();
+        AtomicInteger observedCost = new AtomicInteger(-1);
+        StudioAgentTurnRunner runner = new StudioAgentTurnRunner(sessions, null, runs, null, null,
+                gateway, null, new StudioAgentPayloadMapper(new ObjectMapper()), bus, null, null) {
+            @Override
+            void runAsyncResume(AgentSessionEntity session, AgentRunEntity run,
+                                Map<String, Object> waitDelivery, int chatCost, List<String> runtimeSkillNames) {
+                observedCost.set(chatCost);
+            }
+        };
+        UserProviderCredentialRepository creds = (UserProviderCredentialRepository) Proxy.newProxyInstance(
+                StudioAgentAsyncSupportTest.class.getClassLoader(),
+                new Class<?>[] { UserProviderCredentialRepository.class },
+                (proxy, method, args) -> "enabledPlatformCodes".equals(method.getName()) ? Set.of("openai") : Set.of());
+        StudioAgentAsyncSupport byokSupport = new StudioAgentAsyncSupport(sessions, runs, gateway, modelCatalog(),
+                creds, new StudioAgentPayloadMapper(new ObjectMapper()), runner, bus, Runnable::run);
+
+        assertTrue(byokSupport.deliverAsyncOperationResult("gen_42", Map.of("ok", true, "status", "succeeded")));
+        assertEquals(0, observedCost.get(), "BYOK user-scoped model must not be charged platform credits on async resume");
     }
 
     @Test

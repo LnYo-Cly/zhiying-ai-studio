@@ -135,6 +135,9 @@ public class StudioProjectMemorySupport implements AgentProjectMemoryExtractionP
         if (isBlank(request.userText()) && isBlank(request.assistantText())) {
             return 0;
         }
+        if (isBlank(request.userId()) || projects.findRole(request.projectId(), request.userId()) == null) {
+            return 0;
+        }
         if (!settings.isEnabled(request.projectId())) {
             return 0;
         }

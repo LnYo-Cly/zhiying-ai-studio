@@ -38,11 +38,14 @@ public class AgentApprovalAdminCaseImpl implements IAgentApprovalAdminCase {
                                                                   int page, int pageSize) {
         int size = pageSize <= 0 ? 20 : Math.min(pageSize, MAX_PAGE_SIZE);
         int current = page <= 0 ? 1 : page;
-        int offset = (current - 1) * size;
-        List<AgentApprovalResolutionItemResponseDTO> items = resolutions
-                .list(userId, sessionId, runId, verdict, offset, size).stream()
-                .map(this::toItem).toList();
+        long rawOffset = (long) (current - 1) * size;
         long total = resolutions.count(userId, sessionId, runId, verdict);
+        if (rawOffset > Integer.MAX_VALUE) {
+            return new AgentApprovalResolutionPageResponseDTO(List.of(), total, current, size);
+        }
+        List<AgentApprovalResolutionItemResponseDTO> items = resolutions
+                .list(userId, sessionId, runId, verdict, (int) rawOffset, size).stream()
+                .map(this::toItem).toList();
         return new AgentApprovalResolutionPageResponseDTO(items, total, current, size);
     }
 
@@ -59,12 +62,15 @@ public class AgentApprovalAdminCaseImpl implements IAgentApprovalAdminCase {
     public AgentPendingApprovalPageResponseDTO listPending(int page, int pageSize) {
         int size = pageSize <= 0 ? 20 : Math.min(pageSize, MAX_PAGE_SIZE);
         int current = page <= 0 ? 1 : page;
-        int offset = (current - 1) * size;
+        long rawOffset = (long) (current - 1) * size;
+        long total = runs.countByStatus("waiting_approval");
+        if (rawOffset > Integer.MAX_VALUE) {
+            return new AgentPendingApprovalPageResponseDTO(List.of(), total, current, size);
+        }
         List<AgentPendingApprovalItemResponseDTO> items = runs
-                .listByStatus("waiting_approval", offset, size).stream()
+                .listByStatus("waiting_approval", (int) rawOffset, size).stream()
                 .map(this::toPending).toList();
-        return new AgentPendingApprovalPageResponseDTO(
-                items, runs.countByStatus("waiting_approval"), current, size);
+        return new AgentPendingApprovalPageResponseDTO(items, total, current, size);
     }
 
     /** The parked run's result_json carries the wait identity the owner's decision targets. */
