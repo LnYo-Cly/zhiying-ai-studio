@@ -82,7 +82,7 @@ export function AgentThinkingLevelPicker({ model, disabled }: AgentThinkingLevel
               key={option}
               value={option}
               data-thinking-option={option}
-              className="gap-2 py-2 pr-8 text-xs focus:text-inherit focus:**:text-inherit"
+              className="gap-2 py-2 pr-8 text-[13px] focus:text-inherit focus:**:text-inherit"
             >
               <span>{thinkingLevelLabel(option)}</span>
             </DropdownMenuRadioItem>

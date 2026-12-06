@@ -50,7 +50,7 @@ export function BatchProductionBoard({ detail, error, onCancel, onRetry, resolve
         <TaskTrigger title="本批制作" className="min-w-0 flex-1" />
         <Badge variant={detail.status === "failed" ? "destructive" : "outline"} data-batch-board-status>{batchStatusLabel(detail.status)}</Badge>
         {openBatch ? (
-          <Button size="sm" variant="ghost" className="h-6 gap-1 px-1.5 text-[11px] text-ink-muted" data-batch-cancel onClick={onCancel}>
+          <Button size="sm" variant="ghost" className="h-6 gap-1 px-1.5 text-[10px] text-ink-muted" data-batch-cancel onClick={onCancel}>
             <XIcon data-icon="inline-start" />取消
           </Button>
         ) : null}
@@ -61,7 +61,7 @@ export function BatchProductionBoard({ detail, error, onCancel, onRetry, resolve
         {failed ? <span className="text-destructive">失败 {failed}</span> : null}
         {cancelled ? <span>取消 {cancelled}</span> : null}
         <span>· 冻结 {detail.totalCredits} 积分</span>
-        <span className="font-mono text-[11px] text-ink-floor" title={detail.batchId}>{shortId(detail.batchId)}</span>
+        <span className="font-mono text-[10px] text-ink-floor" title={detail.batchId}>{shortId(detail.batchId)}</span>
         {error ? <span className="text-destructive">{error}</span> : null}
       </div>
       <TaskContent className="mt-1.5">
@@ -74,19 +74,19 @@ export function BatchProductionBoard({ detail, error, onCancel, onRetry, resolve
               <div className="flex items-center gap-2">
                 <span className="shrink-0 font-bold text-ink-soft">#{item.index + 1}</span>
                 <span className="min-w-0 flex-1 truncate text-ink-muted">{item.modelId ?? "—"}</span>
-                <span className="shrink-0 text-[11px] text-ink-floor">{specSummary(item.spec)}</span>
-                <Badge variant={item.status === "failed" ? "destructive" : "secondary"} className="h-4 shrink-0 px-1.5 text-[11px]">
+                <span className="shrink-0 text-[10px] text-ink-floor">{specSummary(item.spec)}</span>
+                <Badge variant={item.status === "failed" ? "destructive" : "secondary"} className="h-4 shrink-0 px-1.5 text-[10px]">
                   {item.status === "running" ? <Loader2Icon className="animate-spin" /> : null}
                   {batchItemStatusLabel(item.status)}
                 </Badge>
-                {item.taskId ? <span className="shrink-0 font-mono text-[11px] text-ink-floor" title={item.taskId}>{shortId(item.taskId)}</span> : null}
+                {item.taskId ? <span className="shrink-0 font-mono text-[10px] text-ink-floor" title={item.taskId}>{shortId(item.taskId)}</span> : null}
                 {itemNodeId ? (
-                  <Button size="sm" variant="ghost" className="h-6 shrink-0 gap-1 px-1.5 text-[11px] text-ink-muted" data-batch-locate={item.index} onClick={() => onLocateNode?.(itemNodeId)}>
+                  <Button size="sm" variant="ghost" className="h-6 shrink-0 gap-1 px-1.5 text-[10px] text-ink-muted" data-batch-locate={item.index} onClick={() => onLocateNode?.(itemNodeId)}>
                     <LocateFixedIcon data-icon="inline-start" />在画布定位
                   </Button>
                 ) : null}
                 {canRetry ? (
-                  <Button size="sm" variant="outline" className="h-6 shrink-0 gap-1 px-1.5 text-[11px]" data-batch-retry={item.index} onClick={() => onRetry(item.index)}>
+                  <Button size="sm" variant="outline" className="h-6 shrink-0 gap-1 px-1.5 text-[10px]" data-batch-retry={item.index} onClick={() => onRetry(item.index)}>
                     <RotateCwIcon data-icon="inline-start" />重试
                   </Button>
                 ) : null}
