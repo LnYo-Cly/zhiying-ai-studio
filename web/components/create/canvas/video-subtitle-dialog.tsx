@@ -63,7 +63,7 @@ export function VideoSubtitleDialog({
         className="flex h-[min(88dvh,760px)] w-[min(1020px,calc(100vw-24px))] max-w-none flex-col overflow-hidden rounded-2xl border border-line-strong bg-surface-toolbar p-0 shadow-pop sm:max-w-none"
       >
         <DialogTitle className="sr-only">{`字幕 ${node.title}`}</DialogTitle>
-        <header className="flex h-12 shrink-0 items-center gap-2 border-b border-line-soft px-5">
+        <header className="flex h-12 shrink-0 items-center gap-2 border-b border-line-soft pl-5 pr-12">
           <span className="shrink-0 text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-floor">视频字幕</span>
           <h2 className="min-w-0 flex-1 truncate text-sm font-bold text-ink">{node.title}</h2>
           <Button size="sm" variant="outline" disabled={!transcript} onClick={exportSrt} data-subtitle-export title="导出 SRT 字幕文件">

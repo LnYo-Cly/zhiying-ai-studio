@@ -151,8 +151,15 @@ test("AnnotateEditor 切换颜色按钮存在且互斥高亮", () => {
   const colors = [...host.querySelectorAll('button[aria-label^="颜色"]')] as HTMLButtonElement[];
   assert.equal(colors.length, 4);
   act(() => colors[2]!.click());
-  assert.match(colors[2]!.className, /ring-1/);
-  assert.doesNotMatch(colors[0]!.className, /ring-1/);
+  assert.equal(colors[2]!.getAttribute("aria-pressed"), "true");
+  assert.equal(colors[0]!.getAttribute("aria-pressed"), "false");
+  assert.equal(colors[2]!.classList.contains("ring-canvas-emphasis"), true);
+  assert.equal(colors[2]!.classList.contains("ring-offset-surface-popover"), true);
+  assert.equal(colors[0]!.classList.contains("ring-canvas-emphasis"), false);
+  // 弹内次级按钮在浅色白底 Popover 上保留描边与输入底色，主按钮反色强调
+  assert.equal(btn(host, "返回").classList.contains("border-line"), true);
+  assert.equal(btn(host, "返回").classList.contains("bg-surface-input/80"), true);
+  assert.equal(btn(host, "应用标注").classList.contains("bg-ink"), true);
 });
 
 test("AnnotateEditor「返回」回调 onBack", () => {

@@ -48,7 +48,7 @@ function ExpandedContainerChip({ node, childCount, onDragStart }: { node: Workfl
       style={{ left: node.box.x, top: node.box.y, width: node.box.width }}
       data-container-chrome={node.id}
     >
-      <div className="pointer-events-auto flex items-center gap-0.5 rounded-lg border border-line-soft bg-surface-node/95 px-1 shadow-sm backdrop-blur-sm">
+      <div className="pointer-events-auto flex items-center gap-0.5 rounded-lg border border-line bg-surface-toolbar/95 px-1 shadow-sm backdrop-blur-sm">
         <button
           type="button"
           className="grid size-5 cursor-move place-items-center rounded-sm text-ink-muted hover:bg-surface-hover hover:text-ink"

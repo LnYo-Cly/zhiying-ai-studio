@@ -77,6 +77,9 @@ test("dialog 渲染预览 + 转写段 + 可用导出", async () => {
   const exportBtn = dialog.querySelector<HTMLButtonElement>("[data-subtitle-export]");
   assert(exportBtn, "missing export button");
   expect(exportBtn.disabled).toBe(false);
+  const header = dialog.querySelector("header");
+  assert(header, "missing dialog header");
+  expect(header.classList.contains("pr-12")).toBe(true);
 });
 
 test("timeupdate 驱动叠层显示当前段", async () => {

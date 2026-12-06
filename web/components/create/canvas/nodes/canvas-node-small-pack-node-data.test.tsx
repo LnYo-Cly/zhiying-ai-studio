@@ -173,6 +173,9 @@ describe("K9 背板色板", () => {
     const updated = next.nodes[0]!;
     rerender(host, <FrameNodeLeaf node={updated} />);
     assert.equal(host.querySelector("[data-node-frame]")?.getAttribute("data-frame-color"), "blue");
+    const activeSwatch = host.querySelector('[data-frame-swatch="blue"]') as HTMLElement;
+    assert.equal(activeSwatch.classList.contains("ring-canvas-emphasis"), true);
+    assert.equal(activeSwatch.classList.contains("ring-offset-surface-node"), true);
   });
 
   test("选色经 reducer 写回后其他 data 字段不丢（folder 标记保留）", () => {
@@ -254,7 +257,9 @@ describe("K11 文件夹节点", () => {
     const folderRoot = folderHost.querySelector("[data-node-frame]") as HTMLElement;
     assert.equal(folderRoot.getAttribute("data-node-folder"), "true");
     assert.match(folderRoot.textContent ?? "", /文件夹/);
-    assert.ok(folderHost.querySelector("[data-folder-tab]"), "文件夹应有标签页头部");
+    const folderTab = folderHost.querySelector("[data-folder-tab]") as HTMLElement | null;
+    assert.ok(folderTab, "文件夹应有标签页头部");
+    assert.equal(folderTab.classList.contains("bg-surface-hover/55"), true, "文件夹标签页头部应与主体底色分层");
 
     const board = frameNode();
     const boardHost = render(<FrameNodeLeaf node={board} />);
