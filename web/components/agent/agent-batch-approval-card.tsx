@@ -101,9 +101,10 @@ export function AgentBatchApprovalCard({ preview, sessionId, onSubmit }: AgentBa
         <label className="flex cursor-pointer items-center gap-1.5 select-none">
           <input
             type="checkbox"
-            className="size-3 accent-current"
+            className="size-3 accent-accent-info"
             data-batch-select-all
             checked={selected === edits.length}
+            disabled={submitting}
             onChange={(event) => setEdits((current) => current.map((edit) => ({ ...edit, selected: event.target.checked })))}
           />
           全选
@@ -166,10 +167,10 @@ export function AgentBatchApprovalCard({ preview, sessionId, onSubmit }: AgentBa
                 </Button>
               </p>
             ) : null}
-            {quote.quoteError ? <p data-batch-quote-error className="text-destructive">{quote.quoteError}</p> : null}
-            {submitError ? <p data-batch-submit-error className="text-destructive">{submitError}</p> : null}
+            {quote.quoteError ? <p role="alert" data-batch-quote-error className="text-destructive">{quote.quoteError}</p> : null}
           </div>
         )}
+        {submitError ? <p role="alert" data-batch-submit-error className="mt-2 text-[11px] leading-5 text-destructive">{submitError}</p> : null}
 
         {rejecting ? (
           <div className="mt-3 space-y-1.5" data-batch-reject-note>
@@ -185,9 +186,9 @@ export function AgentBatchApprovalCard({ preview, sessionId, onSubmit }: AgentBa
             />
             <div className="flex gap-2">
               <Button size="sm" className="h-8 flex-1 justify-center text-xs font-bold" data-batch-reject-confirm onClick={() => reject()} disabled={submitting}>
-                <X data-icon="inline-start" />确认拒绝
+                {submitting ? <Loader2Icon data-icon="inline-start" className="animate-spin" /> : <X data-icon="inline-start" />}确认拒绝
               </Button>
-              <Button size="sm" variant="ghost" className="h-8 text-xs font-bold" onClick={() => { setRejecting(false); setNote(""); }}>
+              <Button size="sm" variant="ghost" className="h-8 text-xs font-bold" disabled={submitting} onClick={() => { setRejecting(false); setNote(""); }}>
                 取消
               </Button>
             </div>
@@ -198,16 +199,16 @@ export function AgentBatchApprovalCard({ preview, sessionId, onSubmit }: AgentBa
               size="sm"
               className="h-8 flex-1 justify-center text-xs font-bold"
               data-batch-submit
-              disabled={selected > 0 && blocked}
+              disabled={submitting || (selected > 0 && blocked)}
               onClick={() => (selected === 0 ? reject(note || EMPTY_SELECTION_NOTE) : approve())}
             >
-              {quote.loading && selected > 0
+              {submitting || (quote.loading && selected > 0)
                 ? <Loader2Icon data-icon="inline-start" className="animate-spin" />
                 : <Check data-icon="inline-start" />}
               {selected === 0 ? "全部不选，按拒绝提交" : `批准选中 ${selected} 项`}
             </Button>
             {selected > 0 ? (
-              <Button size="sm" variant="outline" className="h-8 text-xs font-bold" data-batch-reject onClick={() => setRejecting(true)}>
+              <Button size="sm" variant="outline" className="h-8 text-xs font-bold" data-batch-reject disabled={submitting} onClick={() => setRejecting(true)}>
                 <X data-icon="inline-start" />拒绝
               </Button>
             ) : null}

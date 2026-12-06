@@ -17,7 +17,7 @@ export function AgentQueuedMessages({ items, paused = false, onRemove, onResume 
   return (
     <section aria-label="排队消息" className="shrink-0 border-t border-line-soft bg-surface-input px-4 py-1.5">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-[11px] text-ink-muted" role={paused ? "status" : undefined}>
+        <p className={paused ? "text-[11px] font-medium text-accent-warning" : "text-[11px] text-ink-muted"} role={paused ? "alert" : undefined}>
           {paused ? `上一条发送失败，已暂停 ${items.length} 条排队消息` : `排队中 ${items.length} 条 · 本轮结束后依次发送`}
         </p>
         {paused && onResume ? (
@@ -26,7 +26,7 @@ export function AgentQueuedMessages({ items, paused = false, onRemove, onResume 
       </div>
       <ol className="mt-1 flex flex-col gap-1">
         {items.map((item) => (
-          <li key={item.id} className="flex items-center gap-2 rounded-md bg-surface-card px-2 py-1 text-[12px] text-ink">
+          <li key={item.id} className="flex items-center gap-2 rounded-md border border-line-soft bg-surface-card px-2 py-1 text-[12px] text-ink">
             <span className="min-w-0 flex-1 truncate" title={item.text}>{item.text || `（${item.attachments?.length ?? 0} 个附件）`}</span>
             <button
               type="button"

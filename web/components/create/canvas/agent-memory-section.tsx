@@ -118,7 +118,7 @@ export function AgentMemorySection({ projectId }: { projectId: string }) {
             </DialogDescription>
           </DialogHeader>
 
-          <div className="flex items-center justify-between rounded-lg bg-surface-hover/40 px-3 py-2">
+          <div className="flex items-center justify-between rounded-lg border border-line-soft bg-surface-hover/40 px-3 py-2">
             <span className="text-xs font-semibold text-ink">开启项目记忆</span>
             <Switch
               aria-label="开启项目记忆"
@@ -134,7 +134,7 @@ export function AgentMemorySection({ projectId }: { projectId: string }) {
               aria-label="记忆类别"
               value={kind}
               onChange={(event) => setKind(event.target.value as ProjectMemoryKind | "")}
-              className="h-8 rounded-md bg-surface-input px-2 text-xs text-ink outline-none focus-visible:ring-2 focus-visible:ring-line-strong"
+              className="h-8 rounded-md border border-line bg-surface-input px-2 text-xs text-ink outline-none focus-visible:ring-2 focus-visible:ring-line-strong"
             >
               <option value="">全部类别</option>
               {PROJECT_MEMORY_KINDS.map((value) => (
@@ -147,7 +147,7 @@ export function AgentMemorySection({ projectId }: { projectId: string }) {
               onChange={(event) => setSearchText(event.target.value)}
               onKeyDown={(event) => { if (event.key === "Enter") setAppliedQuery(searchText.trim()); }}
               placeholder="搜索记忆（按相似度排序）"
-              className="h-8 min-w-0 flex-1 rounded-md bg-surface-input px-2 text-xs text-ink outline-none placeholder:text-ink-floor focus-visible:ring-2 focus-visible:ring-line-strong"
+              className="h-8 min-w-0 flex-1 rounded-md border border-line bg-surface-input px-2 text-xs text-ink outline-none placeholder:text-ink-floor focus-visible:ring-2 focus-visible:ring-line-strong"
             />
             <Button type="button" size="sm" variant="secondary" className="h-8 gap-1 px-2 text-[11px]"
               aria-label="搜索" onClick={() => setAppliedQuery(searchText.trim())}>
@@ -175,7 +175,7 @@ export function AgentMemorySection({ projectId }: { projectId: string }) {
                   </span>
                   {canDelete ? (
                     <button type="button" aria-label={`删除记忆 ${item.text.slice(0, 12)}`}
-                      className="shrink-0 rounded p-1 text-ink-floor hover:text-accent-danger"
+                      className="shrink-0 rounded p-1 text-ink-muted hover:text-accent-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong"
                       onClick={() => void remove(item.id)}>
                       <Trash2 className="size-3.5" />
                     </button>
@@ -186,7 +186,7 @@ export function AgentMemorySection({ projectId }: { projectId: string }) {
           )}
 
           <div className="flex items-center justify-between gap-2 border-t border-line-soft pt-2">
-            <span className="text-[11px] text-ink-floor" data-agent-memory-notice>{notice ?? ""}</span>
+            <span role="status" className="text-[11px] text-ink-muted" data-agent-memory-notice>{notice ?? ""}</span>
             {isOwner ? (
               confirmClear ? (
                 <span className="flex shrink-0 items-center gap-1">

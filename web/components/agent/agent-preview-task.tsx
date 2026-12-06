@@ -95,17 +95,17 @@ export function AgentPreviewTask({ preview, onApply, onCancel, onApproveSession,
             {params.length ? (
               <div className="flex flex-wrap gap-1" data-confirm-params>
                 {params.map((param, index) => (
-                  <span key={`${param.label}-${index}`} className="rounded-full border border-line bg-ink/5 px-2 py-0.5 text-[10px] text-ink-floor">
+                  <span key={`${param.label}-${index}`} className="rounded-full border border-line bg-ink/5 px-2 py-0.5 text-[10px] text-ink-soft">
                     {param.label} {param.value}
                   </span>
                 ))}
               </div>
             ) : null}
             <p>批准后将创建生成任务并冻结对应积分；Agent 会拿到任务 ID 继续执行。</p>
-            <label className="flex cursor-pointer items-center gap-1.5 text-[11px] text-ink-floor select-none">
+            <label className="flex cursor-pointer items-center gap-1.5 text-[11px] text-ink-muted select-none">
               <input
                 type="checkbox"
-                className="size-3 accent-current"
+                className="size-3 accent-accent-info"
                 checked={autoAllow}
                 onChange={(event) => { setAutoAllow(event.target.checked); writeGenerationAutoAllow(event.target.checked); }}
                 data-confirm-auto-allow

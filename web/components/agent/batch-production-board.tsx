@@ -33,7 +33,7 @@ export function BatchProductionBoard({ detail, error, onCancel, onRetry, resolve
 
   if (!detail && !error) return null;
   if (!detail) {
-    return <div data-batch-board role="status" className="shrink-0 border-t border-line-soft bg-surface-input px-4 py-1.5 text-[11px] text-destructive">{error}</div>;
+    return <div data-batch-board role="alert" className="shrink-0 border-t border-line-soft bg-surface-input px-4 py-1.5 text-[11px] text-destructive">{error}</div>;
   }
   const succeeded = detail.items.filter((item) => item.status === "succeeded").length;
   const failed = detail.items.filter((item) => item.status === "failed").length;
@@ -50,7 +50,7 @@ export function BatchProductionBoard({ detail, error, onCancel, onRetry, resolve
         <TaskTrigger title="本批制作" className="min-w-0 flex-1" />
         <Badge variant={detail.status === "failed" ? "destructive" : "outline"} data-batch-board-status>{batchStatusLabel(detail.status)}</Badge>
         {openBatch ? (
-          <Button size="sm" variant="ghost" className="h-6 gap-1 px-1.5 text-[10px] text-ink-muted" data-batch-cancel onClick={onCancel}>
+          <Button size="sm" variant="ghost" className="h-6 gap-1 px-1.5 text-[10px] text-ink-muted hover:text-ink" data-batch-cancel onClick={onCancel}>
             <XIcon data-icon="inline-start" />取消
           </Button>
         ) : null}
@@ -81,7 +81,7 @@ export function BatchProductionBoard({ detail, error, onCancel, onRetry, resolve
                 </Badge>
                 {item.taskId ? <span className="shrink-0 font-mono text-[10px] text-ink-floor" title={item.taskId}>{shortId(item.taskId)}</span> : null}
                 {itemNodeId ? (
-                  <Button size="sm" variant="ghost" className="h-6 shrink-0 gap-1 px-1.5 text-[10px] text-ink-muted" data-batch-locate={item.index} onClick={() => onLocateNode?.(itemNodeId)}>
+                  <Button size="sm" variant="ghost" className="h-6 shrink-0 gap-1 px-1.5 text-[10px] text-ink-muted hover:text-ink" data-batch-locate={item.index} onClick={() => onLocateNode?.(itemNodeId)}>
                     <LocateFixedIcon data-icon="inline-start" />在画布定位
                   </Button>
                 ) : null}
@@ -91,7 +91,7 @@ export function BatchProductionBoard({ detail, error, onCancel, onRetry, resolve
                   </Button>
                 ) : null}
               </div>
-              {taskError ? <p className="mt-1 leading-4 text-destructive">{taskError.message || taskError.code}</p> : null}
+              {taskError ? <p role="alert" className="mt-1 leading-4 text-destructive">{taskError.message || taskError.code}</p> : null}
             </TaskItem>
           );
         })}

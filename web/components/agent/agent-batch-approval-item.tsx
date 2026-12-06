@@ -39,7 +39,7 @@ export function BatchApprovalItemRow({
       <div className="flex items-start gap-2">
         <input
           type="checkbox"
-          className="mt-0.5 size-3.5 shrink-0 accent-current"
+          className="mt-0.5 size-3.5 shrink-0 accent-accent-info"
           data-batch-select={edit.index}
           checked={edit.selected}
           disabled={disabled}
@@ -69,7 +69,7 @@ export function BatchApprovalItemRow({
           {item.referenceAssetIds.length ? (
             <p className="text-[11px] leading-4 text-ink-floor">引用 {item.referenceAssetIds.length} 项（由 Agent 提案持有，审批中不可修改）</p>
           ) : null}
-          {error ? <p data-batch-item-error={edit.index} className="text-[11px] leading-4 text-destructive">{error}</p> : null}
+          {error ? <p role="alert" data-batch-item-error={edit.index} className="text-[11px] leading-4 text-destructive">{error}</p> : null}
         </div>
       </div>
     </TaskItem>
@@ -93,7 +93,7 @@ function SpecField({ field, counts, disabled, onChange }: {
             data-batch-count={count}
             aria-pressed={Number(field.value) === count}
             disabled={disabled}
-            className={cn("size-5 rounded text-[11px] font-bold transition", Number(field.value) === count ? "bg-ink/10 text-ink" : "text-ink-muted hover:text-ink")}
+            className={cn("size-5 rounded text-[11px] font-bold transition", Number(field.value) === count ? "bg-ink/10 text-ink ring-1 ring-line" : "text-ink-muted hover:bg-surface-hover hover:text-ink")}
             onClick={() => onChange(count)}
           >{count}</button>
         ))}
