@@ -37,7 +37,7 @@ export function SlashSkillPopover({ open, status, suggestions, activeIndex, onIn
               onClick={() => onPick(skill)}
             >
               <span className="truncate">/{skill.name}</span>
-              <span className="shrink-0 text-[11px] text-ink-floor">Skill</span>
+              <span className="shrink-0 text-[10px] text-ink-floor">Skill</span>
             </button>
           ))}
         </div>

@@ -75,4 +75,3 @@
 
 - `npm run lint --prefix web`（ESLint + 规模检查）、`npm run build --prefix web` 必须绿。
 - 语法验收脚本：`harness/tasks/*/artifacts/ui-acceptance/grammar-acceptance.py`（9 项结构断言 + 截图）。
-- 变更后跑一次 impeccable detect；字号等非阻断 advisory 跟随代码库既有 ramp。

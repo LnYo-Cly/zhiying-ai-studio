@@ -43,8 +43,8 @@ export function ThemeSkinGroup({ skin, onChange }: { skin: ThemeSkin; onChange: 
       <div className="flex flex-col gap-0.5" role="group" aria-label="皮肤主题包">
         {THEME_SKIN_OPTIONS.map((item) => (
           <button key={item.id} type="button" aria-pressed={skin === item.id} onClick={() => onChange(item.id)} className={`flex items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left transition-colors duration-150 ${skin === item.id ? "bg-surface-hover text-ink" : "text-ink-soft hover:bg-surface-hover/60"}`}>
-            <span className="text-xs font-medium">{item.label}</span>
-            <span className="text-[11px] text-ink-floor">{item.hint}</span>
+            <span className="text-[12px] font-medium">{item.label}</span>
+            <span className="text-[10px] text-ink-floor">{item.hint}</span>
           </button>
         ))}
       </div>

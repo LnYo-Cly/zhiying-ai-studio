@@ -29,7 +29,7 @@ export function AgentPlanCard({ tasks }: { tasks: AgentTaskPart[] }) {
           <ListChecksIcon className="size-4 text-muted-foreground" />
           执行计划
         </span>
-        <Badge variant={failed ? "destructive" : done === tasks.length ? "secondary" : "outline"} className="text-[11px]">
+        <Badge variant={failed ? "destructive" : done === tasks.length ? "secondary" : "outline"} className="text-[10px]">
           {failed ? `${failed} 失败` : running ? `进行中 ${done}/${tasks.length}` : `${done}/${tasks.length}`}
         </Badge>
       </div>
@@ -40,12 +40,12 @@ export function AgentPlanCard({ tasks }: { tasks: AgentTaskPart[] }) {
             <span className="min-w-0 flex-1">
               <span className={task.status === "done" ? "text-muted-foreground line-through" : "text-foreground"}>{task.title}</span>
               {task.detail ? (
-                <span className="mt-0.5 block truncate text-[11px] text-muted-foreground">
+                <span className="mt-0.5 block truncate text-[10px] text-muted-foreground">
                   {Object.entries(task.detail).slice(0, 4).map(([key, value]) => `${key}: ${String(value)}`).join(" · ")}
                 </span>
               ) : null}
             </span>
-            <span className="shrink-0 text-[11px] text-muted-foreground">{STATUS_LABEL[task.status] ?? task.status}</span>
+            <span className="shrink-0 text-[10px] text-muted-foreground">{STATUS_LABEL[task.status] ?? task.status}</span>
           </li>
         ))}
       </ul>

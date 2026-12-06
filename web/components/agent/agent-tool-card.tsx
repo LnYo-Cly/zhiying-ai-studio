@@ -80,7 +80,7 @@ export function AgentToolCard({ part, compact = false, canvasNodeIds, onLocateNo
         {locateNodeId ? (
           <Button
             type="button" size="sm" variant="outline"
-            className="mt-1.5 h-6 gap-1 px-1.5 text-[11px] text-ink-muted"
+            className="mt-1.5 h-6 gap-1 px-1.5 text-[10px] text-ink-muted"
             data-tool-locate-node={locateNodeId}
             onClick={() => onLocateNode?.(locateNodeId)}
           >
