@@ -161,9 +161,17 @@ public class UserProviderCredentialCaseImpl implements IUserProviderCredentialCa
     private static String normalizeBaseUrl(String baseUrl) {
         if (baseUrl == null || baseUrl.isBlank()) return null;
         String trimmed = baseUrl.trim();
-        if (!trimmed.startsWith("http://") && !trimmed.startsWith("https://")) {
+        try {
+            java.net.URI uri = java.net.URI.create(trimmed);
+            String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(java.util.Locale.ROOT);
+            if ((!"http".equals(scheme) && !"https".equals(scheme))
+                    || uri.getHost() == null || uri.getHost().isBlank()) {
+                throw new ApiProblem(HttpStatus.BAD_REQUEST, "invalid_base_url",
+                        "baseUrl 必须是有效的 http(s) 地址", false);
+            }
+        } catch (IllegalArgumentException exception) {
             throw new ApiProblem(HttpStatus.BAD_REQUEST, "invalid_base_url",
-                    "baseUrl 必须是 http(s) 地址", false);
+                    "baseUrl 必须是有效的 http(s) 地址", false);
         }
         return trimmed;
     }

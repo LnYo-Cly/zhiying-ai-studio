@@ -34,8 +34,10 @@ public class PortalAnnouncementAdminCaseImpl implements IPortalAnnouncementAdmin
             throw new ApiProblem(HttpStatus.BAD_REQUEST, "announcement.invalid",
                     "id, label and body are required", false);
         }
-        // action pair constraint: both null or both set (DB has a check constraint as backstop).
-        if ((r.actionType() == null) != (r.actionRef() == null)) {
+        // action pair constraint: normalize blank strings first so "route" + "" is rejected as 400 rather than DB CHECK 500.
+        String actionType = blankToNull(r.actionType());
+        String actionRef = blankToNull(r.actionRef());
+        if ((actionType == null) != (actionRef == null)) {
             throw new ApiProblem(HttpStatus.BAD_REQUEST, "announcement.invalid_action",
                     "actionType and actionRef must both be null or both be set", false);
         }
@@ -44,8 +46,8 @@ public class PortalAnnouncementAdminCaseImpl implements IPortalAnnouncementAdmin
         e.setId(r.id().trim());
         e.setLabel(r.label().trim());
         e.setBody(r.body());
-        e.setActionType(blankToNull(r.actionType()));
-        e.setActionRef(blankToNull(r.actionRef()));
+        e.setActionType(actionType);
+        e.setActionRef(actionRef);
         e.setExpiresAt(parseIso(r.expiresAt()));
         e.setDismissible(r.dismissible() == null || r.dismissible());
         e.setEnabled(r.enabled() == null || r.enabled());

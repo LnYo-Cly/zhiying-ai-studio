@@ -61,7 +61,7 @@ public class PaymentCaseImpl implements IPaymentCase {
      * @param credits     积分数量，planId 为 null 时必填
      * @return 已创建的订单（含网关支付链接）
      */
-    @Transactional
+    // 外部支付网关下单 HTTP I/O 放在事务外，避免占死数据库连接池；本地 orders.insert 为单条原子写入。
     public PaymentOrder createOrder(String userId, String planId, Integer amountCents, Integer credits) {
         // 从套餐读取金额和积分
         if (planId != null && !planId.isBlank()) {
@@ -120,7 +120,6 @@ public class PaymentCaseImpl implements IPaymentCase {
         return order;
     }
 
-    @Transactional
     public CheckoutResponseDTO createCheckoutResponse(String userId, String planId, Integer amountCents, Integer credits) {
         PaymentOrder order = createOrder(userId, planId, amountCents, credits);
         return new CheckoutResponseDTO(
