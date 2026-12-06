@@ -75,41 +75,66 @@ function Badge({ label, title, accent }: { label: string; title?: string; accent
   return (
     <span
       title={title}
-      className="max-w-full shrink-0 truncate rounded-lg border border-line-soft/60 px-1.5 py-0.5 text-[11px] font-medium leading-none backdrop-blur-sm"
-      style={accent
-        ? { background: "color-mix(in oklch, var(--color-primary) 18%, transparent)", borderColor: "color-mix(in oklch, var(--color-primary) 28%, transparent)", color: "var(--color-primary)" }
-        : { background: "color-mix(in srgb, var(--color-surface-toolbar) 88%, transparent)", color: "var(--color-ink-soft)" }}
+      className={`inline-flex max-w-full shrink-0 items-center gap-1 truncate rounded-lg border border-line-soft/80 px-1.5 py-0.5 text-[11px] font-medium leading-none backdrop-blur-sm ${accent ? "text-ink" : "text-ink-soft"}`}
+      style={{ background: "color-mix(in srgb, var(--color-surface-toolbar) 92%, transparent)" }}
     >
-      {label}
+      {accent ? <span className="size-1.5 shrink-0 rounded-full bg-accent-success" aria-hidden="true" /> : null}
+      <span className="truncate">{label}</span>
     </span>
   );
 }
 
-/** 卡内三轨 badge 叠层：全指针穿透，纯展示。 */
+/** 卡内三轨 badge 叠层：全指针穿透，自动避让节点内交互控件（多图角标/草稿升级钮/错误条/播放条）。 */
 export function NodeBadgeOverlays({ node }: { node: WorkflowNode }) {
   const badges = deriveNodeBadges(node);
-  const hasTopRight = Boolean(badges.storage ?? badges.count ?? badges.kindTag);
-  const hasBottomLeft = badges.tags.length > 0 || Boolean(badges.model);
-  const hasBottomRight = Boolean(badges.metric);
+  const hasContent = hasLocalContent(node);
+  const isError = node.status === "error";
+  const isGenerating = node.status === "generating";
+  const isMultiImage = node.kind === "image" && Boolean(badges.count);
+  const isDraftVideo = node.content?.kind === "video" && Boolean(node.content.draft) && hasContent;
+  const hasVideoBar = node.kind === "video" && hasContent;
+  const hasAudioBar = node.kind === "audio" && hasContent;
+
+  // 多图节点右上已有可点「↗ N张」角标，不再在底下叠一层静态「图片N」；音频卡底栏已有实时时长。
+  const showCount = Boolean(badges.count) && !isMultiImage;
+  const hasTopRight = Boolean(badges.storage || showCount || badges.kindTag);
+  const hasBottomLeft = !isGenerating && (badges.tags.length > 0 || Boolean(badges.model));
+  const hasBottomRight = !isGenerating && !hasAudioBar && Boolean(badges.metric);
   if (!hasTopRight && !hasBottomLeft && !hasBottomRight) return null;
+
+  const topRightClass = isError
+    ? "right-10"
+    : isDraftVideo
+      ? "right-[84px]"
+      : isMultiImage
+        ? "right-16"
+        : "right-2";
+  const bottomClass = isError
+    ? "bottom-10"
+    : hasAudioBar
+      ? "bottom-12"
+      : hasVideoBar
+        ? "bottom-9"
+        : "bottom-2";
+
   return (
     <div data-node-badges className="pointer-events-none absolute inset-0 z-10">
       {hasTopRight ? (
-        <div data-badge-track="top-right" className="absolute right-2 top-2 flex min-w-0 max-w-[calc(100%-16px)] items-center justify-end gap-1">
+        <div data-badge-track="top-right" className={`absolute top-2 flex min-w-0 max-w-[calc(100%-16px)] items-center justify-end gap-1 ${topRightClass}`}>
           {badges.storage ? <span data-badge="storage"><Badge label={STORAGE_LABEL[badges.storage]} title={badges.storage === "uploaded" ? "已上传到云端资产" : "本地内容，尚未上传"} accent={badges.storage === "uploaded"} /></span> : null}
-          {badges.count ? <span data-badge="count"><Badge label={badges.count} title={`共 ${badges.count}`} /></span> : null}
+          {showCount && badges.count ? <span data-badge="count"><Badge label={badges.count} title={`共 ${badges.count}`} /></span> : null}
           {badges.kindTag ? <span data-badge="kind"><Badge label={badges.kindTag} title="3D 导演节点" /></span> : null}
         </div>
       ) : null}
       {hasBottomLeft ? (
-        <div data-badge-track="bottom-left" className="absolute bottom-2 left-2 flex min-w-0 max-w-[60%] flex-wrap items-end gap-1">
+        <div data-badge-track="bottom-left" className={`absolute left-2 flex min-w-0 max-w-[60%] flex-wrap items-end gap-1 ${bottomClass}`}>
           {badges.tags.map((tag) => <span key={tag} data-badge="tag"><Badge label={tag} /></span>)}
           {badges.tagsOverflow > 0 ? <span data-badge="tag-overflow"><Badge label={`+${badges.tagsOverflow}`} title={node.tags.slice(3).join("、")} /></span> : null}
           {badges.model ? <span data-badge="model"><Badge label={badges.model} title={`生成模型 ${badges.model}`} /></span> : null}
         </div>
       ) : null}
       {hasBottomRight && badges.metric ? (
-        <div data-badge-track="bottom-right" className="absolute bottom-2 right-2 flex min-w-0 max-w-[35%] items-center justify-end">
+        <div data-badge-track="bottom-right" className={`absolute right-2 flex min-w-0 max-w-[35%] items-center justify-end ${bottomClass}`}>
           <span data-badge="metric"><Badge label={badges.metric} title={badges.metric} /></span>
         </div>
       ) : null}
