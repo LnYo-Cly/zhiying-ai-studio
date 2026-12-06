@@ -79,4 +79,18 @@ class AgentEvidenceAdminCaseTest {
         assertEquals(0, page.items().size());
         assertEquals(1, page.page());
     }
+
+    @Test
+    void extremePageNumberDoesNotOverflowIntoNegativeOffset() {
+        AgentRuntimePort runtime = mock(AgentRuntimePort.class);
+        when(runtime.listEvidence(anyInt())).thenReturn(List.of(
+                evidence("ev_1", "ep:proj_1:1", "episode_review", 1L)));
+        IAgentEvidenceAdminCase adminCase = new AgentEvidenceAdminCaseImpl(runtime);
+
+        AgentEvidencePageResponseDTO page = adminCase.list(null, null, 100_000_000, 100);
+
+        assertEquals(1L, page.total());
+        assertEquals(0, page.items().size());
+        assertEquals(100_000_000, page.page());
+    }
 }

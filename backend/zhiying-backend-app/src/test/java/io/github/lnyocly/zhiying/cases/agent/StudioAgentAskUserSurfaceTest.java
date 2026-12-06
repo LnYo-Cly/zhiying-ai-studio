@@ -85,4 +85,26 @@ class StudioAgentAskUserSurfaceTest {
                 new AskUserAnswerRequestDTO(null, null, answers), answers, questions);
         assertEquals("你说的「场景卡」具体指哪种节点？：其实是某张图片节点（image）、画布操作（添加节点）", packed.getValue());
     }
+
+    @Test
+    void normalizeAndPackTolerateNullAnswerItemsAndNullOptionIds() {
+        List<String> optionIds = new java.util.ArrayList<>();
+        optionIds.add(null);
+        optionIds.add("opt_0");
+        List<AskUserAnswerRequestDTO.AnswerItem> raw = new java.util.ArrayList<>();
+        raw.add(null);
+        raw.add(new AskUserAnswerRequestDTO.AnswerItem("q_0", optionIds, "补充"));
+        AskUserAnswerRequestDTO req = new AskUserAnswerRequestDTO(null, null, raw);
+
+        List<AskUserAnswerRequestDTO.AnswerItem> normalized = StudioAgentAskUserSupport.normalizeAnswers(req);
+        assertEquals(1, normalized.size());
+
+        List<Map<String, Object>> questions = List.of(Map.of(
+                "id", "q_0",
+                "question", "风格？",
+                "options", List.of(Map.of("id", "opt_0", "label", "写实"))));
+        var packed = StudioAgentAskUserSupport.packAnswer(req, normalized, questions);
+        assertEquals("风格？：写实、补充", packed.getValue());
+        assertEquals(List.of(), StudioAgentAskUserSupport.normalizeAnswers(null));
+    }
 }

@@ -32,6 +32,7 @@ public class AgentSkillCatalogCaseImpl implements IAgentSkillCatalogCase {
 
     @Override
     public AgentSkillResponseDTO save(SaveAgentSkillRequestDTO request) {
+        if (request == null) throw badRequest("请求体不能为空");
         String runtimeName = required(request.runtimeName(), "runtimeName").toLowerCase(Locale.ROOT);
         if (!runtimeName.matches(RUNTIME_NAME)) {
             throw badRequest("runtimeName 只能包含小写字母、数字、点、下划线和连字符");
@@ -63,6 +64,7 @@ public class AgentSkillCatalogCaseImpl implements IAgentSkillCatalogCase {
 
     @Override
     public boolean delete(DeleteAgentSkillRequestDTO request) {
+        if (request == null) throw badRequest("请求体不能为空");
         String id = required(request.id(), "id");
         return catalog.delete(id);
     }

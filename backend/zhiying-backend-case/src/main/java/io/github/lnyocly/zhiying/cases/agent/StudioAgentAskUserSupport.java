@@ -28,7 +28,10 @@ final class StudioAgentAskUserSupport {
     }
 
     static List<AskUserAnswerRequestDTO.AnswerItem> normalizeAnswers(AskUserAnswerRequestDTO request) {
-        if (request.answers() != null && !request.answers().isEmpty()) return request.answers();
+        if (request == null) return List.of();
+        if (request.answers() != null && !request.answers().isEmpty()) {
+            return request.answers().stream().filter(java.util.Objects::nonNull).toList();
+        }
         return List.of(new AskUserAnswerRequestDTO.AnswerItem(
                 null,
                 request.optionId() == null ? null : List.of(request.optionId()),
@@ -72,7 +75,9 @@ final class StudioAgentAskUserSupport {
                 .findFirst().orElse(null);
         List<String> parts = new ArrayList<>();
         if (item.optionIds() != null) {
-            for (String optionId : item.optionIds()) parts.add(optionLabel(question, optionId));
+            for (String optionId : item.optionIds()) {
+                if (optionId != null) parts.add(optionLabel(question, optionId));
+            }
         }
         if (item.freeText() != null && !item.freeText().isBlank()) parts.add(item.freeText());
         String value = String.join("、", parts);
@@ -80,6 +85,7 @@ final class StudioAgentAskUserSupport {
     }
 
     private static String optionLabel(Map<String, Object> question, String optionId) {
+        if (optionId == null) return "";
         if (question != null && question.get("options") instanceof List<?> options) {
             return options.stream()
                     .filter((option) -> option instanceof Map<?, ?> map && optionId.equals(map.get("id")))

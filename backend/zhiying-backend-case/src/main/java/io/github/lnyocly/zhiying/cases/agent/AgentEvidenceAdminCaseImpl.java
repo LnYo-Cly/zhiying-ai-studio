@@ -32,7 +32,8 @@ public class AgentEvidenceAdminCaseImpl implements IAgentEvidenceAdminCase {
                 .filter(item -> matchesKind(item, kindFilter))
                 .map(this::toItem)
                 .toList();
-        int from = Math.min((current - 1) * size, matches.size());
+        long offset = (long) (current - 1) * size;
+        int from = (int) Math.min(offset, matches.size());
         int to = Math.min(from + size, matches.size());
         return new AgentEvidencePageResponseDTO(new java.util.ArrayList<>(matches.subList(from, to)),
                 matches.size(), current, size);

@@ -1,8 +1,11 @@
 package io.github.lnyocly.zhiying.cases.agent;
 
+import io.github.lnyocly.zhiying.api.agent.dto.OpenSessionRequestDTO;
+import io.github.lnyocly.zhiying.api.agent.dto.SendMessageRequestDTO;
 import io.github.lnyocly.zhiying.api.error.ApiProblem;
 import io.github.lnyocly.zhiying.cases.billing.ByokCatalogScope;
 import io.github.lnyocly.zhiying.cases.billing.CreditCaseImpl;
+import io.github.lnyocly.zhiying.cases.studio.ProjectAccessGuard;
 import io.github.lnyocly.zhiying.domain.agent.adapter.port.AgentRuntimePort;
 import io.github.lnyocly.zhiying.domain.agent.adapter.port.AgentSendRateLimitPort;
 import io.github.lnyocly.zhiying.domain.agent.adapter.repository.ModelCatalogRepository;
@@ -38,6 +41,31 @@ final class StudioAgentSendAdmission {
         this.modelCatalog = modelCatalog;
         this.userCredentials = userCredentials;
         this.creditService = creditService;
+    }
+
+    /** openSession 入口校验：workspaceId 必填；绑定 projectId 时强制校验项目成员权限防跨项目记忆越权。 */
+    static String validateSessionProject(OpenSessionRequestDTO request, ProjectAccessGuard accessGuard) {
+        if (request == null || request.workspaceId() == null || request.workspaceId().isBlank()) {
+            throw new ApiProblem(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", "workspaceId required", false);
+        }
+        String projectId = request.projectId() == null || request.projectId().isBlank()
+                ? null : request.projectId().trim();
+        if (projectId != null && accessGuard != null) {
+            accessGuard.requireAccess(projectId, ProjectAccessGuard.ROLE_VIEWER);
+        }
+        return projectId;
+    }
+
+    /** sendMessage 入口校验：禁止空请求或无文本且无附件；返回非空文本供 JSON 落库。 */
+    static String validateMessageText(SendMessageRequestDTO request) {
+        if (request == null) {
+            throw new ApiProblem(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", "request required", false);
+        }
+        String text = request.text() == null ? "" : request.text();
+        if (text.isBlank() && (request.attachments() == null || request.attachments().isEmpty())) {
+            throw new ApiProblem(HttpStatus.BAD_REQUEST, "INVALID_MESSAGE", "text or attachments required", false);
+        }
+        return text;
     }
 
     /** 每用户限流先于一切校验：每条消息都是一个 LLM 回合 + 积分扣费，失控客户端先撞这面墙。 */
