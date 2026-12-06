@@ -96,11 +96,14 @@ describe("MarkdownNodeLeaf", () => {
     expect(scope.textContent).toContain("空 Markdown 文档");
   });
 
-  test("内容态：源码交给 markdown 渲染器；可切源码视图", () => {
+  test("内容态：源码交给 markdown 渲染器；可切源码视图且当前激活钮高亮", () => {
     const scope = mountLeaf(MarkdownNodeLeaf, nodeOf("markdown", { source: "# 标题" }));
     expect(scope.querySelector("[data-md-inner]")?.textContent).toBe("# 标题");
+    expect(scope.querySelector('button[aria-label="预览"]')?.classList.contains("bg-surface-hover")).toBe(true);
+    expect(scope.querySelector('button[aria-label="源码"]')?.classList.contains("bg-surface-hover")).toBe(false);
     clickButton(scope, "源码");
     expect(scope.querySelector("[data-md-source]")?.textContent).toBe("# 标题");
+    expect(scope.querySelector('button[aria-label="源码"]')?.classList.contains("bg-surface-hover")).toBe(true);
   });
 
   test("编辑→保存经 display-node-content 事件写回 source", () => {

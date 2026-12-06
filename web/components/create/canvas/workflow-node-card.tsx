@@ -155,7 +155,7 @@ function WorkflowNodeCardImpl({
   const titleActive = emphasized;
   // 外壳色全部走画布 token（--canvas-node-*），hover 时切换为 hoverShadow。
   const shellStyle: React.CSSProperties = mediaBare
-    ? { width: node.box.width, height: node.box.height, background: "transparent", borderColor: "transparent", boxShadow: "none" }
+    ? { width: node.box.width, height: node.box.height, background: "transparent", borderColor: hovered ? "var(--canvas-node-hover-stroke)" : "transparent", boxShadow: hovered ? "var(--canvas-node-hover-shadow)" : "none" }
     : {
         width: node.box.width,
         height: node.box.height,

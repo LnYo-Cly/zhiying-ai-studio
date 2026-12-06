@@ -113,15 +113,43 @@ describe("D 节点外壳与状态语法", () => {
     expect(host.querySelector(".absolute.inset-0")).toBeNull();
   });
 
-  test("状态徽标：loading/error 按 data-node-status 渲染，旧标题角标已撤", () => {
+  test("状态徽标：loading/error 按 data-node-status 渲染并采用磨砂托底，旧标题角标已撤", () => {
     const loading = makeNode("image", { status: "generating" });
     act(() => root.render(<WorkflowNodeCard node={loading} {...CARD_PROPS} />));
-    expect(host.querySelector('[data-node-status="loading"]')?.textContent).toContain("生成中");
+    const loadingBadge = host.querySelector('[data-node-status="loading"]');
+    expect(loadingBadge?.textContent).toContain("生成中");
+    expect(loadingBadge?.getAttribute("style")).toContain("var(--color-surface-toolbar)");
 
     const failed = makeNode("image", { status: "error", errorDetails: "额度不足" });
     act(() => root.render(<WorkflowNodeCard node={failed} {...CARD_PROPS} />));
     expect(host.querySelector('[data-node-status="error"]')?.textContent).toContain("失败");
     expect(host.querySelector('[data-node-title] [aria-label="生成失败"]')).toBeNull();
+  });
+
+  test("内联重命名输入框与富文本行内代码具备明确边界，文本节点预留底部按钮安全区", () => {
+    const textNode = makeNode("text", {
+      title: "镜头说明",
+      content: {
+        kind: "text",
+        body: "code",
+        document: {
+          type: "doc",
+          content: [{ type: "paragraph", content: [{ type: "text", text: "scene_01", marks: [{ type: "code" }] }] }],
+        },
+      },
+    });
+    act(() => root.render(<WorkflowNodeCard node={textNode} {...CARD_PROPS} />));
+    expect(host.querySelector("[data-rich-text-preview]")?.className).toContain("pb-11");
+    const inlineCode = host.querySelector("code")!;
+    expect(inlineCode.className).toContain("bg-surface-input");
+    expect(inlineCode.className).not.toContain("bg-surface-node");
+
+    act(() => {
+      host.querySelector<HTMLButtonElement>('[aria-label="重命名节点"]')!.click();
+    });
+    const renameInput = host.querySelector<HTMLInputElement>('input[aria-label="节点名称"]')!;
+    expect(renameInput.className).toContain("border-line-strong");
+    expect(renameInput.className).toContain("bg-surface-toolbar");
   });
 
   test("头条事件交回卡片：text-download 调 onDownloadText，他节点事件忽略", () => {
@@ -231,6 +259,9 @@ describe("K 节点 kind 卫生", () => {
     });
     act(() => root.render(<WorkflowNodeCard node={draftVideo} {...CARD_PROPS} />));
     expect(host.querySelector("[data-node-title] [data-node-draft-badge]")?.textContent).toBe("草稿");
+    // 卡内左上不再重复叠第二枚草稿标，避免压住左上状态徽标；右上保留「生成本编」入口
+    expect(host.querySelector("[data-draft-badge]")).toBeNull();
+    expect(host.querySelector("[data-draft-result]")?.textContent).toContain("生成本编");
 
     const scene = makeNode("scene", {
       content: { kind: "scene", profile: { location: "雨夜天台", lighting: "冷青霓虹", mood: "紧张", timeOfDay: "深夜", referenceImages: [] } },
