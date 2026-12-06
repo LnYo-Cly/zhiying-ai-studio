@@ -15,6 +15,9 @@ import type { StoryboardShot } from "@/lib/zhiying/workflow-types";
  */
 type RowPatch = Partial<Pick<StoryboardShot, "visual" | "durationSeconds" | "dialogue" | "sfx" | "shotSize" | "cameraMove" | "cameraAngle" | "focalLength" | "lighting" | "performance">>;
 
+const SHOT_FIELD_CLASS = "rounded border border-line-soft/80 bg-surface-input/80 text-[11px] text-ink outline-none transition-colors placeholder:text-ink-floor focus:border-line-strong focus:bg-surface-input";
+const SHOT_SELECT_CLASS = "h-7 shrink-0 gap-1 rounded border border-line-soft/80 bg-surface-input/80 px-1.5 text-[11px] text-ink-muted outline-none transition-colors hover:border-line [&_svg]:size-3";
+
 export function ScriptShotRow({
   shot,
   onCommit,
@@ -61,7 +64,7 @@ export function ScriptShotRow({
   return (
     <div className="border-b border-line-soft px-3 py-2 last:border-b-0" data-script-shot-row={shot.id}>
       <div className="flex items-start gap-2">
-        <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded bg-surface-node text-[11px] font-bold tabular-nums text-ink-muted">
+        <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded border border-line-soft bg-surface-hover/65 text-[11px] font-bold tabular-nums text-ink-muted">
           {shot.number}
         </span>
         <textarea
@@ -99,7 +102,7 @@ export function ScriptShotRow({
               if (event.key === "Enter") { event.preventDefault(); (event.target as HTMLInputElement).blur(); }
               if (event.key === "Escape") { setDuration(String(shot.durationSeconds)); (event.target as HTMLInputElement).blur(); }
             }}
-            className="w-9 rounded bg-surface-node px-1 py-0.5 text-right text-[11px] tabular-nums text-ink outline-none"
+            className={`w-9 px-1 py-0.5 text-right tabular-nums ${SHOT_FIELD_CLASS}`}
           />
           <span className="text-[11px] text-ink-floor">s</span>
         </span>
@@ -126,7 +129,7 @@ export function ScriptShotRow({
             if (event.key === "Enter") { event.preventDefault(); (event.target as HTMLInputElement).blur(); }
             if (event.key === "Escape") { setDialogue(shot.dialogue); (event.target as HTMLInputElement).blur(); }
           }}
-          className="min-w-0 flex-1 rounded bg-surface-node px-1.5 py-1 text-[11px] text-ink outline-none placeholder:text-ink-floor"
+          className={`min-w-0 flex-1 px-1.5 py-1 ${SHOT_FIELD_CLASS}`}
         />
         <input
           value={sfx}
@@ -138,18 +141,18 @@ export function ScriptShotRow({
             if (event.key === "Enter") { event.preventDefault(); (event.target as HTMLInputElement).blur(); }
             if (event.key === "Escape") { setSfx(shot.sfx); (event.target as HTMLInputElement).blur(); }
           }}
-          className="min-w-0 flex-1 rounded bg-surface-node px-1.5 py-1 text-[11px] text-ink outline-none placeholder:text-ink-floor"
+          className={`min-w-0 flex-1 px-1.5 py-1 ${SHOT_FIELD_CLASS}`}
         />
       </div>
       <div className="mt-1 flex items-center gap-2 pl-7">
         <Select value={shot.cameraAngle} onValueChange={(v) => onCommit({ cameraAngle: v as StoryboardShot["cameraAngle"] })}>
-          <SelectTrigger className="h-7 shrink-0 gap-1 rounded bg-surface-node px-1.5 text-[11px] text-ink-muted outline-none [&_svg]:size-3" aria-label={`第 ${shot.number} 镜机位`}><SelectValue>{(v: string | null) => (v && CAMERA_ANGLE_LABELS[v]) || "机位"}</SelectValue></SelectTrigger>
+          <SelectTrigger className={SHOT_SELECT_CLASS} aria-label={`第 ${shot.number} 镜机位`}><SelectValue>{(v: string | null) => (v && CAMERA_ANGLE_LABELS[v]) || "机位"}</SelectValue></SelectTrigger>
           <SelectContent>
             {Object.entries(CAMERA_ANGLE_LABELS).map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}
           </SelectContent>
         </Select>
         <Select value={shot.focalLength != null ? String(shot.focalLength) : "none"} onValueChange={(v) => onCommit({ focalLength: !v || v === "none" ? undefined : Number(v) })}>
-          <SelectTrigger className="h-7 shrink-0 gap-1 rounded bg-surface-node px-1.5 text-[11px] text-ink-muted outline-none [&_svg]:size-3" aria-label={`第 ${shot.number} 镜焦距`}><SelectValue>{(v: string | null) => (v && v !== "none" ? `${v}mm` : "焦距…")}</SelectValue></SelectTrigger>
+          <SelectTrigger className={SHOT_SELECT_CLASS} aria-label={`第 ${shot.number} 镜焦距`}><SelectValue>{(v: string | null) => (v && v !== "none" ? `${v}mm` : "焦距…")}</SelectValue></SelectTrigger>
           <SelectContent>
             <SelectItem value="none">焦距…</SelectItem>
             {FOCAL_LENGTH_OPTIONS.map((mm) => <SelectItem key={mm} value={String(mm)}>{mm}mm</SelectItem>)}
@@ -165,7 +168,7 @@ export function ScriptShotRow({
             if (event.key === "Enter") { event.preventDefault(); (event.target as HTMLInputElement).blur(); }
             if (event.key === "Escape") { setLighting(shot.lighting ?? ""); (event.target as HTMLInputElement).blur(); }
           }}
-          className="min-w-0 flex-1 rounded bg-surface-node px-1.5 py-1 text-[11px] text-ink outline-none placeholder:text-ink-floor"
+          className={`min-w-0 flex-1 px-1.5 py-1 ${SHOT_FIELD_CLASS}`}
         />
         <input
           value={performance}
@@ -177,7 +180,7 @@ export function ScriptShotRow({
             if (event.key === "Enter") { event.preventDefault(); (event.target as HTMLInputElement).blur(); }
             if (event.key === "Escape") { setPerformance(shot.performance ?? ""); (event.target as HTMLInputElement).blur(); }
           }}
-          className="min-w-0 flex-1 rounded bg-surface-node px-1.5 py-1 text-[11px] text-ink outline-none placeholder:text-ink-floor"
+          className={`min-w-0 flex-1 px-1.5 py-1 ${SHOT_FIELD_CLASS}`}
         />
       </div>
     </div>

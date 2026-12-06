@@ -94,12 +94,15 @@ export function NodeBadgeOverlays({ node }: { node: WorkflowNode }) {
   const isDraftVideo = node.content?.kind === "video" && Boolean(node.content.draft) && hasContent;
   const hasVideoBar = node.kind === "video" && hasContent;
   const hasAudioBar = node.kind === "audio" && hasContent;
+  const isDirector = node.kind === "director";
+  const isScript = node.kind === "script";
 
-  // 多图节点右上已有可点「↗ N张」角标，不再在底下叠一层静态「图片N」；音频卡底栏已有实时时长。
+  // 多图节点右上已有可点「↗ N张」角标；导演节点头内已有 3D 徽标；音频底栏与分镜顶栏已有实时量度，不再重复叠层或遮挡输入。
   const showCount = Boolean(badges.count) && !isMultiImage;
-  const hasTopRight = Boolean(badges.storage || showCount || badges.kindTag);
+  const showKindTag = Boolean(badges.kindTag) && !isDirector;
+  const hasTopRight = Boolean(badges.storage || showCount || showKindTag);
   const hasBottomLeft = !isGenerating && (badges.tags.length > 0 || Boolean(badges.model));
-  const hasBottomRight = !isGenerating && !hasAudioBar && Boolean(badges.metric);
+  const hasBottomRight = !isGenerating && !hasAudioBar && !isScript && Boolean(badges.metric);
   if (!hasTopRight && !hasBottomLeft && !hasBottomRight) return null;
 
   const topRightClass = isError
@@ -108,7 +111,9 @@ export function NodeBadgeOverlays({ node }: { node: WorkflowNode }) {
       ? "right-[84px]"
       : isMultiImage
         ? "right-16"
-        : "right-2";
+        : isDirector
+          ? "right-12"
+          : "right-2";
   const bottomClass = isError
     ? "bottom-10"
     : hasAudioBar
@@ -123,7 +128,7 @@ export function NodeBadgeOverlays({ node }: { node: WorkflowNode }) {
         <div data-badge-track="top-right" className={`absolute top-2 flex min-w-0 max-w-[calc(100%-16px)] items-center justify-end gap-1 ${topRightClass}`}>
           {badges.storage ? <span data-badge="storage"><Badge label={STORAGE_LABEL[badges.storage]} title={badges.storage === "uploaded" ? "已上传到云端资产" : "本地内容，尚未上传"} accent={badges.storage === "uploaded"} /></span> : null}
           {showCount && badges.count ? <span data-badge="count"><Badge label={badges.count} title={`共 ${badges.count}`} /></span> : null}
-          {badges.kindTag ? <span data-badge="kind"><Badge label={badges.kindTag} title="3D 导演节点" /></span> : null}
+          {showKindTag && badges.kindTag ? <span data-badge="kind"><Badge label={badges.kindTag} title="3D 导演节点" /></span> : null}
         </div>
       ) : null}
       {hasBottomLeft ? (

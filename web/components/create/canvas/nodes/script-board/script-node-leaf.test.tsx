@@ -491,3 +491,24 @@ test("删镜后展示一键撤销条，点击撤销或 Ctrl+Z 精确复原镜头
   );
   assert.equal(host.querySelector("[data-shot-undo-banner]"), null);
 });
+
+test("亮色对比：分镜镜行输入控件带语义边框与输入底色，场分组条带独立底色", () => {
+  const host = render(
+    <ScriptNodeLeaf
+      node={makeScriptNode({
+        kind: "script",
+        scenes: [{
+          id: "sc_1", heading: "INT. 书房 - 日", synopsis: "", body: "", characterRefs: [],
+          shots: [shot("sh_1", 1, "阳光洒在桌面", 4)],
+        }],
+      })}
+      onTryAction={noop}
+    />,
+  );
+  const dialogue = host.querySelector('input[aria-label="第 1 镜台词"]')!;
+  assert.ok(dialogue.className.includes("border-line-soft/80"), "镜行输入框应有显式边框");
+  assert.ok(dialogue.className.includes("bg-surface-input/80"), "镜行输入框应与白卡底分离");
+  assert.ok(!dialogue.className.includes("bg-surface-node"), "镜行输入框不得回退白底隐形样式");
+  const sceneHeader = host.querySelector("section > div")!;
+  assert.ok(sceneHeader.className.includes("bg-surface-hover/55"), "场分组条应与镜行白底区分");
+});
