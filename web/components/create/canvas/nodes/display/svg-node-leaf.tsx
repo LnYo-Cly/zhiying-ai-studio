@@ -62,7 +62,11 @@ export function SvgNodeLeaf({ node }: WorkflowNodeLeafProps) {
           onReset={() => dispatchDisplayNodeContent(node.id, { source: "" })}
         />
       ) : (
-        <div className="grid size-full place-items-center overflow-hidden p-2" data-svg-preview>
+        <div
+          className="grid size-full place-items-center overflow-hidden bg-surface-deep/40 p-2"
+          style={{ backgroundImage: "repeating-conic-gradient(color-mix(in srgb, var(--color-ink) 8%, transparent) 0% 25%, transparent 0% 50%)", backgroundSize: "16px 16px" }}
+          data-svg-preview
+        >
           {/* dataURL 直装 SVG 源码——不走图片优化管线；img 上下文不执行脚本。 */}
           <img src={svgDataUrl(source)} alt={node.title} className="max-h-full max-w-full object-contain" draggable={false} />
         </div>

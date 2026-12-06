@@ -36,7 +36,8 @@ export function ChartNodeLeaf({ node }: WorkflowNodeLeafProps) {
       <XAxis dataKey="label" tick={{ fontSize: 11, fill: "var(--color-ink-floor)" }} tickLine={false} axisLine={false} minTickGap={16} />
       <YAxis width={30} tick={{ fontSize: 11, fill: "var(--color-ink-floor)" }} tickLine={false} axisLine={false} />
       <Tooltip
-        contentStyle={{ background: "var(--color-surface-popover, #fff)", border: "1px solid var(--color-line-soft)", borderRadius: 8, fontSize: 12 }}
+        cursor={{ fill: "var(--color-surface-hover)", opacity: 0.45 }}
+        contentStyle={{ background: "var(--color-surface-popover, #fff)", color: "var(--color-ink)", border: "1px solid var(--color-line-soft)", borderRadius: 8, fontSize: 12 }}
         labelStyle={{ color: "var(--color-ink)" }}
       />
     </>

@@ -22,7 +22,7 @@ export function CanvasCommentThread({ root, replies, members, onReply, onAssign,
     setReply("");
   };
   return (
-    <div className="absolute left-7 top-0 w-72 rounded-xl border border-line-soft bg-surface-popover/97 p-2.5 shadow-lg" data-comment-thread={root.id}>
+    <div className="absolute left-7 top-0 w-72 rounded-xl border border-line bg-surface-popover/95 p-2.5 shadow-lg backdrop-blur-sm" data-comment-thread={root.id}>
       <p className="text-[11px] font-bold text-ink-muted">{root.authorName} · {formatTime(root.createdAt)}</p>
       <p className={`mt-1 text-xs leading-5 ${root.resolved ? "text-ink-floor line-through" : "text-ink"}`}>{root.body}</p>
       {root.nodeId ? <p className="mt-1 truncate text-[11px] text-ink-floor">锚定节点 {root.nodeId}</p> : null}
@@ -32,7 +32,7 @@ export function CanvasCommentThread({ root, replies, members, onReply, onAssign,
           id={`assignee-${root.id}`}
           value={root.assigneeUserId ?? ""}
           onChange={(event) => void onAssign(root.id, event.target.value || null)}
-          className="min-w-0 flex-1 rounded-lg border border-line-soft bg-surface-input px-1.5 py-0.5 text-[11px] text-ink"
+          className="min-w-0 flex-1 rounded-lg border border-line bg-surface-input px-1.5 py-0.5 text-[11px] text-ink"
           data-comment-assignee={root.id}
         >
           <option value="">未指派</option>
@@ -56,7 +56,7 @@ export function CanvasCommentThread({ root, replies, members, onReply, onAssign,
         onChange={(event) => setReply(event.target.value)}
         onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void submit(); } }}
         placeholder="回复…（Enter 发送）"
-        className="mt-1.5 min-h-12 w-full resize-none rounded-lg bg-surface-input px-2 py-1.5 text-xs text-ink outline-none placeholder:text-ink-floor focus-visible:ring-2 focus-visible:ring-line-strong"
+        className="mt-1.5 min-h-12 w-full resize-none rounded-lg border border-line bg-surface-input px-2 py-1.5 text-xs text-ink outline-none placeholder:text-ink-floor focus-visible:ring-2 focus-visible:ring-line-strong"
         data-comment-reply-input={root.id}
       />
       <div className="mt-1.5 flex items-center justify-between gap-1">

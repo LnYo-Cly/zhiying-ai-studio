@@ -100,7 +100,10 @@ test("选择图片文件后进入就绪态并显示文件名与格式选项", ()
   pickFile(host, new File(["x"], "shot.png", { type: "image/png" }));
   assert.equal(phaseOf(host), "ready");
   assert.match(host.textContent ?? "", /shot\.png/);
-  assert.ok(host.querySelector("select"), "应有输出格式选择");
+  const select = host.querySelector("select");
+  assert.ok(select, "应有输出格式选择");
+  assert.equal(select!.classList.contains("bg-surface-input/80"), true, "格式下拉框应使用浅对比输入底色");
+  assert.equal(select!.classList.contains("border-line"), true);
 });
 
 // ---------- 转换成功 / 失败 / 取消 ----------

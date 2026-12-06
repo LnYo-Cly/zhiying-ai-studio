@@ -137,6 +137,9 @@ test("评论模式下有锚点显示新建输入，发送门槛与提交行为�
   assert.equal(send.disabled, true, "空草稿不得发送");
 
   const textarea = composer!.querySelector("textarea") as HTMLTextAreaElement;
+  assert.equal(textarea.classList.contains("border-line"), true, "评论输入框应带可见描边");
+  const filterSelect = host.querySelector("[data-comment-filter]") as HTMLSelectElement;
+  assert.equal(filterSelect.classList.contains("border-line"), true, "筛选下拉应带可见描边");
   const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
   act(() => {
     setter.call(textarea, "这里转场太快");

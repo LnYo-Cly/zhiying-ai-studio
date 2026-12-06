@@ -198,7 +198,7 @@ export function MediaConversionNode({ node, onMediaDimensions }: WorkflowNodeLea
           <label className="flex items-center gap-2 text-xs text-ink-muted">
             输出格式
             <select
-              className="min-w-0 flex-1 rounded-md border border-line-soft bg-surface-node px-1.5 py-1 text-xs text-ink focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-line-strong"
+              className="min-w-0 flex-1 rounded-md border border-line bg-surface-input/80 px-1.5 py-1 text-xs text-ink focus-visible:bg-surface-input focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-line-strong"
               value={activeFormat}
               onChange={(e) => setFormat(e.target.value as MediaOutputFormatId)}
               onPointerDown={(e) => e.stopPropagation()}

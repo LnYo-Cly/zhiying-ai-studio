@@ -149,6 +149,8 @@ test("导出失败时呈现错误态且不回调 onSave", async () => {
   const alert = document.querySelector("[role='alert']");
   assert.ok(alert, "应呈现错误提示");
   assert.match(alert!.textContent ?? "", /画布导出失败/);
+  assert.equal(alert!.classList.contains("text-accent-danger"), true, "错误提示应使用主题语义危险色");
+  assert.equal(alert!.classList.contains("text-red-300"), false);
 });
 
 test("编辑器未挂载时点保存不误调 onSave（防御真实早退路径）", async () => {
