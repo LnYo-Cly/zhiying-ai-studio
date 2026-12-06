@@ -12,10 +12,13 @@ import java.util.concurrent.atomic.AtomicReference;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** 协议感知连通性探测：HTTP 桩验证请求形态与状态映射。 */
+/** 协议感知连通性探测：HTTP 桩验证请求形态、状态映射与默认 SSRF/重定向防护。 */
 class HttpProviderConnectivityProbeTest {
 
-    private final HttpProviderConnectivityProbe probe = new HttpProviderConnectivityProbe();
+    // 本地桩服务在 127.0.0.1：放行回环仅用于验证协议/状态码映射，真实默认构造器另行测 SSRF 拦截。
+    private final HttpProviderConnectivityProbe probe =
+            new HttpProviderConnectivityProbe(null, address -> false);
+    private final HttpProviderConnectivityProbe defaultProbe = new HttpProviderConnectivityProbe();
     private HttpServer server;
 
     @AfterEach
@@ -95,6 +98,40 @@ class HttpProviderConnectivityProbeTest {
         ProbeResult result = probe.probe("openai_chat_completions", "http://127.0.0.1:1", "sk-x");
 
         assertEquals(ProbeResult.Status.UNREACHABLE, result.status());
+    }
+
+    @Test
+    void defaultProbeBlocksLoopbackPrivateMetadataAndMalformedUrlsBeforeConnecting() {
+        AtomicReference<String> hit = new AtomicReference<>();
+        server = start(200, hit, new AtomicReference<>());
+
+        for (String blockedUrl : new String[]{
+                baseUrl(),
+                "http://169.254.169.254/latest/meta-data",
+                "http://10.0.0.1/v1",
+                "https://bad host",
+                "https://"
+        }) {
+            ProbeResult result = defaultProbe.probe("openai_chat_completions", blockedUrl, "sk-x");
+            assertEquals(ProbeResult.Status.UNREACHABLE, result.status(), blockedUrl);
+        }
+        assertEquals(null, hit.get(), "blocked loopback target must not receive any HTTP request");
+    }
+
+    @Test
+    void probeDoesNotFollowRedirects() throws Exception {
+        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/models", exchange -> {
+            exchange.getResponseHeaders().add("Location", "http://169.254.169.254/latest/meta-data/");
+            exchange.sendResponseHeaders(302, -1);
+            exchange.close();
+        });
+        server.start();
+
+        ProbeResult result = probe.probe("openai_chat_completions", baseUrl(), "sk-live");
+
+        assertEquals(ProbeResult.Status.ERROR, result.status());
+        assertTrue(result.message().contains("302"), result.message());
     }
 
     private String baseUrl() {

@@ -116,6 +116,21 @@ class UserProviderCredentialCaseImplTest {
         assertEquals(42, response.latencyMs());
     }
 
+    @Test
+    void rejectsMalformedBaseUrlOnSaveAndTest() {
+        for (String badUrl : List.of("https://", "https://bad host", "ftp://example.com")) {
+            ApiProblem saveErr = assertThrows(ApiProblem.class, () -> impl.save(
+                    new SaveUserProviderCredentialRequestDTO("chatfire", "sk-x", badUrl, true)), badUrl);
+            assertEquals(HttpStatus.BAD_REQUEST, saveErr.status());
+            assertEquals("invalid_base_url", saveErr.code());
+
+            ApiProblem testErr = assertThrows(ApiProblem.class, () -> impl.test("chatfire",
+                    new TestProviderCredentialRequestDTO("sk-x", badUrl)), badUrl);
+            assertEquals(HttpStatus.BAD_REQUEST, testErr.status());
+            assertEquals("invalid_base_url", testErr.code());
+        }
+    }
+
     // ── fakes ────────────────────────────────────────────────────────────
 
     private static final class FakeCredentials implements UserProviderCredentialRepository {

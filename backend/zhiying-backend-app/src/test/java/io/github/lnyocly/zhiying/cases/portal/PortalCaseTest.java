@@ -21,6 +21,7 @@ import java.util.Map;
 import java.util.ArrayList;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PortalCaseTest {
@@ -120,6 +121,35 @@ class PortalCaseTest {
         assertEquals("reviewing", first.status());
         assertEquals(first.publicationId(), replay.publicationId());
         assertEquals(1, portal.values.size());
+    }
+
+    @Test
+    void publishRejectsNullOrBlankRequiredFieldsWithoutNpe() {
+        projects.insert(project("prj_owner", "usr_owner", "我的项目", "active"));
+        assets.values.add(asset("video-1", "video"));
+        assets.values.add(asset("cover-1", "reference_image"));
+
+        var nullWorkType = new io.github.lnyocly.zhiying.api.portal.dto.PublishWorkRequestDTO(
+                "1", "prj_owner", null, "作品一", "描述", "video-1", "cover-1", "public", 0, "req-1");
+        var nullVisibility = new io.github.lnyocly.zhiying.api.portal.dto.PublishWorkRequestDTO(
+                "1", "prj_owner", "short-film", "作品一", "描述", "video-1", "cover-1", null, 0, "req-2");
+        var blankTitle = new io.github.lnyocly.zhiying.api.portal.dto.PublishWorkRequestDTO(
+                "1", "prj_owner", "short-film", "   ", "描述", "video-1", "cover-1", "public", 0, "req-3");
+        var blankRequestId = new io.github.lnyocly.zhiying.api.portal.dto.PublishWorkRequestDTO(
+                "1", "prj_owner", "short-film", "作品一", "描述", "video-1", "cover-1", "public", 0, " ");
+
+        assertEquals("INVALID_WORK_TYPE",
+                assertThrows(io.github.lnyocly.zhiying.api.error.ApiProblem.class,
+                        () -> service.publish(nullWorkType)).code());
+        assertEquals("INVALID_PROCESS_VISIBILITY",
+                assertThrows(io.github.lnyocly.zhiying.api.error.ApiProblem.class,
+                        () -> service.publish(nullVisibility)).code());
+        assertEquals("INVALID_REQUEST",
+                assertThrows(io.github.lnyocly.zhiying.api.error.ApiProblem.class,
+                        () -> service.publish(blankTitle)).code());
+        assertEquals("INVALID_REQUEST",
+                assertThrows(io.github.lnyocly.zhiying.api.error.ApiProblem.class,
+                        () -> service.publish(blankRequestId)).code());
     }
 
     @Test

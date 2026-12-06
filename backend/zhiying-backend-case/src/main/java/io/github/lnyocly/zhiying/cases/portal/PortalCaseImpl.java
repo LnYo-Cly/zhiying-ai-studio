@@ -177,6 +177,7 @@ public class PortalCaseImpl implements IPortalCase {
         if (request == null || !"1".equals(request.schemaVersion())) {
             throw problem(HttpStatus.BAD_REQUEST, "INVALID_SCHEMA_VERSION", "不支持的首页发布协议版本");
         }
+        validateRequest(request);
         ProjectEntity project = projects.findOwned(request.projectId(), currentUser.userId());
         if (project == null) throw problem(HttpStatus.NOT_FOUND, "PROJECT_NOT_FOUND", "项目不存在或无权访问");
         // 协作 P0：viewer 可见但不可发布（editor+）
@@ -188,7 +189,6 @@ public class PortalCaseImpl implements IPortalCase {
                 || assets.findOwned(project.getId(), request.coverAssetId(), currentUser.userId()) == null) {
             throw problem(HttpStatus.NOT_FOUND, "ASSET_UNAVAILABLE", "发布媒体不存在或无权访问");
         }
-        validateRequest(request);
         String fingerprint = fingerprint(request);
         PortalPublication existing = portalRepository.findByOwnerAndRequestId(currentUser.userId(), request.clientRequestId());
         if (existing != null) {
@@ -230,10 +230,20 @@ public class PortalCaseImpl implements IPortalCase {
     }
 
     private void validateRequest(PublishWorkRequestDTO request) {
-        if (!List.of("canvas", "short-film", "animation", "advertising", "other").contains(request.workType())) {
+        if (blankToNull(request.projectId()) == null
+                || blankToNull(request.title()) == null
+                || blankToNull(request.videoAssetId()) == null
+                || blankToNull(request.coverAssetId()) == null
+                || blankToNull(request.clientRequestId()) == null) {
+            throw problem(HttpStatus.BAD_REQUEST, "INVALID_REQUEST",
+                    "projectId、title、videoAssetId、coverAssetId 与 clientRequestId 必填");
+        }
+        if (request.workType() == null
+                || !List.of("canvas", "short-film", "animation", "advertising", "other").contains(request.workType())) {
             throw problem(HttpStatus.BAD_REQUEST, "INVALID_WORK_TYPE", "不支持的作品类型");
         }
-        if (!List.of("private", "public", "tips").contains(request.processVisibility())) {
+        if (request.processVisibility() == null
+                || !List.of("private", "public", "tips").contains(request.processVisibility())) {
             throw problem(HttpStatus.BAD_REQUEST, "INVALID_PROCESS_VISIBILITY", "不支持的创作过程可见性");
         }
         if (request.tipMinimumCredits() != null && request.tipMinimumCredits() < 0) {
