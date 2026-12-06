@@ -102,7 +102,7 @@ export function DrawingEditorModal({
         <div className="relative min-h-0 flex-1">
           <Tldraw store={store} onMount={onMount} />
         </div>
-        {error ? <p role="alert" className="px-4 pb-2 text-xs text-red-300">{error}</p> : null}
+        {error ? <p role="alert" className="px-4 pb-2 text-xs text-accent-danger">{error}</p> : null}
       </DialogContent>
     </Dialog>
   );

@@ -115,7 +115,7 @@ export function ColorgradeNodeLeaf({ node }: WorkflowNodeLeafProps) {
           <canvas ref={canvasRef} className="size-full object-contain" data-colorgrade-preview />
         )}
         {outputUrl ? (
-          <span className="absolute left-1.5 top-1.5 rounded bg-black/60 px-1.5 py-0.5 text-[11px] font-semibold text-white/85" title="下游引用此调色结果">
+          <span data-colorgrade-output-badge className="absolute bottom-1.5 left-1.5 rounded-md bg-black/65 px-1.5 py-0.5 text-[11px] font-medium text-white backdrop-blur-sm" title="下游引用此调色结果">
             已输出调色图
           </span>
         ) : null}

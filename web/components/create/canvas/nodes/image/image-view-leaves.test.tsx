@@ -110,10 +110,14 @@ describe("ColorgradeNodeLeaf", () => {
     expect(host.textContent).toContain("已调整");
   });
 
-  test("已输出 → 「已输出调色图」徽标（下游语义）", () => {
+  test("已输出 → 「已输出调色图」徽标避让左上状态徽并带磨砂底", () => {
     const node = viewNode("colorgrade", { sourceUrls: ["https://cdn/a.png"], outputUrl: "https://cdn/g.png" });
     const host = render(<ColorgradeNodeLeaf node={node} onTryAction={noop} />);
-    expect(host.textContent).toContain("已输出调色图");
+    const badge = host.querySelector("[data-colorgrade-output-badge]")!;
+    expect(badge.textContent).toContain("已输出调色图");
+    expect(badge.classList.contains("bottom-1.5")).toBe(true);
+    expect(badge.classList.contains("top-1.5")).toBe(false);
+    expect(badge.classList.contains("backdrop-blur-sm")).toBe(true);
   });
 });
 

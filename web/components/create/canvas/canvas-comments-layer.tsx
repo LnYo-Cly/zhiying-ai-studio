@@ -120,12 +120,12 @@ export function CanvasCommentsLayer({ projectId, currentUserId, commentMode, can
     <div className="pointer-events-none absolute inset-0 z-[65]" data-canvas-comments>
       {/* 筛选只在有评论或评论模式时出现，且放在顶栏下方，避免常驻遮挡项目标题。 */}
       {comments.length > 0 || commentMode ? (
-      <div className="pointer-events-auto absolute left-3 top-16 rounded border border-line-soft bg-surface-popover/95 px-1.5 py-1 shadow">
+      <div className="pointer-events-auto absolute left-3 top-16 rounded-lg border border-line bg-surface-popover/95 px-1.5 py-1 shadow-sm backdrop-blur-sm">
         <select
           aria-label="评论筛选"
           value={filter}
           onChange={(event) => setFilter(event.target.value as typeof filter)}
-          className="rounded bg-surface-input px-1 py-0.5 text-[11px] text-ink"
+          className="rounded border border-line bg-surface-input px-1.5 py-0.5 text-[11px] text-ink"
           data-comment-filter
         >
           <option value="all">全部</option>
@@ -163,7 +163,7 @@ export function CanvasCommentsLayer({ projectId, currentUserId, commentMode, can
       })}
       {newPinScreen && openId === "__new__" ? (
         <div className="pointer-events-auto absolute" style={newPinScreen}>
-          <div className="absolute left-7 top-0 w-56 rounded-lg border border-line-soft bg-surface-popover/97 p-2 shadow-lg" data-comment-composer>
+          <div className="absolute left-7 top-0 w-56 rounded-lg border border-line bg-surface-popover/95 p-2 shadow-lg backdrop-blur-sm" data-comment-composer>
             <textarea
               name="canvas-comment-draft"
               value={draft}
@@ -171,7 +171,7 @@ export function CanvasCommentsLayer({ projectId, currentUserId, commentMode, can
               onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void submit(); } if (event.key === "Escape") { setOpenId(null); onPendingConsumed(); } }}
               placeholder="留下评论…（Enter 发送，Esc 取消）"
               autoFocus
-              className="min-h-16 w-full resize-none rounded bg-surface-input px-2 py-1.5 text-[11px] text-ink outline-none placeholder:text-ink-floor focus-visible:ring-2 focus-visible:ring-line-strong"
+              className="min-h-16 w-full resize-none rounded border border-line bg-surface-input px-2 py-1.5 text-[11px] text-ink outline-none placeholder:text-ink-floor focus-visible:ring-2 focus-visible:ring-line-strong"
             />
             <div className="mt-1 flex items-center gap-1 text-[11px] text-ink-muted">
               <label htmlFor="new-comment-assignee" className="shrink-0">指派给</label>
@@ -179,7 +179,7 @@ export function CanvasCommentsLayer({ projectId, currentUserId, commentMode, can
                 id="new-comment-assignee"
                 value={newAssignee ?? ""}
                 onChange={(event) => setNewAssignee(event.target.value || null)}
-                className="min-w-0 flex-1 rounded border border-line-soft bg-surface-input px-1 py-0.5 text-[11px] text-ink"
+                className="min-w-0 flex-1 rounded border border-line bg-surface-input px-1 py-0.5 text-[11px] text-ink"
                 data-comment-new-assignee
               >
                 <option value="">未指派</option>

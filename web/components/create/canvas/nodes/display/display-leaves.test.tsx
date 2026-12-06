@@ -129,9 +129,12 @@ describe("SvgNodeLeaf", () => {
     expect(scope.querySelector("[data-node-empty]")).toBeTruthy();
   });
 
-  test("内容态：<img data:URL> 隔离预览；源码视图可看", () => {
+  test("内容态：<img data:URL> 隔离预览且配棋盘格背景；源码视图可看", () => {
     const scope = mountLeaf(SvgNodeLeaf, nodeOf("svg", { source: "<svg><rect/></svg>" }));
-    const img = scope.querySelector("[data-svg-preview] img");
+    const preview = scope.querySelector("[data-svg-preview]") as HTMLElement;
+    expect(preview.classList.contains("bg-surface-deep/40")).toBe(true);
+    expect(preview.style.backgroundSize).toBe("16px 16px");
+    const img = preview.querySelector("img");
     expect(img?.getAttribute("src")).toContain("data:image/svg+xml");
     clickButton(scope, "源码");
     expect(scope.querySelector("[data-svg-source]")?.textContent).toBe("<svg><rect/></svg>");
