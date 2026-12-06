@@ -23,4 +23,7 @@ public class PasswordResetTokenRepositoryAdapter implements PasswordResetTokenRe
 
     @Override
     public int markUsed(String id, Instant usedAt) { return dao.markUsed(id, usedAt); }
+
+    @Override
+    public int revokeAllByUser(String userId, Instant usedAt) { return dao.revokeAllByUser(userId, usedAt); }
 }
