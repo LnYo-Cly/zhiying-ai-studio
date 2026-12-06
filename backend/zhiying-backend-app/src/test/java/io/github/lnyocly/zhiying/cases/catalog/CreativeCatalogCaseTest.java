@@ -93,6 +93,53 @@ class CreativeCatalogCaseTest {
         assertInvalidField(useCase, duplicateKey, "inputContract.slots[1].key");
     }
 
+    @Test
+    void getFavoriteAndUsageRejectHiddenAndOtherUsersPrivatePresets() {
+        FakeCatalog repo = new FakeCatalog();
+        repo.store.put("cat_hidden", new CreativeCatalogRepository.Item(
+                "cat_hidden", "effect", "隐藏项", null, "{}", "official", "知影官方",
+                true, "[]", 10, 0, "hidden", null, false));
+        repo.store.put("cat_other", new CreativeCatalogRepository.Item(
+                "cat_other", "style_preset", "他人风格", null, "{}", "usr_other", "usr_other",
+                false, "[]", 100, 0, "active", null, false));
+        repo.store.put("cat_mine", new CreativeCatalogRepository.Item(
+                "cat_mine", "style_preset", "我的风格", null, "{}", "usr_1", "usr_1",
+                false, "[]", 100, 0, "active", null, false));
+
+        CreativeCatalogCaseImpl useCase = new CreativeCatalogCaseImpl(repo, () -> "usr_1", new ObjectMapper());
+        for (String blockedId : List.of("cat_hidden", "cat_other")) {
+            var getErr = org.junit.jupiter.api.Assertions.assertThrows(
+                    io.github.lnyocly.zhiying.api.error.ApiProblem.class, () -> useCase.get(blockedId));
+            assertEquals(org.springframework.http.HttpStatus.NOT_FOUND, getErr.status());
+            var favErr = org.junit.jupiter.api.Assertions.assertThrows(
+                    io.github.lnyocly.zhiying.api.error.ApiProblem.class, () -> useCase.favorite(blockedId));
+            assertEquals(org.springframework.http.HttpStatus.NOT_FOUND, favErr.status());
+            var useErr = org.junit.jupiter.api.Assertions.assertThrows(
+                    io.github.lnyocly.zhiying.api.error.ApiProblem.class,
+                    () -> useCase.reportUsage(blockedId, new CreativeCatalogUsageRequestDTO("sub_1", "node_1")));
+            assertEquals(org.springframework.http.HttpStatus.NOT_FOUND, useErr.status());
+        }
+        assertEquals("cat_mine", useCase.get("cat_mine").id());
+        useCase.favorite("cat_mine");
+        assertTrue(repo.favorited.get());
+        useCase.reportUsage("cat_mine", null);
+        assertTrue(repo.usageRecorded.get());
+    }
+
+    @Test
+    void adminSaveRejectsNullOrBlankName() {
+        FakeCatalog repo = new FakeCatalog();
+        CreativeCatalogCaseImpl useCase = new CreativeCatalogCaseImpl(repo, () -> "usr_1", new ObjectMapper());
+        for (String badName : new String[]{null, "   "}) {
+            var err = org.junit.jupiter.api.Assertions.assertThrows(
+                    io.github.lnyocly.zhiying.api.error.ApiProblem.class,
+                    () -> useCase.adminSave(new io.github.lnyocly.zhiying.api.catalog.dto.SaveCreativeCatalogItemRequestDTO(
+                            "cat_bad", "effect", badName, null, null, null, null, null, null, null, null)));
+            assertEquals(org.springframework.http.HttpStatus.BAD_REQUEST, err.status());
+            assertEquals("INVALID_NAME", err.code());
+        }
+    }
+
     private static void assertInvalidField(CreativeCatalogCaseImpl useCase,
                                            com.fasterxml.jackson.databind.node.ObjectNode payload,
                                            String field) {

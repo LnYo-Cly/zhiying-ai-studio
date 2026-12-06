@@ -50,9 +50,7 @@ public class CreativeCatalogCaseImpl implements ICreativeCatalogCase {
 
     @Override
     public CreativeCatalogItemDTO get(String id) {
-        CreativeCatalogRepository.Item item = catalog.find(id, currentUser.userId());
-        if (item == null) throw new ApiProblem(HttpStatus.NOT_FOUND, "CATALOG_ITEM_NOT_FOUND", "catalog item not found", false);
-        return toDto(item);
+        return toDto(requireVisibleActive(id));
     }
 
     @Override
@@ -63,7 +61,7 @@ public class CreativeCatalogCaseImpl implements ICreativeCatalogCase {
 
     @Override
     public void favorite(String id) {
-        requireActive(id);
+        requireVisibleActive(id);
         catalog.addFavorite(currentUser.userId(), id, Instant.now());
     }
 
@@ -74,20 +72,26 @@ public class CreativeCatalogCaseImpl implements ICreativeCatalogCase {
 
     @Override
     public void reportUsage(String id, CreativeCatalogUsageRequestDTO request) {
-        requireActive(id);
+        requireVisibleActive(id);
         catalog.recordUsage(
                 "cus_" + UUID.randomUUID(),
                 currentUser.userId(),
                 id,
-                request.submissionId(),
-                request.nodeId(),
+                request == null ? null : request.submissionId(),
+                request == null ? null : request.nodeId(),
                 Instant.now()
         );
     }
 
     @Override
     public CreativeCatalogItemDTO adminSave(SaveCreativeCatalogItemRequestDTO request) {
+        if (request == null) {
+            throw new ApiProblem(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", "request required", false);
+        }
         String kind = normalizeKind(request.kind(), true);
+        if (request.name() == null || request.name().isBlank()) {
+            throw new ApiProblem(HttpStatus.BAD_REQUEST, "INVALID_NAME", "name required", false);
+        }
         if ("workbench_tool".equals(kind)) validateWorkbenchPayload(request.promptPayload());
         String id = blankToNull(request.id()) == null ? "cat_" + UUID.randomUUID().toString().replace("-", "").substring(0, 16) : request.id().trim();
         Instant now = Instant.now();
@@ -118,7 +122,7 @@ public class CreativeCatalogCaseImpl implements ICreativeCatalogCase {
 
     @Override
     public CreativeCatalogItemDTO createMine(SaveCreativeCatalogItemRequestDTO request) {
-        if (!"style_preset".equals(request.kind() == null ? null : request.kind().trim())) {
+        if (request == null || !"style_preset".equals(request.kind() == null ? null : request.kind().trim())) {
             throw new ApiProblem(HttpStatus.BAD_REQUEST, "INVALID_KIND", "kind must be style_preset", false);
         }
         if (request.name() == null || request.name().isBlank()) {
@@ -168,9 +172,11 @@ public class CreativeCatalogCaseImpl implements ICreativeCatalogCase {
         }
     }
 
-    private CreativeCatalogRepository.Item requireActive(String id) {
-        CreativeCatalogRepository.Item item = catalog.find(id, currentUser.userId());
-        if (item == null || !"active".equals(item.status())) {
+    private CreativeCatalogRepository.Item requireVisibleActive(String id) {
+        String userId = currentUser.userId();
+        CreativeCatalogRepository.Item item = catalog.find(id, userId);
+        if (item == null || !"active".equals(item.status())
+                || (!"official".equals(item.authorId()) && !userId.equals(item.authorId()))) {
             throw new ApiProblem(HttpStatus.NOT_FOUND, "CATALOG_ITEM_NOT_FOUND", "catalog item not found", false);
         }
         return item;

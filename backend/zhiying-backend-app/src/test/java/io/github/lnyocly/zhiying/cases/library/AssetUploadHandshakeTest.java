@@ -30,6 +30,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.support.SimpleTransactionStatus;
+
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import java.security.MessageDigest;
 import java.time.Instant;
@@ -250,6 +257,52 @@ class AssetUploadHandshakeTest {
         assertTrue(denied.status().is4xxClientError(), "无项目访问权的用户必须被拒");
     }
 
+    @Test
+    void initiateAndCompleteProbeStorageOutsideTransaction() throws Exception {
+        AtomicBoolean txActive = new AtomicBoolean(false);
+        AtomicInteger txCount = new AtomicInteger(0);
+        PlatformTransactionManager recordingTx = new PlatformTransactionManager() {
+            @Override
+            public TransactionStatus getTransaction(TransactionDefinition definition) {
+                txActive.set(true);
+                txCount.incrementAndGet();
+                return new SimpleTransactionStatus();
+            }
+            @Override
+            public void commit(TransactionStatus status) { txActive.set(false); }
+            @Override
+            public void rollback(TransactionStatus status) { txActive.set(false); }
+        };
+        AssetCaseImpl txService = new AssetCaseImpl(projects, assets(), files(), objects, currentUser, storage,
+                new FakeSigner(), objectMapper, featureFlags(), audit(),
+                new ProjectAccessGuard(projects, currentUser), recordingTx);
+
+        AtomicBoolean existsRanInTx = new AtomicBoolean(false);
+        storage.onExists = () -> { if (txActive.get()) existsRanInTx.set(true); };
+
+        AssetResponseDTO asset = newAsset();
+        byte[] bytes = "tx-boundary-bytes".getBytes();
+        String hash = sha256(bytes);
+
+        // 对象未命中时 initiateUpload 不应开启任何数据库事务
+        assertEquals("upload_required", txService.initiateUpload("prj_1", asset.assetId(),
+                new InitiateUploadRequestDTO(hash, "clip.mp4", "video/mp4", (long) bytes.length, "original")).status());
+        assertEquals(0, txCount.get());
+
+        // 对象就绪后 initiateUpload 与 completeUpload 都在事务外执行 storage.exists，仅短事务落库
+        objects.upsertEnsureReady(new LibraryObjectEntity(
+                hash, "storage://tx-obj", bytes.length, "video/mp4", "ready", Instant.now()));
+        assertEquals("ready", txService.initiateUpload("prj_1", asset.assetId(),
+                new InitiateUploadRequestDTO(hash, "clip.mp4", "video/mp4", (long) bytes.length, "original")).status());
+        assertEquals(1, txCount.get());
+        assertEquals(false, existsRanInTx.get());
+
+        txService.completeUpload("prj_1", asset.assetId(),
+                new CompleteUploadRequestDTO(hash, "original", "clip.mp4", null));
+        assertEquals(2, txCount.get());
+        assertEquals(false, existsRanInTx.get());
+    }
+
     private FeatureFlagCaseImpl featureFlags() {
         FeatureFlagRepository repo = new FeatureFlagRepository() {
             public Boolean findOverride(String key) { return null; }
@@ -273,9 +326,11 @@ class AssetUploadHandshakeTest {
 
         /** 模拟「对象行 ready 但物理对象已不在」的 uri 集合。 */
         final List<String> missing = new ArrayList<>();
+        Runnable onExists;
 
         @Override
         public boolean exists(String storageUri) {
+            if (onExists != null) onExists.run();
             return !missing.contains(storageUri);
         }
 

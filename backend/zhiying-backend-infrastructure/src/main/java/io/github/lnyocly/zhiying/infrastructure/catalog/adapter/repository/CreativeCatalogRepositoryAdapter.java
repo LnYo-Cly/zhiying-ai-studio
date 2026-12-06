@@ -3,6 +3,7 @@ package io.github.lnyocly.zhiying.infrastructure.catalog.adapter.repository;
 import io.github.lnyocly.zhiying.domain.catalog.adapter.repository.CreativeCatalogRepository;
 import io.github.lnyocly.zhiying.infrastructure.catalog.dao.ICreativeCatalogDao;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.List;
@@ -48,6 +49,7 @@ public class CreativeCatalogRepositoryAdapter implements CreativeCatalogReposito
     }
 
     @Override
+    @Transactional
     public boolean recordUsage(String id, String userId, String itemId, String submissionId, String nodeId, Instant now) {
         int inserted = dao.insertUsage(id, userId, itemId, submissionId, nodeId, now);
         if (inserted == 1) dao.bumpUsage(itemId, now);
