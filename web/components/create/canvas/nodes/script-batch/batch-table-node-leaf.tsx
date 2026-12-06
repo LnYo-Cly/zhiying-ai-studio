@@ -31,7 +31,7 @@ const STATUS_META: Record<BatchTableRowStatus, { label: string; className: strin
   queued: { label: "排队", className: "bg-accent-info/15 text-accent-info" },
   running: { label: "运行", className: "bg-accent-info/15 text-accent-info" },
   succeeded: { label: "完成", className: "bg-accent-success/15 text-accent-success" },
-  failed: { label: "失败", className: "bg-destructive/10 text-destructive" },
+  failed: { label: "失败", className: "bg-accent-danger/15 text-accent-danger" },
 };
 
 function ToolButton({ title, disabled, onClick, children }: {
@@ -44,6 +44,7 @@ function ToolButton({ title, disabled, onClick, children }: {
     <button
       type="button"
       title={title}
+      aria-label={title}
       disabled={disabled}
       className="grid size-6 place-items-center rounded-lg text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink disabled:pointer-events-none disabled:opacity-40"
       onClick={(event) => { event.stopPropagation(); onClick(); }}
@@ -122,7 +123,7 @@ function BatchRow({ row, table, projectId, onEmit, onEmitData }: {
           key={`${row.id}:${row.prompt}`}
           defaultValue={row.prompt}
           placeholder="填写提示词"
-          className="w-full bg-transparent leading-4 text-ink outline-none placeholder:text-ink-floor"
+          className="w-full rounded bg-transparent px-1 py-0.5 leading-4 text-ink outline-none placeholder:text-ink-floor focus:bg-surface-input focus:ring-1 focus:ring-line-strong"
           onClick={(event) => event.stopPropagation()}
           onPointerDown={(event) => event.stopPropagation()}
           onBlur={(event) => {
@@ -144,7 +145,7 @@ function BatchRow({ row, table, projectId, onEmit, onEmitData }: {
         </span>
         {row.status === "failed" ? (
           <span className="mt-0.5 flex flex-col items-start gap-0.5">
-            <span className="line-clamp-2 text-[11px] leading-4 text-destructive" title={row.error}>{row.error ?? "未知错误"}</span>
+            <span className="line-clamp-2 text-[11px] leading-4 text-accent-danger" role="alert" title={row.error}>{row.error ?? "未知错误"}</span>
             <button
               type="button"
               className="inline-flex items-center gap-0.5 rounded px-1 text-[11px] font-semibold text-accent-info hover:bg-surface-hover"

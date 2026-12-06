@@ -59,7 +59,7 @@ export function SkillNodeLeaf({ node }: WorkflowNodeLeafProps) {
       ) : null}
 
       {snapshot.template ? (
-        <p className="line-clamp-2 rounded-lg bg-surface-hover/40 px-2 py-1 text-[11px] leading-4 text-ink-floor">
+        <p className="line-clamp-2 rounded-lg border border-line-soft/60 bg-surface-hover/50 px-2 py-1 text-[11px] leading-4 text-ink-soft" data-skill-node-template>
           {snapshot.template}
         </p>
       ) : null}

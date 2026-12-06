@@ -73,8 +73,8 @@ export function DrawingNodeLeaf({ node, onMediaDimensions }: WorkflowNodeLeafPro
   if (node.status === "error") {
     body = (
       <div className="flex size-full flex-col items-center justify-center gap-3 bg-transparent px-5 py-4" data-drawing-error>
-        <span className="grid size-11 shrink-0 place-items-center rounded-xl border border-line-soft/70 bg-surface-hover/40 text-ink-floor"><ImageIcon className="size-5" strokeWidth={1.6} aria-hidden="true" /></span>
-        <p className="text-center text-xs leading-5 text-ink-muted">{node.errorDetails || "绘图内容不可用"}</p>
+        <span className="grid size-11 shrink-0 place-items-center rounded-xl border border-accent-danger/35 bg-accent-danger/10 text-accent-danger"><ImageIcon className="size-5" strokeWidth={1.6} aria-hidden="true" /></span>
+        <p className="text-center text-xs leading-5 text-ink-muted" role="alert">{node.errorDetails || "绘图内容不可用"}</p>
         <Button type="button" variant="outline" size="sm" onClick={openEditor}>重新打开绘图</Button>
       </div>
     );
@@ -108,7 +108,7 @@ export function DrawingNodeLeaf({ node, onMediaDimensions }: WorkflowNodeLeafPro
             />
           ) : (
             <span className="flex size-full items-center justify-center">
-              <ImageIcon className="size-10 text-ink/10" aria-hidden="true" />
+              <ImageIcon className="size-10 text-ink-floor" aria-hidden="true" />
             </span>
           )}
         </button>
@@ -116,7 +116,7 @@ export function DrawingNodeLeaf({ node, onMediaDimensions }: WorkflowNodeLeafPro
           <span className="truncate text-[11px] font-semibold text-white">{drawingSummary(doc)}</span>
           <button
             type="button"
-            className="pointer-events-auto flex shrink-0 items-center gap-1 rounded-md bg-black/40 px-1.5 py-0.5 text-[11px] text-white/90 transition-colors hover:bg-black/60"
+            className="pointer-events-auto flex shrink-0 items-center gap-1 rounded-md bg-black/60 px-1.5 py-0.5 text-[11px] text-white/95 backdrop-blur-xs transition-colors hover:bg-black/80"
             onClick={openEditor}
           >
             <PencilLine className="size-3" aria-hidden="true" />

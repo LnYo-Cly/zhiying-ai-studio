@@ -100,10 +100,12 @@ describe("MarkdownNodeLeaf", () => {
     const scope = mountLeaf(MarkdownNodeLeaf, nodeOf("markdown", { source: "# 标题" }));
     expect(scope.querySelector("[data-md-inner]")?.textContent).toBe("# 标题");
     expect(scope.querySelector('button[aria-label="预览"]')?.classList.contains("bg-surface-hover")).toBe(true);
+    expect(scope.querySelector('button[aria-label="预览"]')?.classList.contains("ring-1")).toBe(true);
     expect(scope.querySelector('button[aria-label="源码"]')?.classList.contains("bg-surface-hover")).toBe(false);
     clickButton(scope, "源码");
     expect(scope.querySelector("[data-md-source]")?.textContent).toBe("# 标题");
     expect(scope.querySelector('button[aria-label="源码"]')?.classList.contains("bg-surface-hover")).toBe(true);
+    expect(scope.querySelector('button[aria-label="源码"]')?.classList.contains("ring-1")).toBe(true);
   });
 
   test("编辑→保存经 display-node-content 事件写回 source", () => {
