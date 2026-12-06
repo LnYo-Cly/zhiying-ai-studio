@@ -97,7 +97,7 @@ function AudioPlayerPreview({ src, projectId, assetId }: { src: string; projectI
 
   if (delivery.failed) {
     return (
-      <div className="grid size-full place-items-center bg-surface-deep px-3 text-center" data-media-broken>
+      <div className="grid size-full place-items-center bg-transparent px-3 text-center" data-media-broken>
         <p className="text-xs leading-5 text-ink-floor">预览失效，请重新上传音频</p>
       </div>
     );
@@ -110,31 +110,48 @@ function AudioPlayerPreview({ src, projectId, assetId }: { src: string; projectI
     else { el.pause(); setPlaying(false); }
   }
 
+  function seekWaveform(event: React.MouseEvent<HTMLDivElement>) {
+    event.stopPropagation();
+    const el = audioRef.current;
+    if (!el || !duration) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
+    el.currentTime = ratio * duration;
+    setCurrent(el.currentTime);
+  }
+
   const fmt = (s: number) => (!Number.isFinite(s) || s < 0 ? "00:00" : `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(Math.floor(s % 60)).padStart(2, "0")}`);
+  const progress = duration > 0 ? Math.min(1, Math.max(0, current / duration)) : 0;
 
   // 峰值解码未完成/失败时的装饰柱（保留原占位观感，不做假波形承诺）。
   const bars = [0.35, 0.55, 0.8, 0.45, 0.95, 0.6, 0.75, 0.4, 0.9, 0.5, 0.7, 0.38, 0.85, 0.55, 0.65, 0.42, 0.78, 0.5, 0.88, 0.36];
 
   return (
-    <div className="relative flex size-full flex-col justify-end bg-surface-deep p-3" data-audio-player-preview>
+    <div className="relative flex size-full flex-col justify-between bg-transparent p-3" data-audio-player-preview>
       <audio ref={audioRef} src={delivery.src} preload="metadata" className="hidden" />
-      <div className="mb-3 h-14 px-1" aria-hidden="true">
+      <div
+        className={`flex min-h-0 flex-1 items-center px-0.5 ${duration > 0 ? "cursor-pointer" : ""}`}
+        data-audio-scrubber
+        onPointerDown={(event) => event.stopPropagation()}
+        onClick={seekWaveform}
+      >
         {peaks ? (
-          <AudioWaveform peaks={peaks} progress={duration > 0 ? current / duration : 0} />
+          <AudioWaveform peaks={peaks} progress={progress} />
         ) : (
-          <div className="flex h-full items-end gap-[3px]" data-audio-bars>
+          <div className="flex h-14 w-full items-end gap-[3px]" data-audio-bars aria-hidden="true">
             {bars.map((h, i) => (
-              <span key={i} className="min-w-[3px] flex-1 rounded-sm bg-ink/25" style={{ height: `${Math.max(18, h * 100)}%`, opacity: duration > 0 && current / duration >= i / bars.length ? 0.95 : 0.35 }} />
+              <span key={i} className="min-w-[3px] flex-1 rounded-sm bg-ink/25" style={{ height: `${Math.max(18, h * 100)}%`, opacity: progress > 0 && progress >= i / bars.length ? 0.92 : 0.35 }} />
             ))}
           </div>
         )}
       </div>
-      <div className="flex items-center gap-2">
-        <button type="button" className="grid size-8 shrink-0 place-items-center rounded-full bg-ink/10 text-ink transition hover:bg-ink/15" aria-label={playing ? "暂停" : "播放"} onClick={(e) => { e.stopPropagation(); toggle(); }} onPointerDown={(e) => e.stopPropagation()}>
+      <div className="mt-2 flex items-center gap-2 border-t border-line-soft/60 pt-2">
+        <button type="button" className="grid size-7 shrink-0 place-items-center rounded-full border border-line-soft bg-surface-hover/65 text-ink transition hover:bg-surface-hover" aria-label={playing ? "暂停" : "播放"} onClick={(e) => { e.stopPropagation(); toggle(); }} onPointerDown={(e) => e.stopPropagation()}>
           {playing ? <Pause className="size-3.5" /> : <Play className="size-3.5 translate-x-px" />}
         </button>
         {delivery.refreshing ? <span className="text-[11px] text-ink-muted" role="status">正在恢复…</span> : null}
-        <span className="text-[11px] tabular-nums text-ink-muted">{fmt(current)} / {fmt(duration)}</span>
+        <span className="ml-auto text-[11px] tabular-nums text-ink-muted">{fmt(current)} / {fmt(duration)}</span>
       </div>
     </div>
   );

@@ -301,9 +301,9 @@ export function VideoContentPreview({ src, poster, projectId, assetId, onVideoDi
           onClick={seek}
           onKeyDown={seekByKeyboard}
         >
-          <div className="absolute inset-x-0 top-1/2 h-[3px] -translate-y-1/2 overflow-hidden rounded-full bg-white/20">
-            <div className="absolute inset-y-0 left-0 bg-white/30" style={{ width: duration ? `${(buffered / duration) * 100}%` : 0 }} />
-            <div className="absolute inset-y-0 left-0 bg-canvas-emphasis" style={{ width: duration ? `${(currentTime / duration) * 100}%` : 0 }} />
+          <div className="absolute inset-x-0 top-1/2 h-[3px] -translate-y-1/2 overflow-hidden rounded-full bg-white/25">
+            <div className="absolute inset-y-0 left-0 bg-white/40" style={{ width: duration ? `${(buffered / duration) * 100}%` : 0 }} />
+            <div className="absolute inset-y-0 left-0 bg-white" style={{ width: duration ? `${(currentTime / duration) * 100}%` : 0 }} />
           </div>
         </div>
         {delivery.retrying ? <span className="shrink-0 rounded bg-white/15 px-1 text-[11px] text-white/85" role="status">恢复中…</span> : null}

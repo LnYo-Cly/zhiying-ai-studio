@@ -160,7 +160,7 @@ function WorkflowNodeCardImpl({
         width: node.box.width,
         height: node.box.height,
         background: "var(--canvas-node-fill)",
-        borderColor: emphasized ? "var(--canvas-node-active-stroke)" : "var(--canvas-node-stroke)",
+        borderColor: emphasized ? "var(--canvas-node-active-stroke)" : hovered ? "var(--canvas-node-hover-stroke)" : "var(--canvas-node-stroke)",
         boxShadow: emphasized ? "var(--canvas-node-active-shadow)" : hovered ? "var(--canvas-node-hover-shadow)" : "var(--canvas-node-shadow)",
       };
   const shellClass = selected
@@ -209,7 +209,7 @@ function WorkflowNodeCardImpl({
           style={{ transform: "scale(var(--canvas-inv-zoom, 1))", transformOrigin: "left center", whiteSpace: "nowrap", maxWidth: `min(240px, calc(${Math.round(node.box.width)}px * var(--canvas-zoom, 1)))`, color: titleActive ? "var(--canvas-node-text)" : "var(--canvas-node-muted)" }}
         >
           <meta.icon className="size-3 shrink-0" strokeWidth={1.8} aria-hidden="true" />
-          <NodeTitleDisplay nodeId={node.id} title={node.title} onRename={onTitleRename} meta={titleMeta(node)} active={titleActive} claim={readShotClaim(node)} />
+          <NodeTitleDisplay nodeId={node.id} title={node.title} onRename={onTitleRename} meta={titleMeta(node)} active={titleActive} claim={readShotClaim(node)} draft={node.content?.kind === "video" && Boolean(node.content.draft)} />
           {node.locked ? <span className="ml-0.5 shrink-0" title="已锁定（右键解锁）" aria-label="已锁定"><Lock className="size-3 text-ink-floor" aria-hidden="true" /></span> : null}
         </div>
       </div>

@@ -224,6 +224,25 @@ describe("K 节点 kind 卫生", () => {
     expect(host.querySelector("[data-node-empty]")).toBeTruthy();
   });
 
+  test("草稿视频节点在标题条显示草稿徽标，角色/场景档案卡继承节点底色不下沉", () => {
+    const draftVideo = makeNode("video", {
+      title: "试拍镜头",
+      content: { kind: "video", videoUrl: "https://cdn.example.test/draft.mp4", draft: true },
+    });
+    act(() => root.render(<WorkflowNodeCard node={draftVideo} {...CARD_PROPS} />));
+    expect(host.querySelector("[data-node-title] [data-node-draft-badge]")?.textContent).toBe("草稿");
+
+    const scene = makeNode("scene", {
+      content: { kind: "scene", profile: { location: "雨夜天台", lighting: "冷青霓虹", mood: "紧张", timeOfDay: "深夜", referenceImages: [] } },
+    });
+    act(() => root.render(<div>{renderMiniPreview(scene, getWorkflowNodeTemplate("scene"), noop)}</div>));
+    const summary = host.querySelector("[data-profile-summary]");
+    expect(summary?.className).toContain("bg-transparent");
+    expect(summary?.className).not.toContain("bg-surface-deep");
+    expect(summary?.textContent).toContain("雨夜天台");
+    expect(summary?.textContent).toContain("深夜");
+  });
+
   test("模板 kind 与白名单一致（组件侧负控：模板 ⇄ 白名单 ⇄ 渲染三者闭环）", () => {
     expect([...workflowNodeTemplates.map((t) => t.kind)].sort()).toEqual([...WORKFLOW_NODE_KINDS].sort());
     for (const node of [makeRetiredNode("shot"), makeRetiredNode("frame-analysis")]) {

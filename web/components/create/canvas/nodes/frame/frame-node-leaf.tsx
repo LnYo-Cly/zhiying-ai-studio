@@ -25,7 +25,7 @@ export function FrameNodeLeaf({ node }: { node: WorkflowNode }) {
   const locked = node.locked === true;
   return (
     <div
-      className={`relative flex size-full flex-col items-start justify-start px-3 py-2 ${locked ? "" : "group/frame "}${isFolder ? "rounded-lg border border-solid border-line-strong bg-surface-node/75" : "rounded-md border border-dashed border-line/60 bg-surface-app/40"}`}
+      className={`relative flex size-full flex-col items-start justify-start px-3 py-2 ${locked ? "" : "group/frame "}${isFolder ? "rounded-[11px] border border-solid border-line-strong bg-surface-node/75" : "rounded-[11px] border border-dashed border-line/65 bg-surface-hover/25"}`}
       style={colorStyle ? { ...colorStyle, borderStyle: "solid" } : undefined}
       data-node-frame
       data-node-folder={isFolder ? "true" : undefined}
@@ -34,7 +34,7 @@ export function FrameNodeLeaf({ node }: { node: WorkflowNode }) {
       {isFolder ? (
         <div
           data-folder-tab
-          className="absolute inset-x-0 top-0 flex h-7 items-center gap-1.5 rounded-t-lg border-b border-line-soft bg-surface-node px-2.5 text-[11px] font-medium text-ink-soft"
+          className="absolute inset-x-0 top-0 flex h-7 items-center gap-1.5 rounded-t-[11px] border-b border-line-soft bg-surface-node px-2.5 text-[11px] font-medium text-ink-soft"
         >
           <Folder className="size-3.5 shrink-0 text-ink-muted" />
           <span className="shrink-0">文件夹</span>
