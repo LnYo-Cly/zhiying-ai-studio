@@ -49,8 +49,11 @@ public class LlmUsageStore {
             }
         }
         int total = all.size();
-        int from = Math.min((q.page() - 1) * q.size(), total);
-        int to = Math.min(from + q.size(), total);
-        return new LlmUsagePage(all.subList(from, to), total, q.page(), q.size());
+        int safePage = Math.max(1, q.page());
+        int safeSize = Math.min(Math.max(1, q.size()), CAPACITY);
+        long offset = (long) (safePage - 1) * safeSize;
+        int from = (int) Math.min(offset, total);
+        int to = (int) Math.min((long) from + safeSize, total);
+        return new LlmUsagePage(all.subList(from, to), total, safePage, safeSize);
     }
 }

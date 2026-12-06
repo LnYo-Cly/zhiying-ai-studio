@@ -40,11 +40,16 @@ public class CreativeCatalogCaseImpl implements ICreativeCatalogCase {
         String userId = currentUser.userId();
         int safePage = Math.max(page, 1);
         int size = Math.min(Math.max(pageSize, 1), 48);
-        int offset = (safePage - 1) * size;
+        long rawOffset = (long) (safePage - 1) * size;
         String kindFilter = normalizeKind(kind, false);
-        List<CreativeCatalogItemDTO> items = catalog.list(kindFilter, blankToNull(q), blankToNull(tag), mine, userId, size, offset)
+        String qFilter = blankToNull(q);
+        String tagFilter = blankToNull(tag);
+        long total = catalog.count(kindFilter, qFilter, tagFilter, mine, userId);
+        if (rawOffset > Integer.MAX_VALUE) {
+            return new CreativeCatalogPageDTO(List.of(), safePage, size, total);
+        }
+        List<CreativeCatalogItemDTO> items = catalog.list(kindFilter, qFilter, tagFilter, mine, userId, size, (int) rawOffset)
                 .stream().map(this::toDto).toList();
-        long total = catalog.count(kindFilter, blankToNull(q), blankToNull(tag), mine, userId);
         return new CreativeCatalogPageDTO(items, safePage, size, total);
     }
 
@@ -157,17 +162,21 @@ public class CreativeCatalogCaseImpl implements ICreativeCatalogCase {
         String userId = currentUser.userId();
         int safePage = Math.max(page, 1);
         int size = Math.min(Math.max(pageSize, 1), 48);
-        int offset = (safePage - 1) * size;
+        long rawOffset = (long) (safePage - 1) * size;
         String kindFilter = normalizeKind(kind, false);
-        List<CreativeCatalogItemDTO> items = catalog.listMine(kindFilter, userId, size, offset)
-                .stream().map(this::toDto).toList();
         long total = catalog.countMine(kindFilter, userId);
+        if (rawOffset > Integer.MAX_VALUE) {
+            return new CreativeCatalogPageDTO(List.of(), safePage, size, total);
+        }
+        List<CreativeCatalogItemDTO> items = catalog.listMine(kindFilter, userId, size, (int) rawOffset)
+                .stream().map(this::toDto).toList();
         return new CreativeCatalogPageDTO(items, safePage, size, total);
     }
 
     @Override
     public void deleteMine(String id) {
-        if (catalog.deleteMine(id, currentUser.userId()) != 1) {
+        String normalized = blankToNull(id);
+        if (normalized == null || catalog.deleteMine(normalized, currentUser.userId()) != 1) {
             throw new ApiProblem(HttpStatus.NOT_FOUND, "CATALOG_ITEM_NOT_FOUND", "catalog item not found", false);
         }
     }

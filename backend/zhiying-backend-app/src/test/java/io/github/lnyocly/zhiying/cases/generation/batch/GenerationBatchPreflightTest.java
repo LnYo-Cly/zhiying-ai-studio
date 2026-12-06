@@ -128,6 +128,28 @@ class GenerationBatchPreflightTest {
     }
 
     @Test
+    void realLibraryImageAssetTypesAreAcceptedAsReferencesAndAudioRejected() {
+        Fixture f = fixture();
+        when(f.catalog.findById("image-a")).thenReturn(model("image-a", "image"));
+        when(f.catalog.findById("video-a")).thenReturn(model("video-a", "video"));
+        for (String type : List.of("reference_image", "character", "scene", "prop", "costume")) {
+            String assetId = "ast_" + type;
+            when(f.assets.findOwned(PROJECT, assetId, USER)).thenReturn(asset(assetId, type));
+            assertTrue(f.preflight.validate(USER, PROJECT, parse(itemWithRef("image-a", "image", 1, assetId))).isEmpty(),
+                    "image modality must accept " + type);
+            assertTrue(f.preflight.validate(USER, PROJECT, parse(itemWithRef("video-a", "video", 1, assetId))).isEmpty(),
+                    "video modality must accept " + type);
+        }
+        when(f.assets.findOwned(PROJECT, "ast_vid", USER)).thenReturn(asset("ast_vid", "video"));
+        when(f.assets.findOwned(PROJECT, "ast_aud", USER)).thenReturn(asset("ast_aud", "audio"));
+        assertTrue(f.preflight.validate(USER, PROJECT, parse(itemWithRef("video-a", "video", 1, "ast_vid"))).isEmpty());
+        assertTrue(f.preflight.validate(USER, PROJECT, parse(itemWithRef("image-a", "image", 1, "ast_vid")))
+                .stream().anyMatch(e -> e.contains("does not match")));
+        assertTrue(f.preflight.validate(USER, PROJECT, parse(itemWithRef("video-a", "video", 1, "ast_aud")))
+                .stream().anyMatch(e -> e.contains("does not match")));
+    }
+
+    @Test
     void checkDeduplicatesModelAndAssetLookupsAcrossItemsSharingResources() {
         Fixture f = fixture();
         when(f.catalog.findById("video-a")).thenReturn(model("video-a", "video"));

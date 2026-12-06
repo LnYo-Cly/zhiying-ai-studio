@@ -64,6 +64,9 @@ public class ProjectWorkspaceCaseImpl implements IProjectWorkspaceCase {
     @Transactional
     public ProjectWorkspaceResponseDTO save(String projectId, ProjectWorkspaceSaveRequestDTO request) {
         accessGuard.requireAccess(projectId, ProjectRepository.ROLE_EDITOR);
+        if (request == null) {
+            throw problem(HttpStatus.BAD_REQUEST, "invalid_request", "工作区内容不能为空", false);
+        }
         ObjectNode document = validatedDocument(projectId, request);
         String documentJson = writeDocument(document);
         Instant now = Instant.now();

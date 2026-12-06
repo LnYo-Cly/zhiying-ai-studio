@@ -30,6 +30,9 @@ public class GenerationBatchPreflight implements GenerationIntentPreflightPort {
 
     private static final Set<String> FIXED_SPEC_FIELDS = Set.of(
             "aspectRatio", "durationSeconds", "resolution", "quality", "count");
+    /** 库内真实图片类资产类型（AssetCaseImpl / GeneratedAssetRegistrar / IAssetDao 同源）+ 兼容字面 image。 */
+    private static final Set<String> IMAGE_REFERENCE_TYPES = Set.of(
+            "image", "reference_image", "character", "scene", "prop", "costume");
     private static final Map<String, String> SPEC_ALIASES = Map.of(
             "ratio", "aspectRatio",
             "duration", "durationSeconds",
@@ -243,9 +246,9 @@ public class GenerationBatchPreflight implements GenerationIntentPreflightPort {
             return false;
         }
         if ("image".equals(modality)) {
-            return "image".equals(type);
+            return IMAGE_REFERENCE_TYPES.contains(type);
         }
-        return "image".equals(type) || "video".equals(type);
+        return IMAGE_REFERENCE_TYPES.contains(type) || "video".equals(type);
     }
 
     private static boolean sameValue(Object left, Object right) {

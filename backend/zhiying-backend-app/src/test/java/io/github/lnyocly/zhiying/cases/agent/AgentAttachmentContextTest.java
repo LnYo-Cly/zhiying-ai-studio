@@ -90,6 +90,21 @@ class AgentAttachmentContextTest {
         assertTrue(prepared.promptText().contains("画布节点「第一幕」"), prepared.promptText());
     }
 
+    @Test
+    void nullTextAndNullAttachmentEntriesDoNotLeakLiteralNullOrThrow() {
+        List<SendMessageRequestDTO.Attachment> attachments = new java.util.ArrayList<>();
+        attachments.add(null);
+        attachments.add(new SendMessageRequestDTO.Attachment("asset", "a1", null));
+        SendMessageRequestDTO request = new SendMessageRequestDTO(null, attachments, "req_2", List.of(), null, null);
+
+        AgentAttachmentContext.Prepared prepared =
+                context(true, "reference_image", "image/png", false).prepare(request, "u1", "chat-model");
+
+        assertTrue(!prepared.promptText().startsWith("null"), "attachment-only prompt must not start with literal null: " + prepared.promptText());
+        assertTrue(prepared.promptText().contains("- 资产 id=a1"), prepared.promptText());
+        assertEquals(List.of("data:image/png;base64,AQID"), prepared.imageDataUris());
+    }
+
     private static final class FakeStorage implements StorageService {
         private final String contentType;
         private final boolean readFails;

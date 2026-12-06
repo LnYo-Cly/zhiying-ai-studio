@@ -78,6 +78,9 @@ public class ProjectMemberCaseImpl implements IProjectMemberCase {
     @Transactional
     public Item add(String projectId, AddProjectMemberRequestDTO request) {
         accessGuard.requireAccess(projectId, ProjectRepository.ROLE_OWNER);
+        if (request == null) {
+            throw problem(HttpStatus.BAD_REQUEST, "invalid_request", "成员信息不能为空", false);
+        }
         String email = normalizedEmail(request.email());
         String role = supportedRole(request.role());
         UserEntity user = users.findByEmailNormalized(email.toLowerCase(Locale.ROOT));
@@ -109,6 +112,9 @@ public class ProjectMemberCaseImpl implements IProjectMemberCase {
     @Transactional
     public Item updateRole(String projectId, String userId, UpdateProjectMemberRoleRequestDTO request) {
         accessGuard.requireAccess(projectId, ProjectRepository.ROLE_OWNER);
+        if (request == null) {
+            throw problem(HttpStatus.BAD_REQUEST, "invalid_request", "成员角色不能为空", false);
+        }
         String role = supportedRole(request.role());
         if (isOwner(projectId, userId)) {
             throw problem(HttpStatus.CONFLICT, "member_already_owner", "项目所有者角色不可修改", false);

@@ -41,6 +41,9 @@ public class ProjectCaseImpl implements IProjectCase {
 
     @Transactional
     public ProjectResponseDTO create(CreateProjectRequestDTO request) {
+        if (request == null) {
+            throw problem(HttpStatus.BAD_REQUEST, "invalid_request", "项目标题不能为空");
+        }
         Instant now = Instant.now();
         ProjectEntity project = new ProjectEntity(
                 "prj_" + UUID.randomUUID(),
@@ -64,6 +67,9 @@ public class ProjectCaseImpl implements IProjectCase {
     @Transactional
     public ProjectResponseDTO update(String projectId, UpdateProjectRequestDTO request) {
         accessGuard.requireAccess(projectId, ProjectRepository.ROLE_OWNER);
+        if (request == null) {
+            throw problem(HttpStatus.BAD_REQUEST, "invalid_request", "更新内容不能为空");
+        }
         ProjectEntity project = requireOwned(projectId);
         Instant now = Instant.now();
         project.setTitle(request.title() == null ? project.getTitle() : requiredTitle(request.title()));

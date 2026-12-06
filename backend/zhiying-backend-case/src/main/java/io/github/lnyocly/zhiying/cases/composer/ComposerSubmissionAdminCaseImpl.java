@@ -26,11 +26,17 @@ public class ComposerSubmissionAdminCaseImpl implements IComposerSubmissionAdmin
                                                        int page, int pageSize) {
         int size = pageSize <= 0 ? 20 : Math.min(pageSize, MAX_PAGE_SIZE);
         int current = page <= 0 ? 1 : page;
-        int offset = (current - 1) * size;
+        long rawOffset = (long) (current - 1) * size;
+        String statusFilter = blankToNull(status);
+        String modalityFilter = blankToNull(modality);
+        String userFilter = blankToNull(userId);
+        long total = submissions.countForAdmin(statusFilter, modalityFilter, userFilter);
+        if (rawOffset > Integer.MAX_VALUE) {
+            return new ComposerSubmissionAdminPageResponseDTO(List.of(), total, current, size);
+        }
         List<ComposerSubmissionAdminPageResponseDTO.ComposerSubmissionAdminItemDTO> items = submissions
-                .listForAdmin(blankToNull(status), blankToNull(modality), blankToNull(userId), size, offset)
+                .listForAdmin(statusFilter, modalityFilter, userFilter, size, (int) rawOffset)
                 .stream().map(this::toItem).toList();
-        long total = submissions.countForAdmin(blankToNull(status), blankToNull(modality), blankToNull(userId));
         return new ComposerSubmissionAdminPageResponseDTO(items, total, current, size);
     }
 
