@@ -115,3 +115,14 @@ test("空态：点卡开编辑器（既有行为回归）", async () => {
   await flush();
   await waitForEditor();
 });
+
+test("失败态：使用语义错误色图标与 role=alert 提示", async () => {
+  const broken = { ...makeDrawingNode({ shapeCount: 0, pageCount: 0 }), status: "error" as const, errorDetails: "快照损坏" };
+  const host = render(<DrawingNodeLeaf node={broken} onTryAction={noop} />);
+  await flush();
+  const errRoot = host.querySelector("[data-drawing-error]");
+  assert.ok(errRoot, "应渲染失败态");
+  assert.ok(errRoot.querySelector("span")?.classList.contains("text-accent-danger"), "失败态图标应使用语义错误色");
+  const alert = errRoot.querySelector('[role="alert"]');
+  assert.equal(alert?.textContent, "快照损坏");
+});

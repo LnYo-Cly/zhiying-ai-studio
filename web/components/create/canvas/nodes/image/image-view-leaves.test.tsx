@@ -67,6 +67,9 @@ describe("PanoramaNodeLeaf", () => {
     const slider = host.querySelector("input[type=range]")!;
     expect(slider.className).toContain("accent-white");
     expect(slider.className).not.toContain("accent-primary");
+    const projBtn = host.querySelector("button[title='切换球面/柱面']")!;
+    expect(projBtn.getAttribute("aria-label")).toContain("球面");
+    expect(projBtn.classList.contains("focus-visible:ring-white/80")).toBe(true);
     expect(host.querySelector("button[title='截图回写为图片节点']")).not.toBeNull();
   });
 
@@ -127,13 +130,21 @@ describe("CompareNodeLeaf", () => {
     expect(host.querySelector("[data-compare-empty]")).not.toBeNull();
   });
 
-  test("双图 → 滑动对比 + 分割线 + 槽位标签", () => {
+  test("双图 → 滑动对比 + 分割线 + 槽位标签避让左上状态徽", () => {
     const node = viewNode("compare", { sourceUrls: ["https://cdn/a.png", "https://cdn/b.png"], labels: ["甲", "乙"] });
     const host = render(<CompareNodeLeaf node={node} onTryAction={noop} />);
-    expect(host.querySelector("[data-compare-swipe]")).not.toBeNull();
+    const swipe = host.querySelector("[data-compare-swipe]")!;
+    expect(swipe).not.toBeNull();
+    expect(swipe.classList.contains("focus-visible:ring-canvas-emphasis")).toBe(true);
     expect(host.querySelectorAll("img").length).toBe(2);
-    expect(host.textContent).toContain("甲");
-    expect(host.textContent).toContain("乙");
+    const labelA = host.querySelector("[data-compare-label='0']")!;
+    const labelB = host.querySelector("[data-compare-label='1']")!;
+    expect(labelA.textContent).toBe("甲");
+    expect(labelA.classList.contains("bottom-1.5")).toBe(true);
+    expect(labelA.classList.contains("top-1")).toBe(false);
+    expect(labelA.classList.contains("backdrop-blur-sm")).toBe(true);
+    expect(labelB.textContent).toBe("乙");
+    expect(labelB.classList.contains("right-9")).toBe(true);
   });
 
   test("单图 → 提示再连一路，分割线不出现", () => {

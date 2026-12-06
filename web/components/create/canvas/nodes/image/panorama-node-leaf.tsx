@@ -19,7 +19,7 @@ import {
 } from "./image-transform";
 import { renderPanoramaCaptureBlob } from "./image-transform-render";
 
-const btnClass = "grid size-6 place-items-center rounded-md bg-black/55 text-white/85 transition hover:bg-black/80 disabled:opacity-40";
+const btnClass = "grid size-6 place-items-center rounded-md bg-black/55 text-white/85 transition hover:bg-black/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 disabled:opacity-40";
 
 export function PanoramaNodeLeaf({ node, onMediaDimensions }: WorkflowNodeLeafProps) {
   const { sourceUrl, projection: dataProjection, view: savedView } = readPanoramaData(node);
@@ -126,8 +126,8 @@ export function PanoramaNodeLeaf({ node, onMediaDimensions }: WorkflowNodeLeafPr
   if (loadError) {
     return (
       <div className="flex size-full flex-col items-center justify-center gap-2.5 bg-transparent px-4 py-3" data-panorama-error>
-        <span className="grid size-11 shrink-0 place-items-center rounded-xl border border-line-soft/70 bg-surface-hover/40 text-ink-floor"><Mountain className="size-5" strokeWidth={1.6} aria-hidden /></span>
-        <p className="text-center text-xs leading-5 text-ink-muted">上游图片加载失败（链接失效或格式不支持）</p>
+        <span className="grid size-11 shrink-0 place-items-center rounded-xl border border-accent-danger/35 bg-accent-danger/10 text-accent-danger"><Mountain className="size-5" strokeWidth={1.6} aria-hidden /></span>
+        <p className="text-center text-xs leading-5 text-ink-muted" role="alert">上游图片加载失败（链接失效或格式不支持）</p>
       </div>
     );
   }
@@ -193,7 +193,7 @@ export function PanoramaNodeLeaf({ node, onMediaDimensions }: WorkflowNodeLeafPr
         data-panorama-controls
         onPointerDown={(event) => event.stopPropagation()}
       >
-        <button type="button" className={`${btnClass} w-auto px-1.5 text-[11px] font-semibold`} title="切换球面/柱面" onClick={() => switchProjection(projection === "spherical" ? "cylindrical" : "spherical")}>
+        <button type="button" className={`${btnClass} w-auto px-1.5 text-[11px] font-semibold`} title="切换球面/柱面" aria-label={projection === "spherical" ? "当前球面投影，点击切换柱面" : "当前柱面投影，点击切换球面"} onClick={() => switchProjection(projection === "spherical" ? "cylindrical" : "spherical")}>
           {projection === "spherical" ? "球面" : "柱面"}
         </button>
         <input

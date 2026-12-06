@@ -79,6 +79,11 @@ test("batch-table 叶子按 content.rows 渲染行状态", () => {
   const rows = [...host.querySelectorAll("[data-batch-row]")];
   assert.equal(rows.length, 3);
   assert.deepEqual(rows.map((row) => row.getAttribute("data-row-status")), ["succeeded", "failed", "idle"]);
+  const failedAlert = host.querySelector('[data-row-status="failed"] [role="alert"]');
+  assert.ok(failedAlert?.classList.contains("text-accent-danger"), "失败文案应使用画布语义错误色");
+  assert.ok(host.querySelector('button[aria-label="运行全部启用行"]'), "工具条图标按钮应具备 aria-label");
+  const promptInput = host.querySelector<HTMLInputElement>('input[placeholder="填写提示词"]');
+  assert.ok(promptInput?.classList.contains("focus:ring-1"), "行内提示词输入应具备聚焦反馈");
 });
 
 test("batch-table 宿主写回新状态后 DOM 跟随（idle→running、failed→succeeded）", () => {
@@ -125,9 +130,11 @@ test("config 写回 succeeded 快照后渲染成功态与资产数", () => {
 });
 
 test("config 写回 failed 快照后渲染失败态与原因", () => {
-  const host = render(<ConfigNodeLeaf node={configNode({ modality: "image", lastSubmission: { submissionId: "sub_2", status: "failed", error: "渠道未配置" } })} onTryAction={noop} />);
+  const host = render(<ConfigNodeLeaf node={configNode({ modality: "image", prompt: "雨夜霓虹", lastSubmission: { submissionId: "sub_2", status: "failed", error: "渠道未配置" } })} onTryAction={noop} />);
   assert.equal(host.querySelector("[data-config-node-status]")?.getAttribute("data-config-node-status"), "failed");
   assert.match(host.textContent ?? "", /渠道未配置/);
+  const promptBox = host.querySelector("[data-config-node-prompt]");
+  assert.ok(promptBox?.classList.contains("text-ink-soft"), "提示词预览应具清晰可读对比度");
 });
 
 test("config 在途态由 node.status 驱动，渲染生成中", () => {

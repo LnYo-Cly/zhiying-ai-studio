@@ -136,7 +136,7 @@ export function ConfigNodeLeaf({ node, projectId }: WorkflowNodeLeafProps) {
       </p>
 
       {params.prompt.trim() ? (
-        <p className="line-clamp-2 rounded-lg bg-surface-hover/40 px-2 py-1 text-[11px] leading-4 text-ink-floor">
+        <p className="line-clamp-2 rounded-lg border border-line-soft/60 bg-surface-hover/50 px-2 py-1 text-[11px] leading-4 text-ink-soft" data-config-node-prompt>
           {params.prompt}
         </p>
       ) : null}
@@ -216,7 +216,7 @@ function ConfigRunStatus({
       <div className="flex items-center gap-1.5 border-t border-accent-danger/35 pt-1.5 text-[11px] text-accent-danger" data-config-node-status="failed">
         <AlertCircle className="size-3 shrink-0" aria-hidden="true" />
         <span className="min-w-0 flex-1 truncate">{submission?.error?.message ?? error ?? "生成失败"}</span>
-        <button type="button" className="shrink-0 rounded px-1 py-0.5 transition hover:bg-surface-hover hover:text-ink" onClick={onRetry}>
+        <button type="button" className="shrink-0 rounded border border-accent-danger/35 px-1.5 py-0.5 transition hover:bg-surface-hover hover:text-ink" onClick={onRetry}>
           重试
         </button>
       </div>
