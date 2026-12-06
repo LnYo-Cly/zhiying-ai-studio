@@ -83,7 +83,7 @@ function renderRichTextPreviewText(node: JSONContent, key: string) {
       case "bold": content = <strong>{content}</strong>; break;
       case "italic": content = <em>{content}</em>; break;
       case "strike": content = <s>{content}</s>; break;
-      case "code": content = <code className="rounded bg-surface-node px-1 font-mono text-[0.9em]">{content}</code>; break;
+      case "code": content = <code className="rounded border border-line-soft/70 bg-surface-input px-1 py-px font-mono text-[0.9em] text-ink">{content}</code>; break;
       case "highlight": {
         const color = typeof mark.attrs?.color === "string" ? mark.attrs.color : "rgba(250,204,21,.35)";
         content = <mark className="rounded px-0.5 text-inherit" style={{ backgroundColor: color }}>{content}</mark>;
@@ -208,7 +208,7 @@ export function renderMiniPreview(
       ? readTextFontSize(node)
       : null;
     return (
-      <div className="size-full overflow-hidden bg-transparent px-6 py-5 text-left" data-rich-text-preview data-text-font-size={fontSize ?? undefined}>
+      <div className="size-full overflow-hidden bg-transparent px-5 pb-11 pt-4 text-left" data-rich-text-preview data-text-font-size={fontSize ?? undefined}>
         {node.content?.kind === "text" && node.content.document
           ? <RichTextPreview document={node.content.document} fontSize={fontSize} />
           : <p className={`whitespace-pre-wrap break-words leading-[1.8] text-ink ${fontSize ? "" : "text-sm"}`} style={fontSize ? { fontSize: `${fontSize}px` } : undefined}>{previewText}</p>}

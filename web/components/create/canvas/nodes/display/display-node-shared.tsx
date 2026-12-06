@@ -29,7 +29,7 @@ export function DisplayLeafShell({
             title={action.label}
             aria-label={action.label}
             aria-pressed={action.active}
-            className={`grid size-5.5 shrink-0 place-items-center rounded transition-colors hover:bg-surface-hover ${action.active ? "text-ink" : "text-ink-muted"}`}
+            className={`grid size-5.5 shrink-0 place-items-center rounded transition-colors hover:bg-surface-hover ${action.active ? "bg-surface-hover text-ink" : "text-ink-muted"}`}
             onClick={(event) => { event.stopPropagation(); action.onClick(); }}
           >
             <action.icon className="size-3.5" aria-hidden="true" />

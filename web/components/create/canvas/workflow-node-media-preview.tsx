@@ -171,15 +171,14 @@ export function ImageContentPreview({ srcs = [], assets, assetIds, projectId, no
   );
 }
 
-/** G14 草稿视频结果覆层：左上「草稿」标 + 右上「生成本编」→ 正片生成落新节点（草稿保留）。 */
+/** G14 草稿视频结果覆层：标题行已挂「草稿」徽标，卡内只保留右上「生成本编」按钮避免遮挡左上状态徽标。 */
 export function DraftVideoResultPreview({ nodeId, children }: { nodeId: WorkflowNodeId; children: React.ReactNode }) {
   return (
     <div className="relative size-full" data-draft-result>
       {children}
-      <span className="absolute left-2 top-2 rounded-full border border-line bg-surface-popover/90 px-2 py-0.5 text-[11px] font-semibold text-accent-warning shadow-sm backdrop-blur-sm" data-draft-badge>草稿</span>
       <button
         type="button"
-        className="absolute right-2 top-2 rounded-full bg-primary px-2.5 py-1 text-[11px] font-semibold text-primary-foreground shadow-sm transition hover:opacity-90"
+        className="absolute right-2 top-2 z-20 rounded-full bg-primary px-2.5 py-1 text-[11px] font-semibold text-primary-foreground shadow-sm transition hover:opacity-90"
         onClick={(event) => {
           event.stopPropagation();
           window.dispatchEvent(new CustomEvent(VIDEO_FINAL_CUT_EVENT, { detail: { nodeId } }));

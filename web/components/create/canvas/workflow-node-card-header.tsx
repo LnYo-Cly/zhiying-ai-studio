@@ -67,7 +67,7 @@ export function NodeTitleDisplay({
           if (e.key === "Escape") { setDraft(title); setEditing(false); }
         }}
         onPointerDown={(e) => e.stopPropagation()}
-        className="h-6 min-w-20 max-w-[190px] flex-1 truncate rounded bg-transparent px-1.5 text-xs font-medium outline-none"
+        className="h-6 min-w-20 max-w-[190px] flex-1 truncate rounded-md border border-line-strong bg-surface-toolbar px-1.5 text-xs font-medium shadow-sm outline-none focus:border-canvas-emphasis"
         style={{ color: "var(--canvas-node-text)" }}
         onFocus={(e) => e.currentTarget.select()}
         aria-label="节点名称"
@@ -121,16 +121,16 @@ const STATUS_BADGE = {
 
 export type NodeStatusBadgeStatus = keyof typeof STATUS_BADGE;
 
-/** 卡内左上状态徽标（success 挂载后 2s 淡出）。 */
+/** 卡内左上状态徽标（磨砂托底保证叠在明暗素材上均清晰可读；success 挂载后 2s 淡出）。 */
 export function NodeStatusBadge({ status }: { status: NodeStatusBadgeStatus }) {
   const meta = STATUS_BADGE[status];
   return (
     <div
-      className="pointer-events-none absolute left-2 top-2 z-20 flex items-center gap-1 rounded-full border px-2 py-0.5 backdrop-blur-sm"
+      className="pointer-events-none absolute left-2 top-2 z-20 flex items-center gap-1 rounded-full border px-2 py-0.5 shadow-sm backdrop-blur-sm"
       data-node-status={status}
       style={{
-        background: `color-mix(in oklch, var(${meta.var}) 20%, transparent)`,
-        borderColor: `color-mix(in oklch, var(${meta.var}) 30%, transparent)`,
+        background: `color-mix(in srgb, var(--color-surface-toolbar) 86%, var(${meta.var}) 14%)`,
+        borderColor: `color-mix(in srgb, var(${meta.var}) 38%, var(--color-line-soft))`,
         color: `var(${meta.var})`,
         ...(status === "success" ? { animation: "canvas-status-success-fade 2s ease-out forwards" } : {}),
       }}
@@ -211,7 +211,7 @@ export function TextZoomEditButton({ onExpand }: { onExpand: () => void }) {
       data-text-zoom-edit
       aria-label="放大编辑"
       onClick={(event) => { event.stopPropagation(); onExpand(); }}
-      className="absolute bottom-3 left-1/2 z-30 flex -translate-x-1/2 items-center gap-1.5 rounded-lg border border-line-soft bg-surface-toolbar/95 px-3 py-1.5 text-xs text-ink-soft shadow-card backdrop-blur transition hover:text-ink"
+      className="absolute bottom-2 left-1/2 z-30 flex -translate-x-1/2 items-center gap-1.5 rounded-lg border border-line-soft bg-surface-toolbar/95 px-2.5 py-1 text-xs text-ink-soft shadow-card backdrop-blur-sm transition hover:border-line hover:bg-surface-hover hover:text-ink"
     >
       <Maximize2 className="size-3.5" />放大编辑
     </button>

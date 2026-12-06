@@ -26,14 +26,14 @@ export function WorkflowNodeErrorOverlay({ nodeId, errorDetails }: { nodeId: Wor
   return (
     <>
       <span
-        className="absolute right-2 top-2 z-10 grid size-6 place-items-center rounded-full border border-accent-danger/40 bg-surface-node text-accent-danger"
+        className="absolute right-2 top-2 z-10 grid size-6 place-items-center rounded-full border border-accent-danger/40 bg-surface-node text-accent-danger shadow-sm"
         title={detail}
         aria-label="生成失败"
       >
         <TriangleAlert className="size-3.5" aria-hidden="true" />
       </span>
       <div
-        className="absolute inset-x-0 bottom-0 z-10 flex items-center gap-1.5 border-t border-line bg-surface-node/95 px-2.5 py-1.5"
+        className="absolute inset-x-0 bottom-0 z-10 flex items-center gap-1.5 border-t border-line bg-surface-node/95 px-2.5 py-1.5 backdrop-blur-sm"
         data-node-error-strip
         onClick={stopPropagation}
         onMouseDown={stopPropagation}
