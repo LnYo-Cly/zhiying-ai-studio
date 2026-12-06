@@ -90,7 +90,7 @@ function AgentMessagePartView({ part, streaming }: { part: AgentMessagePart; str
         </Sources>
       );
     case "file":
-      return <Badge variant="outline" className="text-[10px]">{part.kind === "asset" ? "资源" : "节点"} · {part.label ?? part.fileId}</Badge>;
+      return <Badge variant="outline" className="text-[11px]">{part.kind === "asset" ? "资源" : "节点"} · {part.label ?? part.fileId}</Badge>;
     case "compaction":
       return <AgentCompactionDivider part={part} />;
     default:

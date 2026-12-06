@@ -26,7 +26,7 @@ export function AgentMessageUsage({
   if (!measured && !credits) return null;
 
   return (
-    <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] text-ink-muted" data-message-usage>
+    <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-ink-muted" data-message-usage>
       {measured ? (
         <>
           <span>输入 {formatToken(tokenInput)}</span>
@@ -39,7 +39,7 @@ export function AgentMessageUsage({
         </>
       ) : null}
       {credits ? (
-        <Badge variant="outline" className="text-[10px] font-normal" data-credits-badge>
+        <Badge variant="outline" className="text-[11px] font-normal" data-credits-badge>
           本回合 -{credits} 积分 · 按次计费
         </Badge>
       ) : null}

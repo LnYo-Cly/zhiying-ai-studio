@@ -32,9 +32,9 @@ export function AgentSessionList({ sessions, selectedSessionId, onSelectSession,
               <span className="flex items-center gap-1.5 truncate text-xs font-bold text-ink-soft">
                 {selected ? <Check className="size-3 shrink-0" /> : null}
                 <span className="truncate">{session.title || "未命名对话"}</span>
-                {archived ? <span className="shrink-0 rounded bg-surface-hover px-1 py-px text-[9px] font-bold text-ink-muted">已归档</span> : null}
+                {archived ? <span className="shrink-0 rounded bg-surface-hover px-1 py-px text-[11px] font-semibold text-ink-muted">已归档</span> : null}
               </span>
-              <span className="text-[10px] text-ink-muted">{new Date(session.updatedAt).toLocaleString("zh-CN")}</span>
+              <span className="text-[11px] text-ink-muted">{new Date(session.updatedAt).toLocaleString("zh-CN")}</span>
             </button>
             {archived ? (
               onRestoreSession ? (
