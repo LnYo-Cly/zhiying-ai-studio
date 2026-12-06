@@ -136,4 +136,86 @@ class AgentTurnTruncationTest {
         Map<String, Object> result = payloads.readJson(run.getResultJson());
         assertEquals("完整回复", result.get("text"));
     }
+
+    @Test
+    void concurrentCancelBeforeFinishDoesNotChargeCreditsOrInsertMessage() {
+        AgentSessionEntity session = newSession();
+        AgentRunEntity run = newRun();
+        when(runs.finish(any())).thenReturn(0);
+        when(messages.listBySession(anyString(), anyString())).thenReturn(List.of());
+        when(gateway.chat(any(), any()))
+                .thenReturn(new AgentRuntimePort.AgentResult("已生成但并发取消", 1, 10L, 20L, "stop"));
+
+        StudioAgentTurnRunner runner = new StudioAgentTurnRunner(sessions, messages, runs, asks, dialTone,
+                gateway, credit, payloads, bus, new AgentAttachmentContext(null, null, null), null);
+        runner.run(session, run,
+                new SendMessageRequestDTO("写一段分镜", null, "req_cancel_race", List.of(), null, null),
+                5, List.of());
+
+        verify(credit, never()).deduct(anyString(), anyInt(), anyString(), anyString());
+        verify(messages, never()).insert(any());
+        assertFalse(eventTypes("r1").contains("run.succeeded"));
+    }
+
+    @Test
+    void cancelledRunSkipsDialToneFallbackAndGhostMessage() throws Exception {
+        AgentSessionEntity session = newSession();
+        AgentRunEntity run = newRun();
+        AgentRunEntity cancelled = newRun();
+        cancelled.setStatus("cancelled");
+        when(runs.findById("r1")).thenReturn(cancelled);
+        when(messages.listBySession(anyString(), anyString())).thenReturn(List.of());
+        when(gateway.chat(any(), any())).thenThrow(new RuntimeException("stream aborted by cancel"));
+
+        StudioAgentTurnRunner runner = new StudioAgentTurnRunner(sessions, messages, runs, asks, dialTone,
+                gateway, credit, payloads, bus, new AgentAttachmentContext(null, null, null), null);
+        runner.run(session, run,
+                new SendMessageRequestDTO("写一段分镜", null, "req_cancel_fb", List.of(), null, null),
+                5, List.of());
+
+        verify(dialTone, never()).chat(anyString(), anyString(), anyString(), any());
+        verify(messages, never()).insert(any());
+        verify(credit, never()).deduct(anyString(), anyInt(), anyString(), anyString());
+    }
+
+    @Test
+    void concurrentCancelInFailRunSkipsGhostErrorMessage() throws Exception {
+        AgentSessionEntity session = newSession();
+        AgentRunEntity run = newRun();
+        when(runs.finish(any())).thenReturn(0);
+        when(sessions.findById("s1")).thenReturn(session);
+        when(messages.listBySession(anyString(), anyString())).thenReturn(List.of());
+        when(gateway.chat(any(), any())).thenThrow(new RuntimeException("react failed"));
+        when(dialTone.chat(anyString(), anyString(), anyString(), any())).thenThrow(new RuntimeException("dialtone failed"));
+
+        StudioAgentTurnRunner runner = new StudioAgentTurnRunner(sessions, messages, runs, asks, dialTone,
+                gateway, credit, payloads, bus, new AgentAttachmentContext(null, null, null), null);
+        runner.run(session, run,
+                new SendMessageRequestDTO("写一段分镜", null, "req_cancel_fail", List.of(), null, null),
+                5, List.of());
+
+        verify(messages, never()).insert(any());
+        assertFalse(eventTypes("r1").contains("run.failed"));
+    }
+
+    private static AgentSessionEntity newSession() {
+        AgentSessionEntity session = new AgentSessionEntity();
+        session.setId("s1");
+        session.setUserId("u1");
+        session.setWorkspaceId("w1");
+        session.setProviderId("p1");
+        session.setModelId("chat-model");
+        session.setProtocol("openai_chat_completions");
+        session.setAi4jSessionId("ai4j_s1");
+        return session;
+    }
+
+    private static AgentRunEntity newRun() {
+        AgentRunEntity run = new AgentRunEntity();
+        run.setId("r1");
+        run.setSessionId("s1");
+        run.setUserId("u1");
+        run.setStatus("running");
+        return run;
+    }
 }

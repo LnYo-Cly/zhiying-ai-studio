@@ -53,6 +53,7 @@ class OidcIdTokenVerifierTest {
     private static final String EC_KID = "kid-ec";
 
     private final ObjectMapper mapper = new ObjectMapper();
+    private final AtomicInteger discoveryRequests = new AtomicInteger();
     private final AtomicInteger jwksRequests = new AtomicInteger();
     private HttpServer server;
     private String issuer;
@@ -86,6 +87,7 @@ class OidcIdTokenVerifierTest {
         issuer = base;
         advertisedJwksUri = base + "/jwks";
         server.createContext("/.well-known/openid-configuration", exchange -> {
+            discoveryRequests.incrementAndGet();
             String body = """
                     {"issuer":"%s","authorization_endpoint":"%s/authorize","token_endpoint":"%s/token",
                      "jwks_uri":"%s","userinfo_endpoint":"%s/userinfo",
@@ -226,6 +228,34 @@ class OidcIdTokenVerifierTest {
                 () -> guarded.get("http://127.0.0.1:" + server.getAddress().getPort() + "/jwks", java.util.Map.of()));
         assertTrue(rejected.getMessage().contains("non-public address"), rejected.getMessage());
         assertEquals(0, jwksRequests.get());
+    }
+
+    /** 冷启动高并发登录：per-issuer 单飞锁合并 discovery 与 JWKS 请求，各只发 1 次 HTTP。 */
+    @Test
+    void coldStartConcurrentVerificationCoalescesDiscoveryAndJwks() throws Exception {
+        NimbusIdTokenVerifier shared = verifier();
+        String signed = token(KID, claims(Instant.now()));
+        OidcIdTokenExpectations expected = expectations("nonce-1");
+        int threads = 8;
+        java.util.concurrent.CountDownLatch ready = new java.util.concurrent.CountDownLatch(threads);
+        java.util.concurrent.CountDownLatch start = new java.util.concurrent.CountDownLatch(1);
+        try (var pool = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+            List<java.util.concurrent.Future<String>> futures = new java.util.ArrayList<>(threads);
+            for (int i = 0; i < threads; i++) {
+                futures.add(pool.submit(() -> {
+                    ready.countDown();
+                    start.await();
+                    return shared.verify(signed, expected).subject();
+                }));
+            }
+            ready.await();
+            start.countDown();
+            for (var future : futures) {
+                assertEquals("subject-1", future.get());
+            }
+        }
+        assertEquals(1, discoveryRequests.get());
+        assertEquals(1, jwksRequests.get());
     }
 
     private NimbusIdTokenVerifier verifier() {
