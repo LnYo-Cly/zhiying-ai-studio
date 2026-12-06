@@ -159,7 +159,7 @@ function LiveRunRow({ liveRun, canvasNodeIds, onLocateNode, onCancelRun }: { liv
   ) : null;
   if (!state.parts.length && (state.phase === "streaming" || reconnecting)) {
     return <Message from="assistant"><MessageContent>
-      <span className="animate-pulse text-xs text-muted-foreground">
+      <span role="status" className={`animate-pulse text-xs ${reconnecting ? "text-accent-warning" : "text-muted-foreground"}`}>
         {reconnecting ? (reconnectingAttempt === 1 ? "连接中断，正在重连…" : `连接中断，第 ${reconnectingAttempt} 次重连…`) : "思考中…"}
       </span>
       {cancelBtn}
@@ -169,12 +169,12 @@ function LiveRunRow({ liveRun, canvasNodeIds, onLocateNode, onCancelRun }: { liv
   return <Message from="assistant"><MessageContent className="w-full">
     <AgentMessageParts parts={state.parts} canvasNodeIds={canvasNodeIds} onLocateNode={onLocateNode} />
     {reconnecting ? (
-      <span className="mt-1 flex items-center gap-1.5 text-xs text-amber-600 dark:text-accent-warning">
+      <span role="status" className="mt-1 flex items-center gap-1.5 text-xs text-accent-warning">
         <span className="size-1.5 animate-pulse rounded-full bg-current" />
         {reconnectingAttempt === 1 ? "连接中断，正在重连…" : `连接中断，第 ${reconnectingAttempt} 次重连…`}
       </span>
     ) : state.phase === "streaming" ? (
-      <span className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground"><span className="size-1.5 animate-pulse rounded-full bg-current" />生成中…</span>
+      <span role="status" className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground"><span className="size-1.5 animate-pulse rounded-full bg-current" />生成中…</span>
     ) : null}
     {cancelBtn}
   </MessageContent></Message>;

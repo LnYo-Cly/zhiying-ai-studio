@@ -69,7 +69,8 @@ test("状态映射：拒绝/拦截 → 已拒绝，真失败 → 失败，成功
 test("运行中断：显示「已中断」说明，不显示「已完成」", () => {
   const container = render(part({ ok: false, interrupted: true }));
   expand(container);
-  expect(container.textContent).toContain("运行已中断：该工具没有返回结果");
+  const alert = container.querySelector('[role="alert"]');
+  expect(alert?.textContent).toContain("运行已中断：该工具没有返回结果");
   expect(container.textContent).not.toContain("已完成");
 });
 

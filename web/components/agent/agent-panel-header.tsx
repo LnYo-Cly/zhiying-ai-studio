@@ -80,7 +80,7 @@ export function AgentPanelHeader({
         ) : (
           <button
             type="button"
-            className="min-w-0 truncate text-left text-xs font-black text-ink transition hover:text-ink disabled:cursor-default"
+            className="-mx-1 min-w-0 truncate rounded px-1 text-left text-xs font-black text-ink transition hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong disabled:cursor-default disabled:hover:bg-transparent"
             title={onRenameSession ? `${heading}（点击改名）` : heading}
             disabled={!onRenameSession}
             onClick={() => { if (onRenameSession) setEditing(true); }}

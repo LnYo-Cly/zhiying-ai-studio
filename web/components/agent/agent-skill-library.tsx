@@ -56,8 +56,8 @@ export function AgentSkillLibrary({ open, onOpenChange, selectedSkills, onToggle
           data-skill-category={item}
           aria-pressed={category === item}
           className={cn(
-            "shrink-0 rounded-lg px-3 py-2.5 text-left text-sm whitespace-nowrap transition-colors sm:whitespace-normal",
-            category === item ? "bg-surface-card font-semibold text-ink" : "text-ink-muted hover:bg-surface-hover hover:text-ink",
+            "shrink-0 rounded-lg px-3 py-2.5 text-left text-sm whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong sm:whitespace-normal",
+            category === item ? "bg-surface-hover font-semibold text-ink ring-1 ring-line-soft" : "text-ink-muted hover:bg-surface-hover/60 hover:text-ink",
           )}
           onClick={() => setCategory(item)}
         >
@@ -132,7 +132,7 @@ function SearchBox({ value, onChange }: { value: string; onChange: (value: strin
         placeholder="搜索技能"
         aria-label="搜索技能"
         data-skill-search
-        className="h-[52px] rounded-full border-0 bg-surface-hover pl-11 text-sm"
+        className="h-[52px] rounded-full border border-line-soft bg-surface-hover pl-11 text-sm focus-visible:border-line-strong"
       />
     </div>
   );
@@ -156,7 +156,7 @@ function SkillGrid({ status, skills, selectedIds, onToggleSkill, retry }: {
   }
   if (status === "error" && !skills.length) {
     return (
-      <div className="flex h-full flex-col items-center justify-center gap-2 py-10 text-center" data-skill-library="error">
+      <div role="alert" className="flex h-full flex-col items-center justify-center gap-2 py-10 text-center" data-skill-library="error">
         <p className="text-sm text-ink-muted">技能目录暂时不可用</p>
         <Button type="button" variant="ghost" size="xs" data-skill-retry className="text-ink-muted hover:text-ink" onClick={retry}>
           <RefreshCw className="size-3" /> 重试
