@@ -197,7 +197,10 @@ public interface IAssetDao {
                 updated_at = #{updatedAt}
             where id = #{assetId}
               and project_id = #{projectId}
-              and owner_user_id = #{ownerUserId}
+              and exists (select 1 from v_project_access a
+                          where a.project_id = library_asset.project_id
+                            and a.user_id = #{ownerUserId}
+                            and a.role in ('owner', 'editor'))
               and deleted_at is null
             """)
     int softDeleteOwned(

@@ -6,10 +6,13 @@ import io.github.lnyocly.zhiying.domain.studio.adapter.repository.ProjectMemberR
 import io.github.lnyocly.zhiying.domain.studio.adapter.repository.ProjectRepository;
 import io.github.lnyocly.zhiying.domain.studio.adapter.repository.ProjectShareRepository;
 import io.github.lnyocly.zhiying.domain.studio.model.entity.ProjectMemberEntity;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.HexFormat;
 
@@ -60,11 +63,12 @@ public class ProjectShareCase {
         return shares.isEnabled(projectId);
     }
 
-    /** 持链者兑换：token 有效 → 当前用户成为 viewer 成员（幂等）。 */
+    /** 持链者兑换：token 有效 → 当前用户成为 viewer 成员（并发与重复调用均幂等）。 */
     @Transactional
     public void redeem(String projectId, String token) {
         String stored = shares.tokenOf(projectId);
-        if (stored == null || !stored.equals(token)) {
+        if (stored == null || stored.isBlank() || token == null || token.isBlank()
+                || !MessageDigest.isEqual(stored.getBytes(StandardCharsets.UTF_8), token.getBytes(StandardCharsets.UTF_8))) {
             throw problem(HttpStatus.FORBIDDEN, "share_token_invalid", "分享链接无效或已关闭", false);
         }
         String userId = currentUser.userId();
@@ -74,7 +78,11 @@ public class ProjectShareCase {
         if (members.find(projectId, userId) != null) {
             return; // 已是成员（含更高角色）：不降级
         }
-        members.insert(new ProjectMemberEntity(projectId, userId, ProjectRepository.ROLE_VIEWER, null), userId);
+        try {
+            members.insert(new ProjectMemberEntity(projectId, userId, ProjectRepository.ROLE_VIEWER, null), userId);
+        } catch (DuplicateKeyException ignored) {
+            // 并发重复兑换已落库，保持幂等成功
+        }
     }
 
     private ApiProblem problem(HttpStatus status, String code, String message, boolean retryable) {

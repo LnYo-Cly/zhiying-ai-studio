@@ -76,9 +76,11 @@ public class ProjectWorkspaceCaseImpl implements IProjectWorkspaceCase {
             try {
                 ProjectWorkspaceEntity created = new ProjectWorkspaceEntity(projectId, documentJson, 1, now);
                 created.setUpdatedBy(currentUser.userId());
-                workspaces.insert(created);
+                if (workspaces.insert(created) != 1) {
+                    return replayedOrConflict(projectId, request);
+                }
             } catch (DuplicateKeyException exception) {
-                throw conflict();
+                return replayedOrConflict(projectId, request);
             }
             return new ProjectWorkspaceResponseDTO(
                     SCHEMA_VERSION,
